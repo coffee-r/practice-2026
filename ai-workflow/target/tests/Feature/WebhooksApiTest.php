@@ -102,4 +102,49 @@ class WebhooksApiTest extends TestCase
         $this->withHeaders($headers)->delete("/api/v1/webhooks/{$wh2['id']}")->assertStatus(404);
         $this->assertNull(Webhook::query()->find($wh2['id']));
     }
+
+    public function test_full_response_shape_and_edge_inputs(): void
+    {
+        $headers = $this->adminHeaders();
+
+        // Full response shape on create; truthy non-boolean isSslVerified is cast to bool before saving.
+        $wh = $this->withHeaders($headers)
+            ->postJson('/api/v1/webhooks', [
+                'name' => 'Shape',
+                'url' => 'HTTPS://example.org/upper',
+                'actions' => 'appointment_save',
+                'secretHeader' => null,
+                'secretToken' => 'tok',
+                'isSslVerified' => 'abc',
+                'notes' => 'n',
+            ])
+            ->assertStatus(201)
+            ->json();
+
+        $this->assertSame([
+            'id' => $wh['id'],
+            'name' => 'Shape',
+            'url' => 'HTTPS://example.org/upper',
+            'actions' => 'appointment_save',
+            'secretHeader' => null,
+            'secretToken' => 'tok',
+            'isSslVerified' => true,
+            'notes' => 'n',
+        ], $wh);
+
+        $this->withHeaders($headers)
+            ->putJson("/api/v1/webhooks/{$wh['id']}", ['isSslVerified' => 'xyz'])
+            ->assertOk()
+            ->assertJson(['isSslVerified' => true]);
+
+        $this->assertTrue(Webhook::query()->find($wh['id'])->is_ssl_verified);
+    }
+
+    public function test_model_casts_ssl_flag_to_bool(): void
+    {
+        $wh = new Webhook(['is_ssl_verified' => 1]);
+
+        $this->assertTrue($wh->is_ssl_verified);
+        $this->assertFalse((new Webhook(['is_ssl_verified' => 0]))->is_ssl_verified);
+    }
 }
