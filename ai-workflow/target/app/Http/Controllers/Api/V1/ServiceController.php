@@ -161,8 +161,8 @@ class ServiceController extends Controller
      */
     private function validatePayload(array $payload): ?string
     {
-        $name = $payload['name'] ?? null;
-        if (! is_string($name) || trim($name) === '') {
+        // 空白だけの名前は TrimStrings と ConvertEmptyStringsToNull で null になっている。
+        if (! is_string($payload['name'] ?? null)) {
             return 'Not all required fields are provided: name is required.';
         }
 

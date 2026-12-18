@@ -43,18 +43,19 @@ class Service extends Model
      */
     public function toApiArray(): array
     {
+        // 型は casts() に任せる（主キーは Eloquent が int にする）。
         return [
-            'id' => (int) $this->id,
+            'id' => $this->id,
             'name' => $this->name,
-            'duration' => (int) $this->duration,
-            'price' => (float) $this->price,
+            'duration' => $this->duration,
+            'price' => $this->price,
             'currency' => $this->currency,
             'description' => $this->description,
             'location' => $this->location,
-            'slotInterval' => (int) $this->slot_interval,
-            'attendantsNumber' => (int) $this->attendants_number,
-            'isPrivate' => (bool) $this->is_private,
-            'serviceCategoryId' => $this->service_category_id !== null ? (int) $this->service_category_id : null,
+            'slotInterval' => $this->slot_interval,
+            'attendantsNumber' => $this->attendants_number,
+            'isPrivate' => $this->is_private,
+            'serviceCategoryId' => $this->service_category_id,
         ];
     }
 }
