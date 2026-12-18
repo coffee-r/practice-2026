@@ -46,7 +46,7 @@
 - `scripts/verify-slice.sh <slice> [--mutation off|diff|full]`: 作業中は `off`（約3秒）、区切りで既定の `diff`（変えたファイルだけ変異）。`full` は夜間に流れる。
 - `scripts/capture-golden.sh <slice>|--changed|--check`: シナリオを変えたら `--check` で確かめる。採取は夜間に任せてよい（未採取のシナリオは `PENDING_CAPTURE` になり、失敗扱いにしない）。
 - `scripts/verify-all.sh [--mutation full|off]`、`scripts/slot.sh`、`scripts/claim.sh`、`scripts/bootstrap.sh`、`scripts/prepare-test-db.sh`、`scripts/scan-legacy.sh`
-- 人間用: `scripts/inbox.sh`、`scripts/decide.sh`。夜間: `scripts/nightly.sh [--dry-run] [--jobs N]`（1件の手順は `docs/ai/NIGHTLY.md`）。
+- 人間用: `scripts/inbox.sh`、`scripts/decide.sh`。夜間: `scripts/nightly.sh [--dry-run] [--jobs N] [--only 文字列]`（1件の手順は `docs/ai/NIGHTLY.md`）。
 
 ## 完了の条件
 - PHPUnit は実 PostgreSQL（`ea_target_test`）で動かす。テストは `EA_TEST_DB_PREPARED=1` で migrate:fresh を飛ばし、スレッドごとの DB を使う（`target/tests/bootstrap.php`）。

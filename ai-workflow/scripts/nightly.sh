@@ -6,8 +6,9 @@
 #   4. 検証が失敗したスライスの作業チケットを ready/ に起票      sh
 #   5. 日報を inbox/ に書く                                     sh
 #
-# 使い方: scripts/nightly.sh [--dry-run] [--jobs N] [--skip-verify]
+# 使い方: scripts/nightly.sh [--dry-run] [--jobs N] [--only 文字列] [--skip-verify]
 #   --dry-run      処理の組み分けと前提の確認だけを表示する
+#   --only 文字列   ファイル名にこの文字列を含むチケットだけを処理する（昼に一部だけ流すとき）
 #   --jobs N       同時に動かすセッション数（既定 3、環境変数 NIGHTLY_JOBS）
 #   --skip-verify  3 と 4 を飛ばす（チケットの処理だけを試すとき）
 # 環境変数:
@@ -21,12 +22,13 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 cd "$ROOT_DIR"
 
-DRY_RUN=0; SKIP_VERIFY=0; JOBS="${NIGHTLY_JOBS:-3}"
+DRY_RUN=0; SKIP_VERIFY=0; JOBS="${NIGHTLY_JOBS:-3}"; ONLY=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY_RUN=1 ;;
     --skip-verify) SKIP_VERIFY=1 ;;
     --jobs) JOBS="$2"; shift ;;
+    --only) ONLY="$2"; shift ;;
     *) echo "不明な引数: $1" >&2; exit 2 ;;
   esac
   shift
@@ -52,12 +54,16 @@ commit_paths() { # $1=メッセージ 残り=パス。変更がなければ何�
 
 [ "$ROOT_DIR" = "$MAIN_DIR" ] || { echo "メインの作業ツリーで実行する" >&2; exit 1; }
 
+# 未コミットの変更。docs/human は人間の書きかけを許す（AI はコミットしないし、セッションからは見えない）
+dirty() { git status --porcelain -- . ':!docs/human'; }
+
 # 着手できるチケット: 中断した doing/ を先に、次に ready/ を名前順。昼のセッションが着手中のもの、今夜試したものは除く
 candidates() {
   local f n
   for f in tasks/doing/*.md tasks/ready/*.md; do
     [ -e "$f" ] || continue
     n="$(basename "$f")"
+    case "$n" in *"$ONLY"*) ;; *) continue ;; esac
     is_claimed "$n" && continue
     case "$TRIED" in *" $n "*) continue ;; esac
     echo "$f"
@@ -85,7 +91,8 @@ select_wave() {
 }
 
 if [ "$DRY_RUN" = 1 ]; then
-  [ -n "$(git status --porcelain -- .)" ] && echo "注意: 未コミットの変更がある。本番ではここで止まる。"
+  [ -n "$(dirty)" ] && echo "注意: 未コミットの変更がある。本番ではここで止まる。"
+  [ -n "$(git status --porcelain -- docs/human)" ] && echo "注意: docs/human に未コミットの変更がある。セッションには見えない（HEAD から作業する）"
   echo "同時セッション数: $JOBS、着手の期限: ${HOURS}時間後"
   echo "ゴールデンの取り直し:"; scripts/capture-golden.sh --check | sed 's/^/  /' || true
   echo "処理の組み分け（前の組が終わってから次の組を始める）:"
@@ -104,11 +111,14 @@ if [ "$DRY_RUN" = 1 ]; then
   exit 0
 fi
 
-if [ -n "$(git status --porcelain -- .)" ]; then
+if [ -n "$(dirty)" ]; then
   echo "未コミットの変更がある。コミットしてから実行する。" >&2
   exit 1
 fi
 mkdir -p "$LOG_DIR"; : > "$ANOM"
+if [ -n "$(git status --porcelain -- docs/human)" ]; then
+  anomaly "docs/human に未コミットの変更がある。セッションは HEAD から作業するので、この変更は見えていない"
+fi
 START_COMMIT="$(git rev-parse HEAD)"
 PROCESSED=""
 
@@ -131,9 +141,8 @@ run_ticket() { # $1=スロット $2=チケット $3=基準コミット。バッ�
   echo "$branch" > "$LOG_DIR/s$slot.branch"
   {
     remove_worktree "$wt"
-    git worktree add -q --no-checkout -b "$branch" "$wt" "$base"
-    git -C "$wt" sparse-checkout set "${PROJECT_PREFIX%/}"
-    git -C "$wt" checkout -q
+    # sparse-checkout は使わない（共有のリポジトリ設定に extensions.worktreeConfig が足されるため）。全体の checkout でも1秒未満
+    git worktree add -q -b "$branch" "$wt" "$base"
     (cd "$proj" && EA_SLOT="$slot" scripts/slot.sh up)
   } > "$log" 2>&1 || { echo "setup-failed" > "$LOG_DIR/s$slot.rc"; return; }
   local prompt
