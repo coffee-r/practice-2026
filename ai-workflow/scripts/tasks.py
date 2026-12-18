@@ -11,7 +11,6 @@
 from datetime import datetime
 from pathlib import Path
 import re
-import subprocess
 import sys
 
 from ea import ROOT, REPORTS_DIR, load_json
@@ -143,13 +142,14 @@ def followups(date: str):
         print(f"tasks/ready/{n}")
 
 
-def git(*args) -> str:
-    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-
-
 def report(date: str, start: str, processed: str, anomalies_file: str):
-    commits = [c for c in git("log", "--format=%h %s", f"{start}..HEAD", "--", ".").splitlines() if c]
-    done = [c for c in commits if "日報" not in c and "自動起票" not in c]
+    where = {}
+    for box in ("done", "inbox", "ready", "doing"):
+        for p in (TASKS / box).glob("*.md"):
+            where[p.name] = box
+    names = processed.split()
+    done = [n for n in names if where.get(n) == "done"]
+    returned = [n for n in names if where.get(n) == "inbox"]
     inbox = sorted(p for p in (TASKS / "inbox").glob("*.md") if "日報" not in p.name)
     ready = sorted((TASKS / "ready").glob("*.md"))
     anomalies = [line for line in Path(anomalies_file).read_text(encoding="utf-8").splitlines() if line.strip()] if Path(anomalies_file).exists() else []
@@ -160,11 +160,15 @@ def report(date: str, start: str, processed: str, anomalies_file: str):
     passed = sum(1 for r in status_rows if r[1] in ("PASS", "PENDING_CAPTURE"))
 
     out = [f"# 日報 {date}", ""]
-    out.append(f"完了 {len(done)}件、判断待ち {len(inbox)}件、AI の待ち {len(ready)}件、検証 {passed}/{len(status_rows)} PASS、異常 {len(anomalies)}件")
+    out.append(f"処理 {len(names)}件（完了 {len(done)}、問い返し {len(returned)}）、判断待ち {len(inbox)}件、AI の待ち {len(ready)}件、"
+               f"検証 {passed}/{len(status_rows)} PASS、異常 {len(anomalies)}件")
     out += ["", "## 判断待ち（`scripts/inbox.sh` で一覧、`scripts/decide.sh` で回答）"]
     for p in inbox:
         text = p.read_text(encoding="utf-8")
         q = field(text, "決めてほしいこと")
+        if not q:
+            asks = section(text, "問い返し").splitlines()
+            q = asks[0] if asks else ""
         rec = field(text, "推奨")
         out.append(f"- {p.name}" + (f": {q}" if q else "") + (f"（推奨 {rec.split('。')[0]}）" if rec else ""))
     if not inbox:
@@ -175,8 +179,11 @@ def report(date: str, start: str, processed: str, anomalies_file: str):
     out += ["", "## 検証の失敗（ready/ に作業チケットを起票済み）"]
     out += [f"- {r[0]}: strict {r[2]}、diverged {r[3]}、MSI {r[6]}" for r in fails] or ["- なし"]
     out += ["", f"## 完了（読まなくてよい。差分は `git log --stat {start[:9]}..HEAD -- .`）"]
-    out += [f"- {c}" for c in done] or ["- なし"]
+    out += [f"- {n}" for n in done] or ["- なし"]
     path = TASKS / "inbox" / f"{date}-日報.md"
+    for old in (TASKS / "inbox").glob("*-日報.md"):
+        if old.name != path.name:
+            old.rename(TASKS / "done" / old.name)  # inbox には最新の日報だけを置く
     path.write_text("\n".join(out) + "\n", encoding="utf-8")
     print(out[2])
 

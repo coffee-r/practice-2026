@@ -59,6 +59,7 @@ candidates() {
     case "$TRIED" in *" $n "*) continue ;; esac
     echo "$f"
   done
+  return 0
 }
 
 # 同時に流せる組を選ぶ。影響範囲のスライスが重なるものは同じ組に入れない。「全体」は単独で流す
@@ -68,15 +69,16 @@ select_wave() {
     [ -n "$f" ] || continue
     sc="$(python3 scripts/tasks.py scope "$f")"
     if [ "$sc" = ALL ]; then
-      [ "$count" = 0 ] && echo "$f"
-      return
+      if [ "$count" = 0 ]; then echo "$f"; fi
+      return 0
     fi
     clash=0
     for id in $sc; do case "$used" in *" $id "*) clash=1 ;; esac; done
     [ "$clash" = 1 ] && continue
     echo "$f"; used="$used$sc "; count=$((count + 1))
-    [ "$count" -ge "$JOBS" ] && return
+    if [ "$count" -ge "$JOBS" ]; then return 0; fi
   done < <(candidates)
+  return 0
 }
 
 if [ "$DRY_RUN" = 1 ]; then
@@ -125,6 +127,7 @@ run_ticket() { # $1=スロット $2=チケット $3=基準コミット。バッ�
   log="$LOG_DIR/$(date +%H%M%S)-s$slot-${name%.md}.log"
   echo "$branch" > "$LOG_DIR/s$slot.branch"
   {
+    remove_worktree "$wt"
     git worktree add -q --no-checkout -b "$branch" "$wt" "$base"
     git -C "$wt" sparse-checkout set "${PROJECT_PREFIX%/}"
     git -C "$wt" checkout -q
@@ -159,17 +162,25 @@ integrate() { # $1=スロット $2=チケット $3=基準コミット。成功�
   return 0
 }
 
+remove_worktree() { # $1=パス。消えなくても止まらない
+  [ -e "$1" ] || return 0
+  git worktree remove --force "$1" 2>/dev/null || rm -rf "$1"
+  git worktree prune
+}
+
 cleanup_slot() { # $1=スロット $2=ブランチを消すか(1/0)
+  # コンテナを先に止める。動いたままだと vendor と .env のマウント先が使用中で worktree を消せない
   local slot="$1" wt branch
   wt="$ROOT_DIR/var/worktrees/s$slot"
   branch="$(cat "$LOG_DIR/s$slot.branch" 2>/dev/null || true)"
-  [ -d "$wt" ] && git worktree remove --force "$wt" 2>/dev/null || true
-  [ "$2" = 1 ] && [ -n "$branch" ] && git branch -D -q "$branch" 2>/dev/null || true
+  (cd "$ROOT_DIR" && COMPOSE_PROJECT_NAME="ea-s$slot" docker compose down -v >/dev/null 2>&1) || true
+  rm -f "$SHARED_STATE_DIR/slots/$slot"
+  remove_worktree "$wt"
+  if [ "$2" = 1 ] && [ -n "$branch" ]; then git branch -D -q "$branch" 2>/dev/null || true; fi
   rm -f "$LOG_DIR/s$slot.rc" "$LOG_DIR/s$slot.branch"
 }
 
 note "2. チケットの処理（同時 $JOBS）"
-USED_SLOTS=" "
 while :; do
   if [ "$(date +%s)" -ge "$DEADLINE" ]; then note "着手の期限（${HOURS}時間）を過ぎた"; break; fi
   wave="$(select_wave)"
@@ -181,7 +192,6 @@ while :; do
     name="$(basename "$f")"
     TRIED="$TRIED$name "; PROCESSED="$PROCESSED $name"
     claim "$name" || true
-    USED_SLOTS="$USED_SLOTS$slot "
     note "着手 s$slot: $name"
     run_ticket "$slot" "$f" "$base" &
   done <<< "$wave"
@@ -196,8 +206,6 @@ while :; do
     unclaim "$name"
   done
 done
-for s in $USED_SLOTS; do (cd "$ROOT_DIR" && EA_SLOT="$s" COMPOSE_PROJECT_NAME="ea-s$s" docker compose down -v >/dev/null 2>&1 || true); rm -f "$SHARED_STATE_DIR/slots/$s"; done
-git worktree prune
 
 # --- 3, 4. フル検証と自動起票 ---
 if [ "$SKIP_VERIFY" = 0 ]; then
