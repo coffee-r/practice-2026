@@ -173,6 +173,156 @@ class ServiceCategoriesApiTest extends TestCase
         $this->assertNull(ServiceCategory::query()->find($c3['id']));
     }
 
+    public function test_bearer_token_without_configured_api_token_falls_back_to_basic_auth(): void
+    {
+        $this->withHeaders(['Authorization' => 'Bearer any-token'])
+            ->get('/api/v1/service_categories')
+            ->assertStatus(401)
+            ->assertHeader('WWW-Authenticate', 'Basic realm="Easy!Appointments"');
+    }
+
+    public function test_blank_basic_credentials_are_rejected_even_if_a_matching_user_exists(): void
+    {
+        // 空の資格情報は DB を見る前に弾く。空の username / password を持つ admin がいても通さない。
+        User::query()->create([
+            'name' => 'Blank Password Admin',
+            'username' => 'blankpass',
+            'email' => 'blankpass@example.org',
+            'password' => Hash::make(''),
+            'role' => 'admin',
+        ]);
+        User::query()->create([
+            'name' => 'Blank Username Admin',
+            'username' => '',
+            'email' => 'blankuser@example.org',
+            'password' => Hash::make('secret'),
+            'role' => 'admin',
+        ]);
+
+        $this->withHeaders(['Authorization' => 'Basic ' . base64_encode('blankpass:')])
+            ->get('/api/v1/service_categories')
+            ->assertStatus(401);
+
+        $this->withHeaders(['Authorization' => 'Basic ' . base64_encode(':secret')])
+            ->get('/api/v1/service_categories')
+            ->assertStatus(401);
+    }
+
+    /**
+     * @param  array<int, array{0: string, 1: string|null}>  $rows
+     * @return array<int, int>
+     */
+    private function seedCategories(array $headers, array $rows): array
+    {
+        $ids = [];
+        foreach ($rows as [$name, $description]) {
+            $ids[] = $this->withHeaders($headers)
+                ->postJson('/api/v1/service_categories', ['name' => $name, 'description' => $description])
+                ->assertStatus(201)
+                ->json('id');
+        }
+
+        return $ids;
+    }
+
+    public function test_search_matches_substrings_anywhere_in_name_or_description(): void
+    {
+        $headers = $this->adminHeaders();
+        [$haircut, $massage] = $this->seedCategories($headers, [
+            ['Haircut', 'All styles'],
+            ['Massage', 'Relaxing therapy'],
+        ]);
+
+        $this->withHeaders($headers)
+            ->get('/api/v1/service_categories?q=ssag')
+            ->assertOk()
+            ->assertExactJson([['id' => $massage, 'name' => 'Massage', 'description' => 'Relaxing therapy']]);
+
+        $this->withHeaders($headers)
+            ->get('/api/v1/service_categories?q=therapy')
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonPath('0.id', $massage);
+
+        $this->withHeaders($headers)
+            ->get('/api/v1/service_categories?q=ircu')
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonPath('0.id', $haircut);
+    }
+
+    public function test_non_string_query_parameters_are_ignored(): void
+    {
+        $headers = $this->adminHeaders();
+        $this->seedCategories($headers, [['Haircut', null], ['Massage', null]]);
+
+        $this->withHeaders($headers)
+            ->get('/api/v1/service_categories?q[]=Hair')
+            ->assertOk()
+            ->assertJsonCount(2);
+
+        $this->withHeaders($headers)
+            ->get('/api/v1/service_categories?sort[]=-name')
+            ->assertOk()
+            ->assertJsonCount(2);
+    }
+
+    public function test_sort_tokens_with_and_without_prefix(): void
+    {
+        $headers = $this->adminHeaders();
+        [$haircut, $massage, $consultation, $extra] = $this->seedCategories($headers, [
+            ['Haircut', 'b'],
+            ['Massage', 'a'],
+            ['Consultation', 'b'],
+            ['Extra', 'c'],
+        ]);
+
+        // 接頭辞なしは昇順
+        $this->withHeaders($headers)
+            ->get('/api/v1/service_categories?sort=name')
+            ->assertOk()
+            ->assertJsonPath('*.id', [$consultation, $extra, $haircut, $massage]);
+
+        // 空のトークンは飛ばして次へ進み、前後の空白は無視する
+        $this->withHeaders($headers)
+            ->get('/api/v1/service_categories?sort=description,,%20-id')
+            ->assertOk()
+            ->assertJsonPath('*.id', [$massage, $consultation, $haircut, $extra]);
+    }
+
+    public function test_pagination_defaults_and_non_numeric_values(): void
+    {
+        $headers = $this->adminHeaders();
+        $rows = [];
+        for ($i = 1; $i <= 21; $i++) {
+            $rows[] = [sprintf('Category %02d', $i), null];
+        }
+        $ids = $this->seedCategories($headers, $rows);
+
+        // 既定の length は 20
+        $this->withHeaders($headers)
+            ->get('/api/v1/service_categories?sort=id')
+            ->assertOk()
+            ->assertJsonPath('*.id', array_slice($ids, 0, 20));
+
+        $this->withHeaders($headers)
+            ->get('/api/v1/service_categories?sort=id&page=2')
+            ->assertOk()
+            ->assertJsonPath('*.id', [$ids[20]]);
+
+        // page=2, length=2 は 3 件目から
+        $this->withHeaders($headers)
+            ->get('/api/v1/service_categories?sort=id&page=2&length=2')
+            ->assertOk()
+            ->assertJsonPath('*.id', [$ids[2], $ids[3]]);
+
+        // 数値でない値は int にして丸める（length=0 -> 1、page=0 -> 1）
+        $this->withHeaders($headers)
+            ->get('/api/v1/service_categories?sort=id&page=abc&length=abc')
+            ->assertOk()
+            ->assertJsonPath('*.id', [$ids[0]]);
+    }
+
     public function test_validation_rejects_missing_or_blank_name_on_store_and_update(): void
     {
         $headers = $this->adminHeaders();
@@ -212,5 +362,23 @@ class ServiceCategoriesApiTest extends TestCase
             ->putJson("/api/v1/service_categories/{$cat['id']}", ['name' => null])
             ->assertStatus(400)
             ->assertJson(['status' => 400, 'title' => 'Bad Request']);
+
+        $this->withHeaders($headers)
+            ->putJson("/api/v1/service_categories/{$cat['id']}", ['name' => 123])
+            ->assertStatus(400)
+            ->assertJson(['status' => 400, 'title' => 'Bad Request']);
+
+        // TrimStrings が落とさない NUL も trim() で空とみなす
+        $this->withHeaders($headers)
+            ->postJson('/api/v1/service_categories', ['name' => "\0"])
+            ->assertStatus(400)
+            ->assertJson(['status' => 400, 'title' => 'Bad Request']);
+
+        $this->withHeaders($headers)
+            ->putJson("/api/v1/service_categories/{$cat['id']}", ['name' => "\0"])
+            ->assertStatus(400)
+            ->assertJson(['status' => 400, 'title' => 'Bad Request']);
+
+        $this->assertSame('Valid', ServiceCategory::query()->find($cat['id'])->name);
     }
 }
