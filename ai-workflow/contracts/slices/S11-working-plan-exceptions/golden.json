@@ -1,0 +1,120 @@
+{
+  "scenarios_hash": "ee14a5b603847b91",
+  "snapshots": {
+    "list_initial_empty": {
+      "status": 200,
+      "body": []
+    },
+    "create_custom_hours_exception": {
+      "status": 201,
+      "body": {
+        "id": 1,
+        "startDate": "2026-12-22",
+        "endDate": "2026-12-22",
+        "startTime": "10:00:00",
+        "endTime": "15:00:00",
+        "breaks": [
+          {
+            "start": "12:00",
+            "end": "13:00"
+          }
+        ],
+        "providerId": 2
+      }
+    },
+    "create_day_off_exception": {
+      "status": 201,
+      "body": {
+        "id": 2,
+        "startDate": "2026-12-24",
+        "endDate": "2026-12-24",
+        "startTime": null,
+        "endTime": null,
+        "breaks": [],
+        "providerId": 2
+      }
+    },
+    "get_single_exception": {
+      "status": 200,
+      "body": {
+        "id": 1,
+        "startDate": "2026-12-22",
+        "endDate": "2026-12-22",
+        "startTime": "10:00:00",
+        "endTime": "15:00:00",
+        "breaks": [
+          {
+            "start": "12:00",
+            "end": "13:00"
+          }
+        ],
+        "providerId": 2
+      }
+    },
+    "filter_by_provider_and_date": {
+      "status": 200,
+      "body": [
+        {
+          "id": 1,
+          "startDate": "2026-12-22",
+          "endDate": "2026-12-22",
+          "startTime": "10:00:00",
+          "endTime": "15:00:00",
+          "breaks": [
+            {
+              "start": "12:00",
+              "end": "13:00"
+            }
+          ],
+          "providerId": 2
+        }
+      ]
+    },
+    "filter_by_from_till": {
+      "status": 200,
+      "body": [
+        {
+          "id": 2,
+          "startDate": "2026-12-24",
+          "endDate": "2026-12-24",
+          "startTime": null,
+          "endTime": null,
+          "breaks": [],
+          "providerId": 2
+        }
+      ]
+    },
+    "update_exception": {
+      "status": 200,
+      "body": {
+        "id": 1,
+        "startDate": "2026-12-22",
+        "endDate": "2026-12-22",
+        "startTime": "10:00:00",
+        "endTime": "16:00:00",
+        "breaks": [
+          {
+            "start": "12:00",
+            "end": "13:00"
+          }
+        ],
+        "providerId": 2
+      }
+    },
+    "create_invalid_date_range": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "Start date must be before or equal to end date."
+      }
+    },
+    "delete_exception": {
+      "status": 204,
+      "body": null
+    },
+    "get_deleted_404": {
+      "status": 404,
+      "body": null
+    }
+  }
+}

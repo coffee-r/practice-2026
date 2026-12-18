@@ -1,0 +1,138 @@
+{
+  "scenarios_hash": "a620e064939ccd71",
+  "snapshots": {
+    "unauthorized_401": {
+      "status": 401,
+      "body": "You are not authorized to use the API."
+    },
+    "list_initial_empty": {
+      "status": 200,
+      "body": []
+    },
+    "create_haircut": {
+      "status": 201,
+      "body": {
+        "id": 1,
+        "name": "Haircut",
+        "description": "All haircut styles"
+      }
+    },
+    "create_massage": {
+      "status": 201,
+      "body": {
+        "id": 2,
+        "name": "Massage",
+        "description": "Relaxing therapy"
+      }
+    },
+    "create_consultation": {
+      "status": 201,
+      "body": {
+        "id": 3,
+        "name": "Consultation",
+        "description": null
+      }
+    },
+    "get_single_existing": {
+      "status": 200,
+      "body": {
+        "id": 2,
+        "name": "Massage",
+        "description": "Relaxing therapy"
+      }
+    },
+    "list_search_keyword": {
+      "status": 200,
+      "body": [
+        {
+          "id": 2,
+          "name": "Massage",
+          "description": "Relaxing therapy"
+        }
+      ]
+    },
+    "list_sort_and_paginate": {
+      "status": 200,
+      "body": [
+        {
+          "id": 2,
+          "name": "Massage",
+          "description": "Relaxing therapy"
+        },
+        {
+          "id": 1,
+          "name": "Haircut",
+          "description": "All haircut styles"
+        }
+      ]
+    },
+    "list_fields_projection": {
+      "status": 200,
+      "body": [
+        {
+          "id": 1,
+          "name": "Haircut"
+        },
+        {
+          "id": 2,
+          "name": "Massage"
+        },
+        {
+          "id": 3,
+          "name": "Consultation"
+        }
+      ]
+    },
+    "list_invalid_sort_ignored": {
+      "status": 200,
+      "body": [
+        {
+          "id": 1,
+          "name": "Haircut",
+          "description": "All haircut styles"
+        },
+        {
+          "id": 2,
+          "name": "Massage",
+          "description": "Relaxing therapy"
+        },
+        {
+          "id": 3,
+          "name": "Consultation",
+          "description": null
+        }
+      ]
+    },
+    "update_existing": {
+      "status": 200,
+      "body": {
+        "id": 2,
+        "name": "Deep Massage",
+        "description": "Updated therapy"
+      }
+    },
+    "delete_existing": {
+      "status": 204,
+      "body": null
+    },
+    "get_after_delete_404": {
+      "status": 404,
+      "body": null
+    },
+    "create_missing_name": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "Not all required fields are provided: Array\n(\n    [description] => missing name\n)\n"
+      }
+    },
+    "create_blank_whitespace_name": {
+      "status": 201,
+      "body": {
+        "id": 4,
+        "name": "   ",
+        "description": "blank"
+      }
+    }
+  }
+}

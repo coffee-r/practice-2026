@@ -15,6 +15,7 @@ services:
   legacy-app:
     build:
       context: ./docker/legacy
+    image: ea-legacy-app
     ports:
       - "18080:80"
     volumes:
@@ -42,10 +43,14 @@ services:
   target-app:
     build:
       context: ./docker/target
+    image: ea-target-app
     ports:
-      - "18081:8000"
+      - "${TARGET_PORT:-18081}:8000"
     volumes:
       - ./target:/var/www/html
+      # worktree には vendor/ と .env がないので、メインの作業ツリーのものを借りる（scripts/lib.sh が設定）
+      - ${EA_VENDOR_DIR:-./target/vendor}:/var/www/html/vendor
+      - ${EA_TARGET_ENV:-./target/.env}:/var/www/html/.env
     working_dir: /var/www/html
     command: sh -c "if [ -f artisan ]; then php artisan serve --host=0.0.0.0 --port=8000; else tail -f /dev/null; fi"
     depends_on:

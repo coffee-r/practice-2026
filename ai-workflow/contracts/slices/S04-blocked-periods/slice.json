@@ -1,0 +1,121 @@
+{
+  "slice": "S04-blocked-periods",
+  "endpoints": [
+    "/api/v1/blocked_periods"
+  ],
+  "legacy_files": [
+    "Blocked_periods_api_v1.php",
+    "Blocked_periods_model.php"
+  ],
+  "tests": [
+    "tests/Feature/BlockedPeriodsApiTest.php"
+  ],
+  "mutate": [
+    "app/Http/Controllers/Api/V1/BlockedPeriodController.php",
+    "app/Models/BlockedPeriod.php"
+  ],
+  "scenarios": [
+    {
+      "name": "list_initial_empty",
+      "method": "GET",
+      "path": "/api/v1/blocked_periods",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "create_holiday",
+      "method": "POST",
+      "path": "/api/v1/blocked_periods",
+      "auth": true,
+      "body": {
+        "name": "Winter Holiday",
+        "start": "2026-12-25 00:00:00",
+        "end": "2026-12-25 23:59:59",
+        "notes": "Closed all day"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "create_maintenance",
+      "method": "POST",
+      "path": "/api/v1/blocked_periods",
+      "auth": true,
+      "body": {
+        "name": "Server Maintenance",
+        "start": "2026-12-22 12:00:00",
+        "end": "2026-12-22 14:00:00",
+        "notes": null
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "get_single",
+      "method": "GET",
+      "path": "/api/v1/blocked_periods/1",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "list_search_and_sort",
+      "method": "GET",
+      "path": "/api/v1/blocked_periods?q=Maint&sort=-start&fields=id,name,start,end",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "update_existing",
+      "method": "PUT",
+      "path": "/api/v1/blocked_periods/2",
+      "auth": true,
+      "body": {
+        "name": "DB Maintenance",
+        "start": "2026-12-22 13:00:00",
+        "end": "2026-12-22 15:00:00"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "create_invalid_range_start_after_end",
+      "method": "POST",
+      "path": "/api/v1/blocked_periods",
+      "auth": true,
+      "body": {
+        "name": "Bad Range",
+        "start": "2026-12-22 15:00:00",
+        "end": "2026-12-22 13:00:00"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "create_invalid_datetime_format",
+      "method": "POST",
+      "path": "/api/v1/blocked_periods",
+      "auth": true,
+      "body": {
+        "name": "Bad Date",
+        "start": "not-a-date",
+        "end": "2026-12-22 15:00:00"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "delete_existing",
+      "method": "DELETE",
+      "path": "/api/v1/blocked_periods/2",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "get_after_delete_404",
+      "method": "GET",
+      "path": "/api/v1/blocked_periods/2",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    }
+  ]
+}

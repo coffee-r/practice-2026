@@ -1,0 +1,114 @@
+{
+  "slice": "S07-admins",
+  "endpoints": [
+    "/api/v1/admins"
+  ],
+  "legacy_files": [
+    "Admins_api_v1.php",
+    "Admins_model.php"
+  ],
+  "tests": [
+    "tests/Feature/AdminsApiTest.php"
+  ],
+  "mutate": [
+    "app/Http/Controllers/Api/V1/AdminController.php"
+  ],
+  "scenarios": [
+    {
+      "name": "list_initial_seeded",
+      "method": "GET",
+      "path": "/api/v1/admins",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "create_admin",
+      "method": "POST",
+      "path": "/api/v1/admins",
+      "auth": true,
+      "body": {
+        "firstName": "Clara",
+        "lastName": "Admin",
+        "email": "clara@example.org",
+        "phone": "+15550201",
+        "settings": {
+          "username": "clara_admin",
+          "password": "secret123",
+          "notifications": false,
+          "calendarView": "table"
+        }
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "get_single_admin",
+      "method": "GET",
+      "path": "/api/v1/admins/4",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "update_admin",
+      "method": "PUT",
+      "path": "/api/v1/admins/4",
+      "auth": true,
+      "body": {
+        "lastName": "SuperAdmin",
+        "settings": {
+          "notifications": true
+        }
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "create_short_password",
+      "method": "POST",
+      "path": "/api/v1/admins",
+      "auth": true,
+      "body": {
+        "firstName": "Short",
+        "lastName": "Pass",
+        "email": "short@example.org",
+        "settings": {
+          "username": "short_user",
+          "password": "123"
+        }
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "create_duplicate_username",
+      "method": "POST",
+      "path": "/api/v1/admins",
+      "auth": true,
+      "body": {
+        "firstName": "Dup",
+        "lastName": "User",
+        "email": "dup@example.org",
+        "settings": {
+          "username": "administrator",
+          "password": "password123"
+        }
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "delete_second_admin",
+      "method": "DELETE",
+      "path": "/api/v1/admins/4",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "delete_last_admin_blocked",
+      "method": "DELETE",
+      "path": "/api/v1/admins/1",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    }
+  ]
+}

@@ -1,0 +1,267 @@
+{
+  "scenarios_hash": "9a5e66f845521e6a",
+  "snapshots": {
+    "list_initial_empty": {
+      "status": 200,
+      "body": []
+    },
+    "create_appointment_auto_end": {
+      "status": 201,
+      "body": {
+        "id": 1,
+        "book": "2026-12-16 12:34:13",
+        "start": "2026-12-21 09:00:00",
+        "end": "2026-12-21 09:30:00",
+        "hash": "om9tWTlbRMLB",
+        "color": "#7cbae8",
+        "status": "Booked",
+        "location": "Room 1",
+        "notes": "Initial checkup",
+        "customerId": 3,
+        "providerId": 2,
+        "serviceId": 1,
+        "meetingLink": null,
+        "googleCalendarId": null,
+        "caldavCalendarId": null
+      }
+    },
+    "get_single_appointment": {
+      "status": 200,
+      "body": {
+        "id": 1,
+        "book": "2026-12-16 12:34:13",
+        "start": "2026-12-21 09:00:00",
+        "end": "2026-12-21 09:30:00",
+        "hash": "om9tWTlbRMLB",
+        "color": "#7cbae8",
+        "status": "Booked",
+        "location": "Room 1",
+        "notes": "Initial checkup",
+        "customerId": 3,
+        "providerId": 2,
+        "serviceId": 1,
+        "meetingLink": null,
+        "googleCalendarId": null,
+        "caldavCalendarId": null
+      }
+    },
+    "filter_by_date_provider_service": {
+      "status": 200,
+      "body": [
+        {
+          "id": 1,
+          "book": "2026-12-16 12:34:13",
+          "start": "2026-12-21 09:00:00",
+          "end": "2026-12-21 09:30:00",
+          "hash": "om9tWTlbRMLB",
+          "color": "#7cbae8",
+          "status": "Booked",
+          "location": "Room 1",
+          "notes": "Initial checkup",
+          "customerId": 3,
+          "providerId": 2,
+          "serviceId": 1,
+          "meetingLink": null,
+          "googleCalendarId": null,
+          "caldavCalendarId": null
+        }
+      ]
+    },
+    "list_with_aggregates": {
+      "status": 200,
+      "body": [
+        {
+          "id": 1,
+          "book": "2026-12-16 12:34:13",
+          "start": "2026-12-21 09:00:00",
+          "end": "2026-12-21 09:30:00",
+          "hash": "om9tWTlbRMLB",
+          "color": "#7cbae8",
+          "status": "Booked",
+          "location": "Room 1",
+          "notes": "Initial checkup",
+          "customerId": 3,
+          "providerId": 2,
+          "serviceId": 1,
+          "meetingLink": null,
+          "googleCalendarId": null,
+          "caldavCalendarId": null,
+          "service": {
+            "id": 1,
+            "name": "Service",
+            "duration": 30,
+            "price": 0,
+            "currency": "",
+            "description": null,
+            "location": null,
+            "slotInterval": 15,
+            "attendantsNumber": 1,
+            "isPrivate": false,
+            "serviceCategoryId": null
+          },
+          "provider": {
+            "id": 2,
+            "firstName": "Jane",
+            "lastName": "Doe",
+            "email": "jane@example.org",
+            "mobile": null,
+            "phone": "+10000000000",
+            "address": null,
+            "city": null,
+            "state": null,
+            "zip": null,
+            "notes": null,
+            "isPrivate": false,
+            "ldapDn": null,
+            "timezone": "UTC",
+            "language": "english",
+            "services": [
+              1
+            ],
+            "settings": {
+              "username": "janedoe",
+              "notifications": true,
+              "calendarView": "default",
+              "googleSync": false,
+              "googleToken": null,
+              "googleCalendar": null,
+              "caldavSync": false,
+              "caldavUrl": null,
+              "caldavUsername": null,
+              "caldavPassword": null,
+              "syncFutureDays": 90,
+              "syncPastDays": 30,
+              "workingPlan": {
+                "monday": {
+                  "start": "09:00",
+                  "end": "18:00",
+                  "breaks": [
+                    {
+                      "start": "14:30",
+                      "end": "15:00"
+                    }
+                  ]
+                },
+                "tuesday": {
+                  "start": "09:00",
+                  "end": "18:00",
+                  "breaks": [
+                    {
+                      "start": "14:30",
+                      "end": "15:00"
+                    }
+                  ]
+                },
+                "wednesday": {
+                  "start": "09:00",
+                  "end": "18:00",
+                  "breaks": [
+                    {
+                      "start": "14:30",
+                      "end": "15:00"
+                    }
+                  ]
+                },
+                "thursday": {
+                  "start": "09:00",
+                  "end": "18:00",
+                  "breaks": [
+                    {
+                      "start": "14:30",
+                      "end": "15:00"
+                    }
+                  ]
+                },
+                "friday": {
+                  "start": "09:00",
+                  "end": "18:00",
+                  "breaks": [
+                    {
+                      "start": "14:30",
+                      "end": "15:00"
+                    }
+                  ]
+                },
+                "saturday": {
+                  "start": "09:00",
+                  "end": "18:00",
+                  "breaks": [
+                    {
+                      "start": "14:30",
+                      "end": "15:00"
+                    }
+                  ]
+                },
+                "sunday": {
+                  "start": "09:00",
+                  "end": "18:00",
+                  "breaks": [
+                    {
+                      "start": "14:30",
+                      "end": "15:00"
+                    }
+                  ]
+                }
+              },
+              "workingPlanExceptions": []
+            }
+          },
+          "customer": {
+            "id": 3,
+            "firstName": "James",
+            "lastName": "Doe",
+            "email": "james@example.org",
+            "phone": "+10000000000",
+            "address": null,
+            "city": null,
+            "zip": null,
+            "notes": null,
+            "timezone": "UTC",
+            "language": "english",
+            "customField1": null,
+            "customField2": null,
+            "customField3": null,
+            "customField4": null,
+            "customField5": null,
+            "ldapDn": null
+          }
+        }
+      ]
+    },
+    "update_appointment": {
+      "status": 200,
+      "body": {
+        "id": 1,
+        "book": "2026-12-16 12:34:13",
+        "start": "2026-12-21 09:00:00",
+        "end": "2026-12-21 09:30:00",
+        "hash": "om9tWTlbRMLB",
+        "color": "#7cbae8",
+        "status": "Confirmed",
+        "location": "Room 1",
+        "notes": "Updated notes",
+        "customerId": 3,
+        "providerId": 2,
+        "serviceId": 1,
+        "meetingLink": null,
+        "googleCalendarId": null,
+        "caldavCalendarId": null
+      }
+    },
+    "create_invalid_customer": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "The appointment customer ID was not found in the database: 9999"
+      }
+    },
+    "delete_appointment": {
+      "status": 204,
+      "body": null
+    },
+    "get_deleted_404": {
+      "status": 404,
+      "body": null
+    }
+  }
+}

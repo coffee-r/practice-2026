@@ -1,0 +1,124 @@
+{
+  "slice": "S11-working-plan-exceptions",
+  "endpoints": [
+    "/api/v1/working_plan_exceptions"
+  ],
+  "legacy_files": [
+    "Working_plan_exceptions_api_v1.php",
+    "Working_plan_exceptions_model.php"
+  ],
+  "tests": [
+    "tests/Feature/WorkingPlanExceptionsApiTest.php"
+  ],
+  "mutate": [
+    "app/Http/Controllers/Api/V1/WorkingPlanExceptionController.php",
+    "app/Models/WorkingPlanException.php"
+  ],
+  "scenarios": [
+    {
+      "name": "list_initial_empty",
+      "method": "GET",
+      "path": "/api/v1/working_plan_exceptions",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "create_custom_hours_exception",
+      "method": "POST",
+      "path": "/api/v1/working_plan_exceptions",
+      "auth": true,
+      "body": {
+        "startDate": "2026-12-22",
+        "endDate": "2026-12-22",
+        "startTime": "10:00:00",
+        "endTime": "15:00:00",
+        "breaks": [
+          {
+            "start": "12:00",
+            "end": "13:00"
+          }
+        ],
+        "providerId": 2
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "create_day_off_exception",
+      "method": "POST",
+      "path": "/api/v1/working_plan_exceptions",
+      "auth": true,
+      "body": {
+        "startDate": "2026-12-24",
+        "endDate": "2026-12-24",
+        "startTime": null,
+        "endTime": null,
+        "breaks": [],
+        "providerId": 2
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "get_single_exception",
+      "method": "GET",
+      "path": "/api/v1/working_plan_exceptions/1",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "filter_by_provider_and_date",
+      "method": "GET",
+      "path": "/api/v1/working_plan_exceptions?providerId=2&date=2026-12-22",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "filter_by_from_till",
+      "method": "GET",
+      "path": "/api/v1/working_plan_exceptions?from=2026-12-23&till=2026-12-25",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "update_exception",
+      "method": "PUT",
+      "path": "/api/v1/working_plan_exceptions/1",
+      "auth": true,
+      "body": {
+        "endTime": "16:00:00"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "create_invalid_date_range",
+      "method": "POST",
+      "path": "/api/v1/working_plan_exceptions",
+      "auth": true,
+      "body": {
+        "startDate": "2026-12-25",
+        "endDate": "2026-12-24",
+        "providerId": 2
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "delete_exception",
+      "method": "DELETE",
+      "path": "/api/v1/working_plan_exceptions/2",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "get_deleted_404",
+      "method": "GET",
+      "path": "/api/v1/working_plan_exceptions/2",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    }
+  ]
+}

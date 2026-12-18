@@ -1,0 +1,121 @@
+{
+  "scenarios_hash": "31fb422554fb3c73",
+  "snapshots": {
+    "list_initial_seeded": {
+      "status": 200,
+      "body": [
+        {
+          "id": 3,
+          "firstName": "James",
+          "lastName": "Doe",
+          "email": "james@example.org",
+          "phone": "+10000000000",
+          "address": null,
+          "city": null,
+          "zip": null,
+          "notes": null,
+          "timezone": "UTC",
+          "language": "english",
+          "customField1": null,
+          "customField2": null,
+          "customField3": null,
+          "customField4": null,
+          "customField5": null,
+          "ldapDn": null
+        }
+      ]
+    },
+    "create_customer": {
+      "status": 201,
+      "body": {
+        "id": 4,
+        "firstName": "Alice",
+        "lastName": "Smith",
+        "email": "alice@example.org",
+        "phone": "+15550101",
+        "address": null,
+        "city": "Tokyo",
+        "zip": null,
+        "notes": null,
+        "timezone": "UTC",
+        "language": "english",
+        "customField1": "VIP",
+        "customField2": null,
+        "customField3": null,
+        "customField4": null,
+        "customField5": null,
+        "ldapDn": null
+      }
+    },
+    "get_single_customer": {
+      "status": 200,
+      "body": {
+        "id": 4,
+        "firstName": "Alice",
+        "lastName": "Smith",
+        "email": "alice@example.org",
+        "phone": "+15550101",
+        "address": null,
+        "city": "Tokyo",
+        "zip": null,
+        "notes": null,
+        "timezone": "UTC",
+        "language": "english",
+        "customField1": "VIP",
+        "customField2": null,
+        "customField3": null,
+        "customField4": null,
+        "customField5": null,
+        "ldapDn": null
+      }
+    },
+    "list_search_full_name": {
+      "status": 200,
+      "body": [
+        {
+          "id": 4,
+          "firstName": "Alice",
+          "lastName": "Smith",
+          "email": "alice@example.org"
+        }
+      ]
+    },
+    "update_customer": {
+      "status": 200,
+      "body": {
+        "id": 4,
+        "firstName": "Alice",
+        "lastName": "Smith",
+        "email": "alice@example.org",
+        "phone": "+15550101",
+        "address": null,
+        "city": "Osaka",
+        "zip": null,
+        "notes": "Preferred morning",
+        "timezone": "UTC",
+        "language": "english",
+        "customField1": "VIP",
+        "customField2": null,
+        "customField3": null,
+        "customField4": null,
+        "customField5": null,
+        "ldapDn": null
+      }
+    },
+    "create_invalid_email": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "Invalid email address provided: not-an-email"
+      }
+    },
+    "delete_customer": {
+      "status": 204,
+      "body": null
+    },
+    "get_deleted_404": {
+      "status": 404,
+      "body": null
+    }
+  }
+}

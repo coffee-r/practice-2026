@@ -1,64 +1,51 @@
 #!/usr/bin/env python3
-"""Captures live Golden Master responses from legacy-app for a given slice."""
+"""legacy-app からゴールデン（現行の応答）を採取して contracts/slices/<slice>/golden.json に書く。
 
-import base64
-import json
-from pathlib import Path
-import subprocess
+使い方: capture-golden.sh <slice>... | --changed | --all
+  --changed  slice.json のシナリオが golden.json の採取時から変わったスライスだけ取り直す
+  --check    取り直しが要るスライスを表示するだけ（終了コード 1 なら要る）
+"""
+
 import sys
-import urllib.error
-import urllib.request
 
-ROOT = Path(__file__).resolve().parent.parent
-LEGACY_BASE = "http://localhost:18080/index.php"
-AUTH_HDR = "Basic " + base64.b64encode(b"administrator:administrator").decode()
+from ea import ROOT, LEGACY_BASE, all_slices, http_call, load_slice, scenarios_hash, sh, write_json, SLICES_DIR
 
 
-def http_call(method: str, path: str, auth: bool, body):
-    url = LEGACY_BASE + path
-    data = json.dumps(body).encode("utf-8") if body is not None else None
-    headers = {"Accept": "application/json"}
-    if body is not None:
-        headers["Content-Type"] = "application/json"
-    if auth:
-        headers["Authorization"] = AUTH_HDR
-    req = urllib.request.Request(url, data=data, headers=headers, method=method)
-    try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            raw = resp.read().decode("utf-8", errors="replace")
-            status = resp.status
-    except urllib.error.HTTPError as exc:
-        raw = exc.read().decode("utf-8", errors="replace")
-        status = exc.code
+def stale(slice_id: str) -> bool:
+    meta, golden, _ = load_slice(slice_id)
+    return golden.get("scenarios_hash") != scenarios_hash(meta["scenarios"])
 
-    try:
-        parsed = json.loads(raw) if raw != "" else None
-    except json.JSONDecodeError:
-        parsed = raw
-    return {"status": status, "body": parsed}
+
+def capture(slice_id: str):
+    meta, _, _ = load_slice(slice_id)
+    sh(str(ROOT / "scripts" / "bootstrap.sh"), "legacy", check=True, capture_output=True)
+    snapshots = {}
+    for sc in meta["scenarios"]:
+        snapshots[sc["name"]] = http_call(LEGACY_BASE, sc["method"], sc["path"], sc["auth"], sc.get("body"))
+    write_json(SLICES_DIR / slice_id / "golden.json", {"scenarios_hash": scenarios_hash(meta["scenarios"]), "snapshots": snapshots})
+    print(f"CAPTURE_OK: {slice_id} scenarios={len(snapshots)}")
 
 
 def main():
-    if len(sys.argv) != 2:
-        print("Usage: capture-golden.sh <slice_id>", file=sys.stderr)
+    args = sys.argv[1:]
+    if not args:
+        print(__doc__, file=sys.stderr)
         sys.exit(2)
-
-    slice_id = sys.argv[1]
-    golden_file = ROOT / "contracts" / "golden" / f"{slice_id}.json"
-    if not golden_file.exists():
-        print(f"ERROR: Golden spec not found: {golden_file}", file=sys.stderr)
-        sys.exit(1)
-
-    subprocess.run([str(ROOT / "scripts" / "bootstrap.sh"), "legacy"], check=True)
-
-    spec = json.loads(golden_file.read_text(encoding="utf-8"))
-    for sc in spec["scenarios"]:
-        sc["legacy_snapshot"] = http_call(sc["method"], sc["path"], sc["auth"], sc.get("body"))
-
-    golden_file.write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
-    strict_n = sum(1 for s in spec["scenarios"] if s["mode"] == "strict")
-    div_n = sum(1 for s in spec["scenarios"] if s["mode"] == "diverged")
-    print(f"CAPTURE_OK: slice={slice_id} scenarios={len(spec['scenarios'])} (strict={strict_n}, diverged={div_n})")
+    if args[0] == "--check":
+        todo = [s for s in all_slices() if stale(s)]
+        for s in todo:
+            print(f"STALE: {s}")
+        sys.exit(1 if todo else 0)
+    if args[0] == "--all":
+        targets = all_slices()
+    elif args[0] == "--changed":
+        targets = [s for s in all_slices() if stale(s)]
+    else:
+        targets = args
+    if not targets:
+        print("CAPTURE_OK: nothing to capture")
+    for s in targets:
+        capture(s)
 
 
 if __name__ == "__main__":

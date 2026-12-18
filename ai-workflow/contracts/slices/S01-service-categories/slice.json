@@ -1,0 +1,161 @@
+{
+  "slice": "S01-service-categories",
+  "endpoints": [
+    "/api/v1/service_categories"
+  ],
+  "legacy_files": [
+    "Service_categories_api_v1.php",
+    "Service_categories_model.php"
+  ],
+  "tests": [
+    "tests/Feature/ServiceCategoriesApiTest.php",
+    "tests/Unit/ApiQueryTest.php"
+  ],
+  "mutate": [
+    "app/Http/Controllers/Api/V1/ServiceCategoryController.php",
+    "app/Models/ServiceCategory.php",
+    "app/Support/ApiQuery.php",
+    "app/Http/Middleware/LegacyApiAuthMiddleware.php"
+  ],
+  "scenarios": [
+    {
+      "name": "unauthorized_401",
+      "method": "GET",
+      "path": "/api/v1/service_categories",
+      "auth": false,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "list_initial_empty",
+      "method": "GET",
+      "path": "/api/v1/service_categories",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "create_haircut",
+      "method": "POST",
+      "path": "/api/v1/service_categories",
+      "auth": true,
+      "body": {
+        "name": "Haircut",
+        "description": "All haircut styles"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "create_massage",
+      "method": "POST",
+      "path": "/api/v1/service_categories",
+      "auth": true,
+      "body": {
+        "name": "Massage",
+        "description": "Relaxing therapy"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "create_consultation",
+      "method": "POST",
+      "path": "/api/v1/service_categories",
+      "auth": true,
+      "body": {
+        "name": "Consultation",
+        "description": null
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "get_single_existing",
+      "method": "GET",
+      "path": "/api/v1/service_categories/2",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "list_search_keyword",
+      "method": "GET",
+      "path": "/api/v1/service_categories?q=Relax",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "list_sort_and_paginate",
+      "method": "GET",
+      "path": "/api/v1/service_categories?sort=-name&page=1&length=2",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "list_fields_projection",
+      "method": "GET",
+      "path": "/api/v1/service_categories?sort=+id&fields=id,name",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "list_invalid_sort_ignored",
+      "method": "GET",
+      "path": "/api/v1/service_categories?sort=nonexistent_col",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "update_existing",
+      "method": "PUT",
+      "path": "/api/v1/service_categories/2",
+      "auth": true,
+      "body": {
+        "name": "Deep Massage",
+        "description": "Updated therapy"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "delete_existing",
+      "method": "DELETE",
+      "path": "/api/v1/service_categories/3",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "get_after_delete_404",
+      "method": "GET",
+      "path": "/api/v1/service_categories/3",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "create_missing_name",
+      "method": "POST",
+      "path": "/api/v1/service_categories",
+      "auth": true,
+      "body": {
+        "description": "missing name"
+      },
+      "mode": "diverged",
+      "divergence_id": "DIV-S01-02"
+    },
+    {
+      "name": "create_blank_whitespace_name",
+      "method": "POST",
+      "path": "/api/v1/service_categories",
+      "auth": true,
+      "body": {
+        "name": "   ",
+        "description": "blank"
+      },
+      "mode": "diverged",
+      "divergence_id": "DIV-S01-01"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "DIV-S05-01": {
+    "scenario": "sort_by_action_typo_bug",
+    "legacy_behavior": "Webhooks_model::$api_resource maps 'action' => 'action' instead of 'actions', causing ?sort=action to crash with HTTP 500 leaking SQL 'Unknown column action in ORDER BY'.",
+    "target_behavior": "Map both 'actions' and 'action' sort keys safely to 'actions' column and return HTTP 200.",
+    "decision": "approved",
+    "reason": "Fixes real upstream 500 SQL crash caused by singular/plural typo in Webhooks_model::$api_resource.",
+    "target_expected": {
+      "status": 200
+    }
+  }
+}

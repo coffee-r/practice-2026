@@ -1,0 +1,111 @@
+{
+  "slice": "S12-appointments",
+  "endpoints": [
+    "/api/v1/appointments"
+  ],
+  "legacy_files": [
+    "Appointments_api_v1.php",
+    "Appointments_model.php"
+  ],
+  "tests": [
+    "tests/Feature/AppointmentsApiTest.php"
+  ],
+  "mutate": [
+    "app/Http/Controllers/Api/V1/AppointmentController.php"
+  ],
+  "volatile_fields": [
+    "book",
+    "hash"
+  ],
+  "scenarios": [
+    {
+      "name": "list_initial_empty",
+      "method": "GET",
+      "path": "/api/v1/appointments",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "create_appointment_auto_end",
+      "method": "POST",
+      "path": "/api/v1/appointments",
+      "auth": true,
+      "body": {
+        "start": "2026-12-21 09:00:00",
+        "location": "Room 1",
+        "notes": "Initial checkup",
+        "status": "Booked",
+        "customerId": 3,
+        "providerId": 2,
+        "serviceId": 1
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "get_single_appointment",
+      "method": "GET",
+      "path": "/api/v1/appointments/1",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "filter_by_date_provider_service",
+      "method": "GET",
+      "path": "/api/v1/appointments?date=2026-12-21&providerId=2&serviceId=1&customerId=3",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "list_with_aggregates",
+      "method": "GET",
+      "path": "/api/v1/appointments?aggregates",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "update_appointment",
+      "method": "PUT",
+      "path": "/api/v1/appointments/1",
+      "auth": true,
+      "body": {
+        "status": "Confirmed",
+        "notes": "Updated notes"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "create_invalid_customer",
+      "method": "POST",
+      "path": "/api/v1/appointments",
+      "auth": true,
+      "body": {
+        "start": "2026-12-21 10:00:00",
+        "end": "2026-12-21 10:30:00",
+        "customerId": 9999,
+        "providerId": 2,
+        "serviceId": 1
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "delete_appointment",
+      "method": "DELETE",
+      "path": "/api/v1/appointments/1",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "get_deleted_404",
+      "method": "GET",
+      "path": "/api/v1/appointments/1",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    }
+  ]
+}

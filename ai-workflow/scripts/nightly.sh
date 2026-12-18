@@ -1,115 +1,219 @@
 #!/usr/bin/env bash
-# 夜間実行: doing/ と ready/ のチケットを1件ずつ別々のセッションで処理し、
-# verify-all.sh を通して、日報を tasks/inbox/ に書かせる。
+# 夜間実行。推論の要らない段は sh で、推論の要る段は claude -p で流す。
+#   1. ゴールデンの採取（シナリオが変わったスライスだけ）       sh
+#   2. doing/ と ready/ のチケットを並列に処理する             claude -p（1チケット1セッション、worktree とスロットを分ける）
+#   3. 全スライスのフル検証（ミューテーションを含む）          sh
+#   4. 検証が失敗したスライスの作業チケットを ready/ に起票      sh
+#   5. 日報を inbox/ に書く                                     sh
 #
-# 使い方: scripts/nightly.sh [--dry-run]
-#   --dry-run  処理する順番と前提の確認だけを表示し、claude は起動しない
-#
+# 使い方: scripts/nightly.sh [--dry-run] [--jobs N] [--skip-verify]
+#   --dry-run      処理の組み分けと前提の確認だけを表示する
+#   --jobs N       同時に動かすセッション数（既定 3、環境変数 NIGHTLY_JOBS）
+#   --skip-verify  3 と 4 を飛ばす（チケットの処理だけを試すとき）
 # 環境変数:
-#   NIGHTLY_HOURS  新しいチケットに着手してよい時間（既定 7）。過ぎたら日報を書いて終わる
-#   CLAUDE_ARGS    claude -p に渡す追加の引数（権限モードなど）。何を許すかは利用者が決める
+#   NIGHTLY_HOURS  新しい組に着手してよい時間（既定 7）
+#   CLAUDE_ARGS    claude -p に渡す追加の引数（権限など）。何を許すかは利用者が決める
+#   EA_NOTIFY_CMD  最後に日報の要約1行を標準入力で渡すコマンド（通知用。例: スマホへの通知）
+#   CLAUDE_BIN     claude の代わりに使うコマンド（テスト用）
 set -euo pipefail
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 cd "$ROOT_DIR"
 
-DRY_RUN=0
-[ "${1:-}" = "--dry-run" ] && DRY_RUN=1
+DRY_RUN=0; SKIP_VERIFY=0; JOBS="${NIGHTLY_JOBS:-3}"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dry-run) DRY_RUN=1 ;;
+    --skip-verify) SKIP_VERIFY=1 ;;
+    --jobs) JOBS="$2"; shift ;;
+    *) echo "不明な引数: $1" >&2; exit 2 ;;
+  esac
+  shift
+done
 
 HOURS="${NIGHTLY_HOURS:-7}"
 TODAY="$(date +%F)"
-LOG_DIR="var/reports/nightly/$TODAY"
 DEADLINE=$(( $(date +%s) + HOURS * 3600 ))
+CLAUDE_BIN="${CLAUDE_BIN:-claude}"
 read -r -a EXTRA <<< "${CLAUDE_ARGS:-}"
+LOG_DIR="$ROOT_DIR/var/reports/nightly/$TODAY"
+ANOM="$LOG_DIR/anomalies.txt"
+TRIED=" "
 
-# 中断したチケット（doing）を先に、次に ready を名前順で1件返す
-next_ticket() {
-  local dir f
-  for dir in tasks/doing tasks/ready; do
-    for f in "$dir"/*.md; do
-      if [ -e "$f" ]; then echo "$f"; return; fi
-    done
+note() { echo "$(date +%T) $*"; }
+anomaly() { echo "$*" >> "$ANOM"; note "異常: $*"; }
+commit_paths() { # $1=メッセージ 残り=パス。変更がなければ何もしない
+  local msg="$1"; shift
+  git add -A -- "$@"
+  if ! git diff --cached --quiet -- "$@"; then git commit -q -m "$msg" -- "$@"; fi
+}
+
+[ "$ROOT_DIR" = "$MAIN_DIR" ] || { echo "メインの作業ツリーで実行する" >&2; exit 1; }
+
+# 着手できるチケット: 中断した doing/ を先に、次に ready/ を名前順。昼のセッションが着手中のもの、今夜試したものは除く
+candidates() {
+  local f n
+  for f in tasks/doing/*.md tasks/ready/*.md; do
+    [ -e "$f" ] || continue
+    n="$(basename "$f")"
+    is_claimed "$n" && continue
+    case "$TRIED" in *" $n "*) continue ;; esac
+    echo "$f"
   done
 }
 
-run_claude() { # $1=プロンプト $2=ログ
-  claude -p "$1" ${EXTRA[@]+"${EXTRA[@]}"} > "$2" 2>&1
+# 同時に流せる組を選ぶ。影響範囲のスライスが重なるものは同じ組に入れない。「全体」は単独で流す
+select_wave() {
+  local used=" " count=0 f sc id clash
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    sc="$(python3 scripts/tasks.py scope "$f")"
+    if [ "$sc" = ALL ]; then
+      [ "$count" = 0 ] && echo "$f"
+      return
+    fi
+    clash=0
+    for id in $sc; do case "$used" in *" $id "*) clash=1 ;; esac; done
+    [ "$clash" = 1 ] && continue
+    echo "$f"; used="$used$sc "; count=$((count + 1))
+    [ "$count" -ge "$JOBS" ] && return
+  done < <(candidates)
 }
-
-if [ -n "$(git status --porcelain)" ]; then
-  if [ "$DRY_RUN" = 1 ]; then
-    echo "注意: 未コミットの変更がある。本番ではここで止まる。"
-  else
-    echo "未コミットの変更がある。コミットしてから実行する。" >&2
-    exit 1
-  fi
-fi
 
 if [ "$DRY_RUN" = 1 ]; then
-  echo "着手の期限: ${HOURS}時間後"
-  echo "処理する順番:"
-  found=0
-  for f in tasks/doing/*.md tasks/ready/*.md; do
-    if [ -e "$f" ]; then echo "  $f"; found=1; fi
+  [ -n "$(git status --porcelain -- .)" ] && echo "注意: 未コミットの変更がある。本番ではここで止まる。"
+  echo "同時セッション数: $JOBS、着手の期限: ${HOURS}時間後"
+  echo "ゴールデンの取り直し:"; scripts/capture-golden.sh --check | sed 's/^/  /' || true
+  echo "処理の組み分け（前の組が終わってから次の組を始める）:"
+  wave=1
+  while :; do
+    w="$(select_wave)"
+    [ -n "$w" ] || break
+    while IFS= read -r f; do
+      echo "  組$wave: $f（範囲: $(python3 scripts/tasks.py scope "$f")）"
+      TRIED="$TRIED$(basename "$f") "
+    done <<< "$w"
+    wave=$((wave + 1))
   done
-  [ "$found" = 1 ] || echo "  （なし）"
-  command -v claude > /dev/null && echo "claude: $(command -v claude)" || echo "claude が見つからない"
+  [ "$wave" = 1 ] && echo "  （なし）"
+  command -v "$CLAUDE_BIN" >/dev/null && echo "claude: $(command -v "$CLAUDE_BIN")" || echo "claude が見つからない"
   exit 0
 fi
 
-mkdir -p "$LOG_DIR"
+if [ -n "$(git status --porcelain -- .)" ]; then
+  echo "未コミットの変更がある。コミットしてから実行する。" >&2
+  exit 1
+fi
+mkdir -p "$LOG_DIR"; : > "$ANOM"
 START_COMMIT="$(git rev-parse HEAD)"
-STOP_REASON="処理するチケットがなくなった"
 PROCESSED=""
 
-while :; do
-  ticket="$(next_ticket)"
-  [ -z "$ticket" ] && break
+# --- 1. ゴールデンの採取 ---
+note "1. ゴールデンの採取"
+if scripts/capture-golden.sh --changed > "$LOG_DIR/capture.log" 2>&1; then
+  commit_paths "ai-workflow: ゴールデンの採取（夜間）" contracts
+else
+  anomaly "ゴールデンの採取が失敗した（$LOG_DIR/capture.log）"
+fi
+
+# --- 2. チケットの処理 ---
+run_ticket() { # $1=スロット $2=チケット $3=基準コミット。バックグラウンドで動く
+  local slot="$1" ticket="$2" base="$3" name wt branch proj log
   name="$(basename "$ticket")"
-
-  if [ "$(date +%s)" -ge "$DEADLINE" ]; then
-    STOP_REASON="着手の期限（${HOURS}時間）を過ぎた"
-    break
-  fi
-  if printf '%s\n' "$PROCESSED" | grep -Fxq "$name"; then
-    STOP_REASON="$name を2回選んだ（前のセッションが箱を移さなかった）"
-    break
-  fi
-  PROCESSED="$PROCESSED"$'\n'"$name"
-
-  echo "$(date +%T) 着手: $name"
-  log="$LOG_DIR/$(date +%H%M%S)-${name%.md}.log"
+  wt="$ROOT_DIR/var/worktrees/s$slot"
+  branch="nightly/$TODAY/s$slot-$(date +%H%M%S)"
+  proj="$wt/${PROJECT_PREFIX%/}"
+  log="$LOG_DIR/$(date +%H%M%S)-s$slot-${name%.md}.log"
+  echo "$branch" > "$LOG_DIR/s$slot.branch"
+  {
+    git worktree add -q --no-checkout -b "$branch" "$wt" "$base"
+    git -C "$wt" sparse-checkout set "${PROJECT_PREFIX%/}"
+    git -C "$wt" checkout -q
+    (cd "$proj" && EA_SLOT="$slot" scripts/slot.sh up)
+  } > "$log" 2>&1 || { echo "setup-failed" > "$LOG_DIR/s$slot.rc"; return; }
+  local prompt
   prompt="$(cat docs/ai/NIGHTLY.md)
 
 対象チケット: $ticket"
-  if ! run_claude "$prompt" "$log"; then
-    STOP_REASON="$name のセッションが異常終了した（$log）"
-    break
-  fi
-  if [ ! -e "tasks/done/$name" ] && [ ! -e "tasks/inbox/$name" ]; then
-    STOP_REASON="$name が done にも inbox にも移っていない"
-    break
-  fi
-  if [ -n "$(git status --porcelain)" ]; then
-    STOP_REASON="$name の処理のあとに未コミットの変更が残った"
-    break
-  fi
+  local rc=0
+  (cd "$proj" && EA_SLOT="$slot" EA_DIFF_BASE="$base" "$CLAUDE_BIN" -p "$prompt" ${EXTRA[@]+"${EXTRA[@]}"}) >> "$log" 2>&1 || rc=$?
+  echo "$rc" > "$LOG_DIR/s$slot.rc"
+}
+
+integrate() { # $1=スロット $2=チケット $3=基準コミット。成功なら0
+  local slot="$1" name base="$3" wt proj branch rc c
+  name="$(basename "$2")"
+  wt="$ROOT_DIR/var/worktrees/s$slot"
+  proj="$wt/${PROJECT_PREFIX%/}"
+  branch="$(cat "$LOG_DIR/s$slot.branch")"
+  rc="$(cat "$LOG_DIR/s$slot.rc" 2>/dev/null || echo missing)"
+  if [ "$rc" != 0 ]; then anomaly "$name: セッションが異常終了した（rc=$rc、ブランチ $branch）"; return 1; fi
+  if [ -n "$(git -C "$proj" status --porcelain -- .)" ]; then anomaly "$name: 未コミットの変更が残った（ブランチ $branch、$wt）"; return 1; fi
+  if [ ! -e "$proj/tasks/done/$name" ] && [ ! -e "$proj/tasks/inbox/$name" ]; then anomaly "$name: done にも inbox にも移っていない（ブランチ $branch）"; return 1; fi
+  for c in $(git rev-list --reverse "$base..$branch"); do
+    if ! git cherry-pick "$c" > /dev/null 2>&1; then
+      git cherry-pick --abort 2>/dev/null || true
+      anomaly "$name: 取り込みで衝突した。ブランチ $branch を残した（次の夜に最新から再実行される）"
+      return 1
+    fi
+  done
+  return 0
+}
+
+cleanup_slot() { # $1=スロット $2=ブランチを消すか(1/0)
+  local slot="$1" wt branch
+  wt="$ROOT_DIR/var/worktrees/s$slot"
+  branch="$(cat "$LOG_DIR/s$slot.branch" 2>/dev/null || true)"
+  [ -d "$wt" ] && git worktree remove --force "$wt" 2>/dev/null || true
+  [ "$2" = 1 ] && [ -n "$branch" ] && git branch -D -q "$branch" 2>/dev/null || true
+  rm -f "$LOG_DIR/s$slot.rc" "$LOG_DIR/s$slot.branch"
+}
+
+note "2. チケットの処理（同時 $JOBS）"
+USED_SLOTS=" "
+while :; do
+  if [ "$(date +%s)" -ge "$DEADLINE" ]; then note "着手の期限（${HOURS}時間）を過ぎた"; break; fi
+  wave="$(select_wave)"
+  [ -n "$wave" ] || break
+  base="$(git rev-parse HEAD)"
+  slot=0; tickets=()
+  while IFS= read -r f; do
+    slot=$((slot + 1)); tickets+=("$f")
+    name="$(basename "$f")"
+    TRIED="$TRIED$name "; PROCESSED="$PROCESSED $name"
+    claim "$name" || true
+    USED_SLOTS="$USED_SLOTS$slot "
+    note "着手 s$slot: $name"
+    run_ticket "$slot" "$f" "$base" &
+  done <<< "$wave"
+  wait
+  for i in "${!tickets[@]}"; do
+    s=$((i + 1)); name="$(basename "${tickets[$i]}")"
+    if integrate "$s" "${tickets[$i]}" "$base"; then
+      note "取り込み s$s: $name"; cleanup_slot "$s" 1
+    else
+      cleanup_slot "$s" 0
+    fi
+    unclaim "$name"
+  done
 done
-echo "$(date +%T) 停止: $STOP_REASON"
+for s in $USED_SLOTS; do (cd "$ROOT_DIR" && EA_SLOT="$s" COMPOSE_PROJECT_NAME="ea-s$s" docker compose down -v >/dev/null 2>&1 || true); rm -f "$SHARED_STATE_DIR/slots/$s"; done
+git worktree prune
 
-if scripts/verify-all.sh > "$LOG_DIR/verify-all.log" 2>&1; then
-  VERIFY="PASS"
-else
-  VERIFY="FAIL（$LOG_DIR/verify-all.log）"
+# --- 3, 4. フル検証と自動起票 ---
+if [ "$SKIP_VERIFY" = 0 ]; then
+  note "3. フル検証"
+  scripts/slot.sh up > "$LOG_DIR/slot0.log" 2>&1 || anomaly "スロット0の起動に失敗した（$LOG_DIR/slot0.log）"
+  scripts/verify-all.sh --mutation full > "$LOG_DIR/verify-all.log" 2>&1 || true
+  tail -1 "$LOG_DIR/verify-all.log" | sed 's/^/  /'
+  note "4. 自動起票"
+  python3 scripts/tasks.py followups "$TODAY" | sed 's/^/  /'
+  commit_paths "ai-workflow: 夜間の自動起票 $TODAY" tasks
 fi
-echo "$(date +%T) verify-all: $VERIFY"
 
-report_prompt="$(cat docs/ai/NIGHTLY-REPORT.md)
-
-日付: $TODAY
-開始コミット: $START_COMMIT
-処理したチケット:${PROCESSED:- なし}
-止まった理由: $STOP_REASON
-verify-all: $VERIFY
-ログ: $LOG_DIR"
-run_claude "$report_prompt" "$LOG_DIR/report.log" || echo "日報のセッションが異常終了した（$LOG_DIR/report.log）" >&2
-echo "$(date +%T) 日報: tasks/inbox/$TODAY-日報.md"
+# --- 5. 日報 ---
+note "5. 日報"
+summary="$(python3 scripts/tasks.py report "$TODAY" "$START_COMMIT" "${PROCESSED:-}" "$ANOM")"
+commit_paths "ai-workflow: 日報 $TODAY" tasks
+note "$summary"
+note "日報: tasks/inbox/$TODAY-日報.md"
+if [ -n "${EA_NOTIFY_CMD:-}" ]; then echo "日報 $TODAY: $summary" | sh -c "$EA_NOTIFY_CMD" || true; fi

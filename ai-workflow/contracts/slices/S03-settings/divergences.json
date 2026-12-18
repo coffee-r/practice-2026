@@ -1,0 +1,28 @@
+{
+  "DIV-S03-01": {
+    "scenario": "get_protected_setting_403",
+    "legacy_behavior": "Settings_api_v1 calls abort(403, ...) which renders a full HTML error page (<!doctype html>...) instead of JSON.",
+    "target_behavior": "Return HTTP 403 JSON envelope {success: false, message: ...} on JSON API.",
+    "decision": "approved",
+    "reason": "REST JSON API endpoints should return JSON error envelopes, never HTML pages.",
+    "target_expected": {
+      "status": 403,
+      "body_contains": {
+        "success": false
+      }
+    }
+  },
+  "DIV-S03-02": {
+    "scenario": "get_invalid_setting_name_400",
+    "legacy_behavior": "Settings_api_v1::check_name calls abort(400, ...) rendering an HTML error page.",
+    "target_behavior": "Return HTTP 400 JSON envelope {success: false, message: ...}.",
+    "decision": "approved",
+    "reason": "REST JSON API endpoints should return JSON error envelopes, never HTML pages.",
+    "target_expected": {
+      "status": 400,
+      "body_contains": {
+        "success": false
+      }
+    }
+  }
+}

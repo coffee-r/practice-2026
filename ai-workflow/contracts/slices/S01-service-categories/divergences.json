@@ -1,0 +1,28 @@
+{
+  "DIV-S01-01": {
+    "scenario": "create_blank_whitespace_name",
+    "legacy_behavior": "PHP empty('   ') evaluates to false, so POST with whitespace-only name succeeds with HTTP 201 and persists blank name.",
+    "target_behavior": "Reject whitespace-only name with HTTP 400 JSON error envelope.",
+    "decision": "approved",
+    "reason": "Legacy validation omission; blank category names break UI dropdowns and search.",
+    "target_expected": {
+      "status": 400,
+      "body_contains": {
+        "success": false
+      }
+    }
+  },
+  "DIV-S01-02": {
+    "scenario": "create_missing_name",
+    "legacy_behavior": "Returns HTTP 400 with raw PHP print_r($service_category, true) dumped into message field.",
+    "target_behavior": "Returns HTTP 400 with clean structured error message without raw PHP array dump.",
+    "decision": "proposed",
+    "reason": "Needs human confirmation whether external API consumers parse legacy message substring or only check status 400 + success=false.",
+    "target_expected": {
+      "status": 400,
+      "body_contains": {
+        "success": false
+      }
+    }
+  }
+}

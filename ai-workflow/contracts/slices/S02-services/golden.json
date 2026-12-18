@@ -1,0 +1,201 @@
+{
+  "scenarios_hash": "3172cc4bd0f998aa",
+  "snapshots": {
+    "unauthorized_401": {
+      "status": 401,
+      "body": "You are not authorized to use the API."
+    },
+    "list_initial_seeded": {
+      "status": 200,
+      "body": [
+        {
+          "id": 1,
+          "name": "Service",
+          "duration": 30,
+          "price": 0,
+          "currency": "",
+          "description": null,
+          "location": null,
+          "slotInterval": 15,
+          "attendantsNumber": 1,
+          "isPrivate": false,
+          "serviceCategoryId": null
+        }
+      ]
+    },
+    "setup_category_for_service": {
+      "status": 201,
+      "body": {
+        "id": 1,
+        "name": "Wellness",
+        "description": "Wellness services"
+      }
+    },
+    "create_service_with_category": {
+      "status": 201,
+      "body": {
+        "id": 2,
+        "name": "Aroma Therapy",
+        "duration": 60,
+        "price": 85.5,
+        "currency": "USD",
+        "description": "Full body aroma session",
+        "location": "Room A",
+        "slotInterval": 30,
+        "attendantsNumber": 2,
+        "isPrivate": true,
+        "serviceCategoryId": 1
+      }
+    },
+    "create_service_without_category": {
+      "status": 201,
+      "body": {
+        "id": 3,
+        "name": "Express Trim",
+        "duration": 15,
+        "price": 20,
+        "currency": "USD",
+        "description": null,
+        "location": null,
+        "slotInterval": 15,
+        "attendantsNumber": 1,
+        "isPrivate": false,
+        "serviceCategoryId": null
+      }
+    },
+    "get_single_service": {
+      "status": 200,
+      "body": {
+        "id": 2,
+        "name": "Aroma Therapy",
+        "duration": 60,
+        "price": 85.5,
+        "currency": "USD",
+        "description": "Full body aroma session",
+        "location": "Room A",
+        "slotInterval": 30,
+        "attendantsNumber": 2,
+        "isPrivate": true,
+        "serviceCategoryId": 1
+      }
+    },
+    "list_search_keyword": {
+      "status": 200,
+      "body": [
+        {
+          "id": 2,
+          "name": "Aroma Therapy",
+          "duration": 60,
+          "price": 85.5,
+          "currency": "USD",
+          "description": "Full body aroma session",
+          "location": "Room A",
+          "slotInterval": 30,
+          "attendantsNumber": 2,
+          "isPrivate": true,
+          "serviceCategoryId": 1
+        }
+      ]
+    },
+    "list_sort_desc_and_fields": {
+      "status": 200,
+      "body": [
+        {
+          "id": 2,
+          "name": "Aroma Therapy",
+          "duration": 60,
+          "price": 85.5
+        },
+        {
+          "id": 1,
+          "name": "Service",
+          "duration": 30,
+          "price": 0
+        },
+        {
+          "id": 3,
+          "name": "Express Trim",
+          "duration": 15,
+          "price": 20
+        }
+      ]
+    },
+    "update_service": {
+      "status": 200,
+      "body": {
+        "id": 2,
+        "name": "Aroma Therapy Deluxe",
+        "duration": 90,
+        "price": 120,
+        "currency": "USD",
+        "description": "Full body aroma session",
+        "location": "Room A",
+        "slotInterval": 30,
+        "attendantsNumber": 2,
+        "isPrivate": true,
+        "serviceCategoryId": 1
+      }
+    },
+    "create_duration_too_short_1": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "The service duration cannot be less than 5 minutes long."
+      }
+    },
+    "create_negative_price": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "The service price cannot be negative: -5"
+      }
+    },
+    "create_nonexistent_category_id": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "The provided category ID was not found in the database: 9999"
+      }
+    },
+    "create_with_color_omitted_in_response": {
+      "status": 201,
+      "body": {
+        "id": 4,
+        "name": "Colored Service",
+        "duration": 30,
+        "price": 0,
+        "currency": null,
+        "description": null,
+        "location": null,
+        "slotInterval": 15,
+        "attendantsNumber": 1,
+        "isPrivate": false,
+        "serviceCategoryId": null
+      }
+    },
+    "create_zero_duration": {
+      "status": 201,
+      "body": {
+        "id": 5,
+        "name": "Zero Duration",
+        "duration": 0,
+        "price": 0,
+        "currency": null,
+        "description": null,
+        "location": null,
+        "slotInterval": 15,
+        "attendantsNumber": 1,
+        "isPrivate": false,
+        "serviceCategoryId": null
+      }
+    },
+    "delete_service": {
+      "status": 204,
+      "body": null
+    },
+    "get_deleted_404": {
+      "status": 404,
+      "body": null
+    }
+  }
+}

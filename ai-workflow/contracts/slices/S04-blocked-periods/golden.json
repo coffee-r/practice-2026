@@ -1,0 +1,82 @@
+{
+  "scenarios_hash": "961395ef1a55ff85",
+  "snapshots": {
+    "list_initial_empty": {
+      "status": 200,
+      "body": []
+    },
+    "create_holiday": {
+      "status": 201,
+      "body": {
+        "id": 1,
+        "name": "Winter Holiday",
+        "start": "2026-12-25 00:00:00",
+        "end": "2026-12-25 23:59:59",
+        "notes": "Closed all day"
+      }
+    },
+    "create_maintenance": {
+      "status": 201,
+      "body": {
+        "id": 2,
+        "name": "Server Maintenance",
+        "start": "2026-12-22 12:00:00",
+        "end": "2026-12-22 14:00:00",
+        "notes": null
+      }
+    },
+    "get_single": {
+      "status": 200,
+      "body": {
+        "id": 1,
+        "name": "Winter Holiday",
+        "start": "2026-12-25 00:00:00",
+        "end": "2026-12-25 23:59:59",
+        "notes": "Closed all day"
+      }
+    },
+    "list_search_and_sort": {
+      "status": 200,
+      "body": [
+        {
+          "id": 2,
+          "name": "Server Maintenance",
+          "start": "2026-12-22 12:00:00",
+          "end": "2026-12-22 14:00:00"
+        }
+      ]
+    },
+    "update_existing": {
+      "status": 200,
+      "body": {
+        "id": 2,
+        "name": "DB Maintenance",
+        "start": "2026-12-22 13:00:00",
+        "end": "2026-12-22 15:00:00",
+        "notes": null
+      }
+    },
+    "create_invalid_range_start_after_end": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "The start must be before the end date time value."
+      }
+    },
+    "create_invalid_datetime_format": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "The blocked-period start or end date time is invalid."
+      }
+    },
+    "delete_existing": {
+      "status": 204,
+      "body": null
+    },
+    "get_after_delete_404": {
+      "status": 404,
+      "body": null
+    }
+  }
+}

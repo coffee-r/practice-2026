@@ -1,70 +1,49 @@
 #!/usr/bin/env python3
-"""Master verification runner & scoreboard across all 13 vertical slices."""
+"""全スライスを順に検証し、var/reports/status.tsv に1スライス1行で集計する。
 
-import json
-from pathlib import Path
+使い方: verify-all.sh [--mutation off|diff|full] [--summary-only]
+  既定は --mutation full（夜間向け）。--summary-only は検証せず、前回の summary.json を集計するだけ。
+"""
+
+import argparse
 import subprocess
 import sys
 
-ROOT = Path(__file__).resolve().parent.parent
-SLICES = [
-    "S01-service-categories",
-    "S02-services",
-    "S03-settings",
-    "S04-blocked-periods",
-    "S05-webhooks",
-    "S06-customers",
-    "S07-admins",
-    "S08-secretaries",
-    "S09-providers",
-    "S10-unavailabilities",
-    "S11-working-plan-exceptions",
-    "S12-appointments",
-    "S13-availabilities",
-]
+from ea import ROOT, REPORTS_DIR, all_slices, load_json
 
 
 def main():
-    summary_only = "--summary-only" in sys.argv
-    all_ok = True
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--mutation", choices=["off", "diff", "full"], default="full")
+    ap.add_argument("--summary-only", action="store_true")
+    a = ap.parse_args()
+
     rows = []
-
-    for s in SLICES:
-        if not summary_only:
-            res = subprocess.run([str(ROOT / "scripts" / "verify-slice.sh"), s], cwd=ROOT, capture_output=True, text=True)
-            if res.returncode != 0:
-                all_ok = False
-        report = ROOT / "var" / "reports" / s / "summary.json"
-        if not report.exists():
-            rows.append({"slice": s, "strict": "-", "diverged": "-", "phpunit": "-", "msi": "-", "status": "MISSING"})
-            all_ok = False
+    for s in all_slices():
+        if not a.summary_only:
+            subprocess.run([str(ROOT / "scripts" / "verify-slice.sh"), s, "--mutation", a.mutation], cwd=ROOT, capture_output=True)
+        d = load_json(REPORTS_DIR / s / "summary.json")
+        if d is None or "parity" not in d:
+            rows.append([s, "MISSING", "-", "-", "-", "-", "-"])
             continue
-        data = json.loads(report.read_text(encoding="utf-8"))
-        ps = data["parity_strict"]
-        pd = data["parity_diverged"]
-        pu = data["phpunit"]
-        mut = data["mutation"]
-        ok = (ps["passed"] == ps["total"]) and (pd["passed"] == pd["total"]) and pu["ok"] and mut["ok"]
-        if not ok:
-            all_ok = False
-        rows.append({
-            "slice": s,
-            "strict": f"{ps['passed']}/{ps['total']}",
-            "diverged": f"{pd['passed']}/{pd['total']}",
-            "phpunit": "PASS" if pu["ok"] else "FAIL",
-            "msi": f"{mut['msi']}%",
-            "status": "PASS" if ok else "FAIL",
-        })
+        p, mu = d["parity"], d["mutation"]
+        msi = "-" if "skipped" in mu else f"{mu['msi']}"
+        rows.append([
+            s, d["status"],
+            f"{p['strict'][0]}/{p['strict'][1]}", f"{p['diverged'][0]}/{p['diverged'][1]}",
+            str(p["pending"]), str(p["proposed"]), msi,
+        ])
 
-    out_path = ROOT / "var" / "reports" / "all-slices-summary.json"
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps({"all_ok": all_ok, "slices": rows}, indent=2) + "\n", encoding="utf-8")
+    head = ["slice", "status", "strict", "diverged", "pending_capture", "proposed", "msi"]
+    out = REPORTS_DIR / "status.tsv"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\n".join("\t".join(r) for r in [head] + rows) + "\n", encoding="utf-8")
 
-    print(f"{'SLICE':30s} {'STRICT':8s} {'DIV':6s} {'UNIT':6s} {'MSI':8s} {'STATUS'}")
-    for r in rows:
-        print(f"{r['slice']:30s} {r['strict']:8s} {r['diverged']:6s} {r['phpunit']:6s} {r['msi']:8s} {r['status']}")
-    print(f"ALL_SLICES_STATUS: {'PASS (13/13)' if all_ok else 'FAIL'}")
-    sys.exit(0 if all_ok else 1)
+    for r in [head] + rows:
+        print(f"{r[0]:30s} {r[1]:16s} {r[2]:7s} {r[3]:8s} {r[4]:15s} {r[5]:8s} {r[6]}")
+    failed = [r[0] for r in rows if r[1] in ("FAIL", "MISSING")]
+    print(f"ALL: {'PASS' if not failed else 'FAIL ' + ','.join(failed)} ({len(rows) - len(failed)}/{len(rows)})")
+    sys.exit(1 if failed else 0)
 
 
 if __name__ == "__main__":

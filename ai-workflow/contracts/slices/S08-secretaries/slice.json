@@ -1,0 +1,110 @@
+{
+  "slice": "S08-secretaries",
+  "endpoints": [
+    "/api/v1/secretaries"
+  ],
+  "legacy_files": [
+    "Secretaries_api_v1.php",
+    "Secretaries_model.php"
+  ],
+  "tests": [
+    "tests/Feature/SecretariesApiTest.php"
+  ],
+  "mutate": [
+    "app/Http/Controllers/Api/V1/SecretaryController.php"
+  ],
+  "scenarios": [
+    {
+      "name": "list_initial_empty",
+      "method": "GET",
+      "path": "/api/v1/secretaries",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "create_secretary",
+      "method": "POST",
+      "path": "/api/v1/secretaries",
+      "auth": true,
+      "body": {
+        "firstName": "Sara",
+        "lastName": "Desk",
+        "email": "sara@example.org",
+        "phone": "+15550301",
+        "providers": [
+          2
+        ],
+        "settings": {
+          "username": "sara_sec",
+          "password": "secret123",
+          "notifications": true,
+          "calendarView": "default"
+        }
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "get_single_secretary",
+      "method": "GET",
+      "path": "/api/v1/secretaries/4",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "list_search_secretary",
+      "method": "GET",
+      "path": "/api/v1/secretaries?q=Sara&fields=id,firstName,providers",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "update_secretary",
+      "method": "PUT",
+      "path": "/api/v1/secretaries/4",
+      "auth": true,
+      "body": {
+        "lastName": "FrontDesk",
+        "providers": []
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "create_invalid_provider",
+      "method": "POST",
+      "path": "/api/v1/secretaries",
+      "auth": true,
+      "body": {
+        "firstName": "Bad",
+        "lastName": "Sec",
+        "email": "badsec@example.org",
+        "providers": [
+          9999
+        ],
+        "settings": {
+          "username": "bad_sec",
+          "password": "password123"
+        }
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "delete_secretary",
+      "method": "DELETE",
+      "path": "/api/v1/secretaries/4",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "get_deleted_404",
+      "method": "GET",
+      "path": "/api/v1/secretaries/4",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    }
+  ]
+}

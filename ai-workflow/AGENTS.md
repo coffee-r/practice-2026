@@ -1,58 +1,54 @@
 # AGENTS.md（CI3 -> Laravel 13 + PostgreSQL）
 
 ## ドキュメント（優先順位: docs/human > AGENTS.md > docs/ai）
-- `docs/human/`: 人間専用。編集しない。変えたいときは `tasks/inbox/` に起票する。
-- `AGENTS.md`: AI と人間が編集する。日本語で書く。
-- `docs/ai/`: AI 専用。英語でよい。
-- `contracts/`: 検証スクリプトが読むデータ。
-- コーディングのルールは `docs/human/DEV_GUIDELINE.md` に従う。
+- `docs/human/`: 人間専用。編集しない。変えたいときは `tasks/inbox/` に起票する。コーディングのルールは `docs/human/DEV_GUIDELINE.md`。
+- `AGENTS.md`: AI と人間が編集する。日本語で書く。`docs/ai/`: AI 専用。英語でもよい。
 - `.md` では強調文字（`**`）を使わない。
-- 正解判定: 出力が正しいかを判定する仕組み。このプロジェクトでは `contracts/golden/` と `verify-slice.sh`。
+- 人間に読ませる文章は短くする。人間向けはチケットの `---` より上と日報だけ。経緯や調査は `---` より下か作業メモに書く。
 
-## タスクボックス（tasks/）
-- 箱は持ち主で分ける。
-  - `inbox/`: 人間の番（判断、問い返しへの回答、日報）。朝はここだけ見ればよい。
-  - `ready/`: AI の番（判断済み、または人間が直接置いた「作業」）。
-  - `doing/`: AI が作業中。夜間実行が途中で止まったら、次回はここから再開する。
-  - `done/`: 結果を書いたもの。人間が確認して消す。
-- 1件1ファイル。`tasks/TEMPLATE.md` の形で、ファイル名は `YYYY-MM-DD-題名.md`、日本語で書く。
-- AI が起票するチケットはすべて `inbox/` に置き、選択肢ごとの影響と推奨案を書く。
-- チケットは1ファイルだけで引き継げるように書く。会話にしか残っていない発見は、作業メモに書き足す。
-- 判断があいまいなら、作業せずに問い返し欄に書いて `inbox/` に戻す。
-- 箱の移動は `mv` で行う（`git mv -k` は未追跡のファイルを黙って飛ばす）。
-- 1チケット1コミット。チケットの移動と結果の記入も同じコミットに含め、結果欄にコミットを書く。push はしない。
-- 影響範囲が「全体」のチケットは、ほかのチケットと並行して進めない。
+## 分担（推論の要るものは AI、要らないものは sh）
+- AI: シナリオを書く、実装する、テストを書く、生き残った変異体を殺す、判断の材料をまとめる。
+- sh（夜間 `scripts/nightly.sh`）: ゴールデンの採取、全スライスのフル検証、検証失敗の自動起票、日報。
+- 人間: `scripts/inbox.sh` を見て `scripts/decide.sh` で答える。それ以外は読まなくてよい。
+- 長い処理（採取、フルのミューテーション）を AI のセッションで待たない。夜間に任せて、次の作業に移る。
+- 全体の流れと理由は `docs/ai/WORKFLOW.md`。
 
-## AI が決めてよい範囲
-- 自分で決めて、結果欄に事後報告する。
-  - 外から見える出力（HTTP のステータス、ヘッダー、本文、DB の副作用）を変えないもの。内部の構造、テスト、スクリプト、AGENTS.md の運用の細部。
-  - 500 エラーのような明らかなバグを直すもの（`approved`）。
-- `inbox/` に起票して、承認まで現行と同じ出力にしておく（`proposed`）。
-  - 外から見える出力を変えるもので、判断が分かれるもの。
-  - 正解判定のない範囲（golden が見ていない画面、バッチ、メール送信など）の挙動。
-  - `docs/human/` の変更が要るもの。
-
-## 夜間実行
-- `scripts/nightly.sh` が `doing/` と `ready/` のチケットを1件ずつ、別々のセッションで処理し、最後に `verify-all.sh` を通して日報を `inbox/` に書く。
-- 1件の処理手順は `docs/ai/NIGHTLY.md`、日報の書き方は `docs/ai/NIGHTLY-REPORT.md`。
-- 止まる条件（スクリプトが判定する）: 着手の期限を過ぎた、チケットが `done/` にも `inbox/` にも移っていない、未コミットの変更が残った、同じチケットを2回選んだ。
-
-## 進め方
-- `contracts/slices.tsv` のスライスを1つずつ縦割りで実装し、進捗もそこに記録する。
-- 次のスクリプトを使い、場当たりのコマンドは避ける。`var/reports/<slice>/` は失敗したときだけ読む。
-  - `scripts/bootstrap.sh [legacy|target|both]`: DB の初期化と投入
-  - `scripts/capture-golden.sh <slice>`: 現行の挙動を記録
-  - `scripts/verify-slice.sh <slice>`: 一致確認、PHPUnit、ミューテーションテスト
-  - `scripts/verify-all.sh`: 全スライスの集計
-  - `scripts/scan-legacy.sh`: 現行コードの被参照数の調査
-  - `scripts/nightly.sh [--dry-run]`: 夜間実行
-- 共通ロジックは、2つ目のスライスで必要になったときだけ `target/app/UseCases/Shared/` に切り出す。既存の `target/app/Services/` は直すまでそのままにする。
+## 契約（contracts/slices/<slice>/）
+- `slice.json`: AI が書く。エンドポイント、現行のファイル、テスト、変異させるファイル（`mutate`）、シナリオ。
+- `golden.json`: sh（`capture-golden.sh`）だけが書く。手で編集しない。
+- `divergences.json`: 現行と意図的に変える挙動。AI が書き、`decision` は人間の判断で決まる。
+- 1ファイルの書き手を1つにして、並列のセッションが衝突しないようにする。スライスをまたぐ一覧ファイルは作らない（集計は `var/reports/status.tsv` に生成される）。
 
 ## 現行のバグ
-- 挙動ごとに `strict`（`contracts/golden/<slice>.json` と一致）か `diverged`（`contracts/divergences.json` に記録）に分ける。
-- 直すときは `decision` を `approved` にする。判断待ちは `proposed` にして、現行と同じ出力にしておく。
-- 却下して現行どおりにするときは、`contracts/divergences.json` から記録を消し、golden のシナリオを `strict` にする（検証スクリプトは `approved` と `proposed` しか扱わない）。
+- 挙動ごとに `strict`（golden と一致）か `diverged`（`divergences.json` に記録）に分ける。
+- 500 エラーのような明らかなバグは AI が直してよい（`approved`、結果欄に事後報告）。
+- 判断が分かれるものは `proposed` にして現行と同じ出力のまま進め、`inbox/` に起票する。判断を待って止まらない。
+- 却下されたら `divergences.json` から記録を消し、シナリオを `strict` に戻す。
+
+## AI が決めてよい範囲
+- 外から見える出力（HTTP のステータス、ヘッダー、本文、DB の副作用）を変えないもの: 内部構造、テスト、スクリプト、AGENTS.md と docs/ai の運用の細部。
+- それ以外（判断が分かれる出力の変更、golden が見ていない画面、バッチ、メール、`docs/human/` の変更）は `inbox/` に起票する。
+
+## タスクボックス（tasks/）
+- `inbox/` 人間の番、`ready/` AI の番、`doing/` AI が作業中、`done/` 終わったもの（読まなくてよい。消すのは任意）。
+- 1件1ファイル。`tasks/TEMPLATE.md` の形、ファイル名は `YYYY-MM-DD-題名.md`。影響範囲は必ず書く（夜間実行が並列の組み分けに使う。書かないと「全体」扱いで単独になる）。
+- AI が起票する判断は `inbox/` に置く。検証失敗の作業チケットは sh が `ready/` に置く。
+- 箱の移動は `mv`（`git mv -k` は未追跡のファイルを黙って飛ばす）。1チケット1コミットで、チケットの移動も同じコミットに含める。push はしない。
+- 昼に並列で着手するときは `scripts/claim.sh <チケット>` で印を付ける（夜間実行が同じチケットを取らない）。
+
+## 並列のセッション
+- worktree ごとにスロット（target のコンテナ、ポート、DB）が自動で割り当たる。worktree で作業を始めたら最初に `scripts/slot.sh up`、終わったら `scripts/slot.sh down`。
+- legacy は1つを共有する。`capture-golden.sh` はロックを取って直列に動く。
+- 同じスライスを2つのセッションで触らない。影響範囲が「全体」の作業はほかと並行しない。
+- 共通ロジックは2つ目のスライスで要ったときだけ `target/app/UseCases/Shared/` に切り出す。既存の `target/app/Services/` は直すまでそのままにする。
+
+## スクリプト（場当たりのコマンドは避ける。`var/reports/` は失敗したときだけ読む）
+- `scripts/verify-slice.sh <slice> [--mutation off|diff|full]`: 作業中は `off`（約3秒）、区切りで既定の `diff`（変えたファイルだけ変異）。`full` は夜間に流れる。
+- `scripts/capture-golden.sh <slice>|--changed|--check`: シナリオを変えたら `--check` で確かめる。採取は夜間に任せてよい（未採取のシナリオは `PENDING_CAPTURE` になり、失敗扱いにしない）。
+- `scripts/verify-all.sh [--mutation full|off]`、`scripts/slot.sh`、`scripts/claim.sh`、`scripts/bootstrap.sh`、`scripts/prepare-test-db.sh`、`scripts/scan-legacy.sh`
+- 人間用: `scripts/inbox.sh`、`scripts/decide.sh`。夜間: `scripts/nightly.sh [--dry-run] [--jobs N]`（1件の手順は `docs/ai/NIGHTLY.md`）。
 
 ## 完了の条件
-- PHPUnit は SQLite ではなく実 PostgreSQL（`ea_target_test`）で動かす。
-- `verify-slice.sh` が通り、MSI と CoveredMSI がどちらも 85% 以上。
+- PHPUnit は実 PostgreSQL（`ea_target_test`）で動かす。テストは `EA_TEST_DB_PREPARED=1` で migrate:fresh を飛ばし、スレッドごとの DB を使う（`target/tests/bootstrap.php`）。
+- チケットの完了: `verify-slice.sh <slice>`（既定の diff）が PASS か PENDING_CAPTURE。
+- スライスの完了: 夜間の `--mutation full` で MSI と CoveredMSI がどちらも 85% 以上。届かなければ sh が `ready/` に作業チケットを起票する。

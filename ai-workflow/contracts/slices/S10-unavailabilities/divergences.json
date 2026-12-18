@@ -1,0 +1,19 @@
+{
+  "DIV-S10-01": {
+    "scenario": "list_search_unavailability",
+    "legacy_behavior": "Unavailabilities_model::search() executes SELECT * with INNER JOIN users AS providers, causing providers.id (2) and providers.notes (null) to overwrite appointments.id (1) and appointments.notes ('Dentist break').",
+    "target_behavior": "Return the unavailability's own id (1) and notes ('Dentist break') without column collision.",
+    "decision": "approved",
+    "reason": "Fixes real upstream SQL SELECT * JOIN column-collision bug in Easy!Appointments 1.6.1.",
+    "target_expected": {
+      "status": 200,
+      "body_first_subset": {
+        "id": 1,
+        "start": "2026-12-21 10:00:00",
+        "end": "2026-12-21 11:00:00",
+        "notes": "Dentist break",
+        "providerId": 2
+      }
+    }
+  }
+}

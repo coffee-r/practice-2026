@@ -1,0 +1,94 @@
+{
+  "scenarios_hash": "f16a62737ab61d73",
+  "snapshots": {
+    "list_initial_empty": {
+      "status": 200,
+      "body": []
+    },
+    "create_webhook_full": {
+      "status": 201,
+      "body": {
+        "id": 1,
+        "name": "Booking Hook",
+        "url": "https://example.org/hook",
+        "actions": "appointment_save,appointment_delete",
+        "secretHeader": "X-Custom-Secret",
+        "secretToken": "tok-123",
+        "isSslVerified": false,
+        "notes": "Primary hook"
+      }
+    },
+    "create_webhook_defaults": {
+      "status": 201,
+      "body": {
+        "id": 2,
+        "name": "Service Hook",
+        "url": "https://example.org/services",
+        "actions": null,
+        "secretHeader": "X-Ea-Token",
+        "secretToken": null,
+        "isSslVerified": true,
+        "notes": null
+      }
+    },
+    "get_single_webhook": {
+      "status": 200,
+      "body": {
+        "id": 1,
+        "name": "Booking Hook",
+        "url": "https://example.org/hook",
+        "actions": "appointment_save,appointment_delete",
+        "secretHeader": "X-Custom-Secret",
+        "secretToken": "tok-123",
+        "isSslVerified": false,
+        "notes": "Primary hook"
+      }
+    },
+    "list_search_and_sort_name": {
+      "status": 200,
+      "body": []
+    },
+    "sort_by_action_typo_bug": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "Unknown column 'action' in 'ORDER BY'"
+      }
+    },
+    "update_webhook": {
+      "status": 200,
+      "body": {
+        "id": 1,
+        "name": "Booking Hook v2",
+        "url": "https://example.org/hook",
+        "actions": "appointment_save,appointment_delete",
+        "secretHeader": "X-Custom-Secret",
+        "secretToken": "tok-123",
+        "isSslVerified": true,
+        "notes": "Primary hook"
+      }
+    },
+    "create_invalid_url": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "URL scheme not allowed."
+      }
+    },
+    "create_invalid_secret_header": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "The provided secret header is not a valid HTTP header name."
+      }
+    },
+    "delete_webhook": {
+      "status": 204,
+      "body": null
+    },
+    "get_deleted_404": {
+      "status": 404,
+      "body": null
+    }
+  }
+}
