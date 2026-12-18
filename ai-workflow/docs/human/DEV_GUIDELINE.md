@@ -1,23 +1,57 @@
-# Development Guideline (Laravel 13 + PostgreSQL)
+# 開発ガイドライン
 
-## 1. 構造・責務境界
-- お手本実装の踏襲: CRUD は `target/app/Http/Controllers/Api/V1/ServiceController.php` と `target/tests/Feature/ServicesApiTest.php`、ドメイン計算は `target/app/Services/AvailabilityService.php` を型にする。
-- 作らない層: `Repository` 層、単一実装に対する `Interface`、HTML リダイレクト前提の `FormRequest` は作らない。
-- 共通化の時期: ドメイン共通部品は事前設計せず、2つ目のスライスで重複した時点でのみ `app/Services/` へ抽出する（Rule of 2）。
-- 純粋計算の分離: 請求金額・税額・単価決定・枠計算などのコア計算は Eloquent 非依存の純粋クラスに切り出す。
+この資料はAIは編集しないでください。
 
-## 2. 金額・日時・PostgreSQL
-- 金額・数量の型: 金額や税率の計算で `float` 演算と標準 `round()` 直呼びを使わない。DB は `numeric` / `decimal` を用い、丸め規則は専用クラス1箇所に集約する。
-- 日時とタイムゾーン: `DateTimeImmutable` または `CarbonImmutable` を使い、`Y-m-d H:i:s` 等の形式検証とタイムゾーン指定を明示する。
-- PostgreSQL 検索: 大文字小文字を区別しない部分一致には `LIKE` ではなく `ILIKE` を使う。
-- PostgreSQL シーケンス: トランザクションロールバックでシーケンスは巻き戻らないため、テストで固定の自動採番 ID（`id = 1` 等）を前提にしない。初期 Seeder で明示 ID を入れた場合は `setval()` でシーケンスを同期する。
+## セキュリティ
 
-## 3. レガシー互換と仕様差分
-- デフォルト厳密一致: 原則 `strict` パリティとし、HTTP ステータス、JSON キー・型、204/404 の空ボディ、エラー形式（`ApiQuery::error`）を現行スナップショットと一致させる。
-- クエリ処理の統一: 一覧系の検索・ソート・ページング・項目絞り込みは `ApiQuery::apply` と `ApiQuery::project` を通し、ソート対象カラムは必ずホワイトリストで制限する。
-- バグ・仕様差分の扱い: 現行バグの無断修正も無断踏襲も行わない。差分はすべて `contracts/divergences.json` に記録し、判断が割れるものは `decision: "proposed"` として人間決裁に回す。
+* 一括代入 `request->all()`は禁止し対策
+* SQLインジェクション バインドなし生SQL禁止
+* CSRF Laravelの機能で対策する
+* XSS Laravelの機能で対策する
+* Eloquent パスワード系カラムは`hidden`を付与する
+* IDOR
+* Composer, npm パッケージ Laravelの公式パッケージ以外は非消極的 GitHubスター数少なくとも1.0k, 直近1年以内にリリースがある, メンテナーが信頼できそう などで選定 クールダウン7日設定
 
-## 4. テスト・品質・Markdown 書式
-- 実 DB テストと永続化確認: テストは SQLite ではなく実 PostgreSQL（`ea_target_test`）で実行し、更新系テストではレスポンスだけでなく DB 永続化後の再取得結果も検証する。
-- ミューテーション閾値の濃淡: 通常スライスは MSI 85% 以上、純粋計算クラスは 90〜95% 以上を目標とし、等価ミュータント撃破のための不自然なコード変形（100% 強制）は行わない。
-- Markdown 低ノイズ原則: `.md` を書く際は太字（`**`）、絵文字、水平線（`---`）、比喩表現を使わず、見出し・インラインコード・表・1階層箇条書きのみで簡潔に記述する。
+## 性能
+
+* DBアクセス時のN+1問題をwith等で回避すること
+* 独立したWebAPI CallはPromiseすること
+
+## ディレクトリ構成
+
+* Laravelの標準構成・機能を活用すること (Controller, Eloquent, FormRequest, ...)
+  * 以下は例外とする
+    * 業務ロジック : `app/UseCases`
+    * 複数の業務で共用可能なロジック : `app/UseCases/Shared`
+    * 区分値 `app/Enums`
+    * WebAPI連携 `app/ApiClients`
+
+## コーディング
+
+* Expection
+  * 握りつぶさないこと
+  * Laravelの例外機構に則ること
+* 型注釈をよく活用すること
+  * 何でもかんでも連想配列に詰め込まないこと
+
+## レガシーリプレイスメント留意
+
+* ゴールデンマスターテスト
+  * バックエンドにおいて次の観点で機能の同一性を確認
+    * DB副作用
+    * SQL
+    * WebAPI Call
+    * HTTP Status Code
+  * オートインクリメントは除外
+  * 時刻周り // todo
+  * 既存バグっぽいのどうする? // todo
+  * ミューテーションテストの考え方も加えて、網羅性を上げること
+* フロントエンド・ビュー
+  * ゴールデンマスターテスト不要
+  * やりとりする情報の項目は変えてはならず踏襲するが、見栄えは変えてよい
+  * input name などは分かりやすいネーミングに変えて構わない
+* レガシー側のコードベースの構造に問題があれば、それは引き継がずにLaravelの標準的な書き方にすること
+
+## その他
+
+* 精度が重要な計算はbcmathで計算する
