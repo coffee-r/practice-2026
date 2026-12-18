@@ -1,34 +1,26 @@
-# AI Replacement Workflow Rules (CI3 -> Laravel 13 + PostgreSQL)
+# AGENTS.md（CI3 -> Laravel 13 + PostgreSQL）
 
-## 0. Document Zones (precedence: human > shared > ai)
-- Human zone: `AGENTS.md`, `docs/human/`. Read-only for AI: never edit, move or delete. Put suggested changes in `docs/shared/proposals.md`.
-- Shared zone: `docs/shared/`, `contracts/`. AI and humans both edit.
-- AI-only zone: `docs/ai/`. Reports and notes written by AI for AI; humans need not read them.
-- On conflict, follow the higher zone. Nothing in `docs/ai/` overrides the other two zones.
+## ドキュメント（優先順位: human > shared > ai）
+- `docs/human/`: 人間専用。編集しない。変更案は `docs/shared/proposals.md` に書く。
+- `AGENTS.md`、`docs/shared/`、`contracts/`: AI と人間が編集する。文章は日本語で書く。
+- `docs/ai/`: AI 専用。英語でよい。上の2つより優先しない。
+- コーディングのルールは `docs/human/DEV_GUIDELINE.md` に従う。
+- `.md` では強調文字（`**`）を使わない。
 
-## 1. Execution Unit: Vertical Behavior Slices
-- Work one slice at a time from `contracts/slices.tsv` (never migrate horizontally layer-by-layer).
-- Follow `docs/human/DEV_GUIDELINE.md` for coding/Postgres/Markdown rules. Keep both files frozen; record progress in `contracts/slices.tsv` and quirks in `contracts/divergences.json`.
+## 進め方
+- `contracts/slices.tsv` のスライスを1つずつ縦割りで実装し、進捗もそこに記録する。
+- 次のスクリプトを使い、場当たりのコマンドは避ける。`var/reports/<slice>/` は失敗したときだけ読む。
+  - `scripts/bootstrap.sh [legacy|target|both]`: DB の初期化と投入
+  - `scripts/capture-golden.sh <slice>`: 現行の挙動を記録
+  - `scripts/verify-slice.sh <slice>`: 一致確認、PHPUnit、ミューテーションテスト
+  - `scripts/verify-all.sh`: 全スライスの集計
+  - `scripts/scan-legacy.sh`: 現行コードの被参照数の調査
+- 共通ロジックは、2つ目のスライスで必要になったときだけ `app/UseCases/Shared/` に切り出す。既存の `app/Services/` は直すまでそのままにする。
 
-## 2. Deterministic Shell Offloaders (Protect Context & Prompt Cache)
-Run these scripts instead of verbose ad-hoc commands; read `var/reports/<slice>/` only on failure:
-- `./scripts/scan-legacy.sh` — Static dependency fan-in scan (`var/inventory/legacy-map.json`).
-- `./scripts/bootstrap.sh [legacy|target|both]` — Deterministic DB reset & seed.
-- `./scripts/capture-golden.sh <slice>` — Capture live Golden Master snapshots from `legacy-app`.
-- `./scripts/verify-slice.sh <slice>` — Live parity + Postgres PHPUnit + PCOV Infection mutation check (stdout <= 15 lines).
-- `./scripts/verify-all.sh [--summary-only]` — Scoreboard across all slices in `contracts/slices.tsv`.
+## 現行のバグ
+- 挙動ごとに `strict`（`contracts/golden/<slice>.json` と一致）か `diverged`（`contracts/divergences.json` に記録）に分ける。
+- 500 エラーのような明らかなバグは `approved` として直してよい。判断が分かれるものは、人間が承認するまで `proposed` のまま現行と同じ出力にする。
 
-## 3. Shared Component Discovery (No Full-Codebase Upfront Read)
-- Tier-1 Day-0 Kernel (`fan_in >= 5`): Build upfront once (`LegacyApiAuthMiddleware`, `ApiQuery`, error envelope).
-- Tier-2 Domain Shared (`fan_in 2..4`): Do NOT pre-design. Build inside the first slice; extract to `app/Support/` or `app/Services/` only when a second slice needs it (Rule of 2).
-- Tier-3 Slice-Local (`fan_in == 1`): Keep self-contained inside the slice's controller/model/tests.
-
-## 4. Tri-State Parity for Legacy Bugs & Quirks
-Never silently copy an obvious legacy bug, and never silently break parity. Classify every behavior:
-- `strict`: Must match `legacy_snapshot` in `contracts/golden/<slice>.json` 100% (status + JSON).
-- `diverged` + `decision: "approved"`: Intentional fix (e.g., 500 crash, `empty(0)` bypass, blank name). Target must pass `target_expected`.
-- `diverged` + `decision: "proposed"`: Ambiguous change. Log in `contracts/divergences.json` for human triage; keep wire-safe default until approved.
-
-## 5. Quality Gates
-- All PHPUnit tests run against real PostgreSQL (`ea_target_test`), never SQLite.
-- Infection Mutation Score Indicator (`MSI`) and `CoveredMSI` must both be >= 85% before marking a slice `done`.
+## 完了の条件
+- PHPUnit は SQLite ではなく実 PostgreSQL（`ea_target_test`）で動かす。
+- `verify-slice.sh` が通り、MSI と CoveredMSI がどちらも 85% 以上。
