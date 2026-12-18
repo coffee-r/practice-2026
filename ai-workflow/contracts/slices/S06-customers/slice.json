@@ -8,7 +8,8 @@
     "Customers_model.php"
   ],
   "tests": [
-    "tests/Feature/CustomersApiTest.php"
+    "tests/Feature/CustomersApiTest.php",
+    "tests/Unit/UserAccountServiceTest.php"
   ],
   "mutate": [
     "app/Http/Controllers/Api/V1/CustomerController.php",

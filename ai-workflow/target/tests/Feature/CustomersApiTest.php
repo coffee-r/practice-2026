@@ -104,4 +104,68 @@ class CustomersApiTest extends TestCase
         $this->withHeaders($headers)->putJson("/api/v1/customers/{$c['id']}", ['city' => 'X'])->assertStatus(404);
         $this->withHeaders($headers)->delete("/api/v1/customers/{$c['id']}")->assertStatus(404);
     }
+
+    public function test_store_defaults_role_scope_sorting_and_own_email_on_update(): void
+    {
+        $headers = $this->adminHeaders();
+        $admin = User::query()->where('role', 'admin')->firstOrFail();
+
+        $a = $this->withHeaders($headers)
+            ->postJson('/api/v1/customers', ['firstName' => 'Ann', 'lastName' => 'Able', 'email' => 'ann@example.org', 'phone' => '1', 'role' => 'admin'])
+            ->assertStatus(201)
+            ->assertJson(['timezone' => 'UTC', 'language' => 'english'])
+            ->json();
+        $b = $this->withHeaders($headers)
+            ->postJson('/api/v1/customers', ['firstName' => 'Bob', 'lastName' => 'Zed', 'email' => 'bob@example.org', 'phone' => '2', 'timezone' => 'Asia/Tokyo'])
+            ->assertStatus(201)
+            ->assertJson(['timezone' => 'Asia/Tokyo', 'language' => 'english'])
+            ->json();
+
+        $created = User::query()->find($a['id']);
+        $this->assertSame('customer', $created->role);
+        $this->assertSame('Ann Able', $created->name);
+        $this->assertNotEmpty($created->password);
+
+        // Only customers are listed; admin is excluded.
+        $this->withHeaders($headers)->get('/api/v1/customers?sort=-lastName&fields=id')
+            ->assertOk()
+            ->assertExactJson([['id' => $b['id']], ['id' => $a['id']]]);
+        $this->withHeaders($headers)->get('/api/v1/customers?sort=lastName&fields=id')
+            ->assertOk()
+            ->assertExactJson([['id' => $a['id']], ['id' => $b['id']]]);
+        $this->withHeaders($headers)->get('/api/v1/customers?q=Zed&fields=id')
+            ->assertOk()
+            ->assertExactJson([['id' => $b['id']]]);
+
+        // Non-customer ids are not reachable through this endpoint.
+        $this->withHeaders($headers)->get("/api/v1/customers/{$admin->id}")->assertStatus(404);
+        $this->withHeaders($headers)->putJson("/api/v1/customers/{$admin->id}", ['city' => 'X'])->assertStatus(404);
+        $this->withHeaders($headers)->delete("/api/v1/customers/{$admin->id}")->assertStatus(404);
+        $this->assertNotNull(User::query()->find($admin->id));
+
+        // Updating with the customer's own email is allowed; another customer's email is not.
+        $this->withHeaders($headers)
+            ->putJson("/api/v1/customers/{$a['id']}", ['email' => 'ann@example.org', 'notes' => 'kept'])
+            ->assertOk()
+            ->assertExactJson([
+                'id' => $a['id'], 'firstName' => 'Ann', 'lastName' => 'Able', 'email' => 'ann@example.org',
+                'phone' => '1', 'address' => null, 'city' => null, 'zip' => null, 'notes' => 'kept',
+                'timezone' => 'UTC', 'language' => 'english',
+                'customField1' => null, 'customField2' => null, 'customField3' => null,
+                'customField4' => null, 'customField5' => null, 'ldapDn' => null,
+            ]);
+        $this->withHeaders($headers)
+            ->putJson("/api/v1/customers/{$a['id']}", ['email' => 'bob@example.org'])
+            ->assertStatus(400)
+            ->assertJson(['detail' => 'The provided email address is already in use, please use a different one.']);
+        $this->withHeaders($headers)
+            ->putJson("/api/v1/customers/{$a['id']}", ['lastName' => ''])
+            ->assertStatus(400)
+            ->assertJson(['detail' => 'Not all required fields are provided.']);
+        $this->assertSame('Able', User::query()->find($a['id'])->last_name);
+
+        $this->withHeaders($headers)->get("/api/v1/customers/{$b['id']}")
+            ->assertOk()
+            ->assertJson(['id' => $b['id'], 'firstName' => 'Bob', 'timezone' => 'Asia/Tokyo']);
+    }
 }
