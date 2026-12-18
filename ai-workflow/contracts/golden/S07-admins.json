@@ -1,0 +1,224 @@
+{
+  "slice": "S07-admins",
+  "scenarios": [
+    {
+      "name": "list_initial_seeded",
+      "method": "GET",
+      "path": "/api/v1/admins",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": [
+          {
+            "id": 1,
+            "firstName": "John",
+            "lastName": "Doe",
+            "email": "john@example.org",
+            "mobile": null,
+            "phone": "+10000000000",
+            "address": null,
+            "city": null,
+            "state": null,
+            "zip": null,
+            "notes": null,
+            "timezone": "UTC",
+            "language": "english",
+            "ldapDn": null,
+            "settings": {
+              "username": "administrator",
+              "notifications": true,
+              "calendarView": "default"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "create_admin",
+      "method": "POST",
+      "path": "/api/v1/admins",
+      "auth": true,
+      "body": {
+        "firstName": "Clara",
+        "lastName": "Admin",
+        "email": "clara@example.org",
+        "phone": "+15550201",
+        "settings": {
+          "username": "clara_admin",
+          "password": "secret123",
+          "notifications": false,
+          "calendarView": "table"
+        }
+      },
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 201,
+        "body": {
+          "id": 4,
+          "firstName": "Clara",
+          "lastName": "Admin",
+          "email": "clara@example.org",
+          "mobile": null,
+          "phone": "+15550201",
+          "address": null,
+          "city": null,
+          "state": null,
+          "zip": null,
+          "notes": null,
+          "timezone": "UTC",
+          "language": "english",
+          "ldapDn": null,
+          "settings": {
+            "username": "clara_admin",
+            "notifications": false,
+            "calendarView": "table"
+          }
+        }
+      }
+    },
+    {
+      "name": "get_single_admin",
+      "method": "GET",
+      "path": "/api/v1/admins/4",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": {
+          "id": 4,
+          "firstName": "Clara",
+          "lastName": "Admin",
+          "email": "clara@example.org",
+          "mobile": null,
+          "phone": "+15550201",
+          "address": null,
+          "city": null,
+          "state": null,
+          "zip": null,
+          "notes": null,
+          "timezone": "UTC",
+          "language": "english",
+          "ldapDn": null,
+          "settings": {
+            "username": "clara_admin",
+            "notifications": false,
+            "calendarView": "table"
+          }
+        }
+      }
+    },
+    {
+      "name": "update_admin",
+      "method": "PUT",
+      "path": "/api/v1/admins/4",
+      "auth": true,
+      "body": {
+        "lastName": "SuperAdmin",
+        "settings": {
+          "notifications": true
+        }
+      },
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": {
+          "id": 4,
+          "firstName": "Clara",
+          "lastName": "SuperAdmin",
+          "email": "clara@example.org",
+          "mobile": null,
+          "phone": "+15550201",
+          "address": null,
+          "city": null,
+          "state": null,
+          "zip": null,
+          "notes": null,
+          "timezone": "UTC",
+          "language": "english",
+          "ldapDn": null,
+          "settings": {
+            "username": "clara_admin",
+            "notifications": true,
+            "calendarView": "table"
+          }
+        }
+      }
+    },
+    {
+      "name": "create_short_password",
+      "method": "POST",
+      "path": "/api/v1/admins",
+      "auth": true,
+      "body": {
+        "firstName": "Short",
+        "lastName": "Pass",
+        "email": "short@example.org",
+        "settings": {
+          "username": "short_user",
+          "password": "123"
+        }
+      },
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 400,
+        "body": {
+          "success": false,
+          "message": "The admin password must be at least 7 characters long."
+        }
+      }
+    },
+    {
+      "name": "create_duplicate_username",
+      "method": "POST",
+      "path": "/api/v1/admins",
+      "auth": true,
+      "body": {
+        "firstName": "Dup",
+        "lastName": "User",
+        "email": "dup@example.org",
+        "settings": {
+          "username": "administrator",
+          "password": "password123"
+        }
+      },
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 400,
+        "body": {
+          "success": false,
+          "message": "The provided username is already in use, please use a different one."
+        }
+      }
+    },
+    {
+      "name": "delete_second_admin",
+      "method": "DELETE",
+      "path": "/api/v1/admins/4",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 204,
+        "body": null
+      }
+    },
+    {
+      "name": "delete_last_admin_blocked",
+      "method": "DELETE",
+      "path": "/api/v1/admins/1",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 500,
+        "body": {
+          "success": false,
+          "message": "Record could not be deleted as the app requires at least one admin user."
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,200 @@
+{
+  "slice": "S06-customers",
+  "scenarios": [
+    {
+      "name": "list_initial_seeded",
+      "method": "GET",
+      "path": "/api/v1/customers",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": [
+          {
+            "id": 3,
+            "firstName": "James",
+            "lastName": "Doe",
+            "email": "james@example.org",
+            "phone": "+10000000000",
+            "address": null,
+            "city": null,
+            "zip": null,
+            "notes": null,
+            "timezone": "UTC",
+            "language": "english",
+            "customField1": null,
+            "customField2": null,
+            "customField3": null,
+            "customField4": null,
+            "customField5": null,
+            "ldapDn": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "create_customer",
+      "method": "POST",
+      "path": "/api/v1/customers",
+      "auth": true,
+      "body": {
+        "firstName": "Alice",
+        "lastName": "Smith",
+        "email": "alice@example.org",
+        "phone": "+15550101",
+        "city": "Tokyo",
+        "customField1": "VIP"
+      },
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 201,
+        "body": {
+          "id": 4,
+          "firstName": "Alice",
+          "lastName": "Smith",
+          "email": "alice@example.org",
+          "phone": "+15550101",
+          "address": null,
+          "city": "Tokyo",
+          "zip": null,
+          "notes": null,
+          "timezone": "UTC",
+          "language": "english",
+          "customField1": "VIP",
+          "customField2": null,
+          "customField3": null,
+          "customField4": null,
+          "customField5": null,
+          "ldapDn": null
+        }
+      }
+    },
+    {
+      "name": "get_single_customer",
+      "method": "GET",
+      "path": "/api/v1/customers/4",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": {
+          "id": 4,
+          "firstName": "Alice",
+          "lastName": "Smith",
+          "email": "alice@example.org",
+          "phone": "+15550101",
+          "address": null,
+          "city": "Tokyo",
+          "zip": null,
+          "notes": null,
+          "timezone": "UTC",
+          "language": "english",
+          "customField1": "VIP",
+          "customField2": null,
+          "customField3": null,
+          "customField4": null,
+          "customField5": null,
+          "ldapDn": null
+        }
+      }
+    },
+    {
+      "name": "list_search_full_name",
+      "method": "GET",
+      "path": "/api/v1/customers?q=Alice%20Smith&fields=id,firstName,lastName,email",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": [
+          {
+            "id": 4,
+            "firstName": "Alice",
+            "lastName": "Smith",
+            "email": "alice@example.org"
+          }
+        ]
+      }
+    },
+    {
+      "name": "update_customer",
+      "method": "PUT",
+      "path": "/api/v1/customers/4",
+      "auth": true,
+      "body": {
+        "city": "Osaka",
+        "notes": "Preferred morning"
+      },
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": {
+          "id": 4,
+          "firstName": "Alice",
+          "lastName": "Smith",
+          "email": "alice@example.org",
+          "phone": "+15550101",
+          "address": null,
+          "city": "Osaka",
+          "zip": null,
+          "notes": "Preferred morning",
+          "timezone": "UTC",
+          "language": "english",
+          "customField1": "VIP",
+          "customField2": null,
+          "customField3": null,
+          "customField4": null,
+          "customField5": null,
+          "ldapDn": null
+        }
+      }
+    },
+    {
+      "name": "create_invalid_email",
+      "method": "POST",
+      "path": "/api/v1/customers",
+      "auth": true,
+      "body": {
+        "firstName": "Bob",
+        "lastName": "Jones",
+        "email": "not-an-email",
+        "phone": "+15550102"
+      },
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 400,
+        "body": {
+          "success": false,
+          "message": "Invalid email address provided: not-an-email"
+        }
+      }
+    },
+    {
+      "name": "delete_customer",
+      "method": "DELETE",
+      "path": "/api/v1/customers/4",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 204,
+        "body": null
+      }
+    },
+    {
+      "name": "get_deleted_404",
+      "method": "GET",
+      "path": "/api/v1/customers/4",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 404,
+        "body": null
+      }
+    }
+  ]
+}

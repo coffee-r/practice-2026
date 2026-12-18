@@ -1,0 +1,277 @@
+{
+  "slice": "S01-service-categories",
+  "scenarios": [
+    {
+      "name": "unauthorized_401",
+      "method": "GET",
+      "path": "/api/v1/service_categories",
+      "auth": false,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 401,
+        "body": "You are not authorized to use the API."
+      }
+    },
+    {
+      "name": "list_initial_empty",
+      "method": "GET",
+      "path": "/api/v1/service_categories",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": []
+      }
+    },
+    {
+      "name": "create_haircut",
+      "method": "POST",
+      "path": "/api/v1/service_categories",
+      "auth": true,
+      "body": {
+        "name": "Haircut",
+        "description": "All haircut styles"
+      },
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 201,
+        "body": {
+          "id": 1,
+          "name": "Haircut",
+          "description": "All haircut styles"
+        }
+      }
+    },
+    {
+      "name": "create_massage",
+      "method": "POST",
+      "path": "/api/v1/service_categories",
+      "auth": true,
+      "body": {
+        "name": "Massage",
+        "description": "Relaxing therapy"
+      },
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 201,
+        "body": {
+          "id": 2,
+          "name": "Massage",
+          "description": "Relaxing therapy"
+        }
+      }
+    },
+    {
+      "name": "create_consultation",
+      "method": "POST",
+      "path": "/api/v1/service_categories",
+      "auth": true,
+      "body": {
+        "name": "Consultation",
+        "description": null
+      },
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 201,
+        "body": {
+          "id": 3,
+          "name": "Consultation",
+          "description": null
+        }
+      }
+    },
+    {
+      "name": "get_single_existing",
+      "method": "GET",
+      "path": "/api/v1/service_categories/2",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": {
+          "id": 2,
+          "name": "Massage",
+          "description": "Relaxing therapy"
+        }
+      }
+    },
+    {
+      "name": "list_search_keyword",
+      "method": "GET",
+      "path": "/api/v1/service_categories?q=Relax",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": [
+          {
+            "id": 2,
+            "name": "Massage",
+            "description": "Relaxing therapy"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list_sort_and_paginate",
+      "method": "GET",
+      "path": "/api/v1/service_categories?sort=-name&page=1&length=2",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": [
+          {
+            "id": 2,
+            "name": "Massage",
+            "description": "Relaxing therapy"
+          },
+          {
+            "id": 1,
+            "name": "Haircut",
+            "description": "All haircut styles"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list_fields_projection",
+      "method": "GET",
+      "path": "/api/v1/service_categories?sort=+id&fields=id,name",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": [
+          {
+            "id": 1,
+            "name": "Haircut"
+          },
+          {
+            "id": 2,
+            "name": "Massage"
+          },
+          {
+            "id": 3,
+            "name": "Consultation"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list_invalid_sort_ignored",
+      "method": "GET",
+      "path": "/api/v1/service_categories?sort=nonexistent_col",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": [
+          {
+            "id": 1,
+            "name": "Haircut",
+            "description": "All haircut styles"
+          },
+          {
+            "id": 2,
+            "name": "Massage",
+            "description": "Relaxing therapy"
+          },
+          {
+            "id": 3,
+            "name": "Consultation",
+            "description": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "update_existing",
+      "method": "PUT",
+      "path": "/api/v1/service_categories/2",
+      "auth": true,
+      "body": {
+        "name": "Deep Massage",
+        "description": "Updated therapy"
+      },
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": {
+          "id": 2,
+          "name": "Deep Massage",
+          "description": "Updated therapy"
+        }
+      }
+    },
+    {
+      "name": "delete_existing",
+      "method": "DELETE",
+      "path": "/api/v1/service_categories/3",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 204,
+        "body": null
+      }
+    },
+    {
+      "name": "get_after_delete_404",
+      "method": "GET",
+      "path": "/api/v1/service_categories/3",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 404,
+        "body": null
+      }
+    },
+    {
+      "name": "create_missing_name",
+      "method": "POST",
+      "path": "/api/v1/service_categories",
+      "auth": true,
+      "body": {
+        "description": "missing name"
+      },
+      "mode": "diverged",
+      "divergence_id": "DIV-S01-02",
+      "legacy_snapshot": {
+        "status": 400,
+        "body": {
+          "success": false,
+          "message": "Not all required fields are provided: Array\n(\n    [description] => missing name\n)\n"
+        }
+      }
+    },
+    {
+      "name": "create_blank_whitespace_name",
+      "method": "POST",
+      "path": "/api/v1/service_categories",
+      "auth": true,
+      "body": {
+        "name": "   ",
+        "description": "blank"
+      },
+      "mode": "diverged",
+      "divergence_id": "DIV-S01-01",
+      "legacy_snapshot": {
+        "status": 201,
+        "body": {
+          "id": 4,
+          "name": "   ",
+          "description": "blank"
+        }
+      }
+    }
+  ]
+}

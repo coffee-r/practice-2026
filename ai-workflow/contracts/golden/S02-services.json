@@ -1,0 +1,378 @@
+{
+  "slice": "S02-services",
+  "scenarios": [
+    {
+      "name": "unauthorized_401",
+      "method": "GET",
+      "path": "/api/v1/services",
+      "auth": false,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 401,
+        "body": "You are not authorized to use the API."
+      }
+    },
+    {
+      "name": "list_initial_seeded",
+      "method": "GET",
+      "path": "/api/v1/services",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": [
+          {
+            "id": 1,
+            "name": "Service",
+            "duration": 30,
+            "price": 0,
+            "currency": "",
+            "description": null,
+            "location": null,
+            "slotInterval": 15,
+            "attendantsNumber": 1,
+            "isPrivate": false,
+            "serviceCategoryId": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "setup_category_for_service",
+      "method": "POST",
+      "path": "/api/v1/service_categories",
+      "auth": true,
+      "body": {
+        "name": "Wellness",
+        "description": "Wellness services"
+      },
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 201,
+        "body": {
+          "id": 1,
+          "name": "Wellness",
+          "description": "Wellness services"
+        }
+      }
+    },
+    {
+      "name": "create_service_with_category",
+      "method": "POST",
+      "path": "/api/v1/services",
+      "auth": true,
+      "body": {
+        "name": "Aroma Therapy",
+        "duration": 60,
+        "price": 85.5,
+        "currency": "USD",
+        "description": "Full body aroma session",
+        "location": "Room A",
+        "slotInterval": 30,
+        "attendantsNumber": 2,
+        "isPrivate": true,
+        "serviceCategoryId": 1
+      },
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 201,
+        "body": {
+          "id": 2,
+          "name": "Aroma Therapy",
+          "duration": 60,
+          "price": 85.5,
+          "currency": "USD",
+          "description": "Full body aroma session",
+          "location": "Room A",
+          "slotInterval": 30,
+          "attendantsNumber": 2,
+          "isPrivate": true,
+          "serviceCategoryId": 1
+        }
+      }
+    },
+    {
+      "name": "create_service_without_category",
+      "method": "POST",
+      "path": "/api/v1/services",
+      "auth": true,
+      "body": {
+        "name": "Express Trim",
+        "duration": 15,
+        "price": 20,
+        "currency": "USD",
+        "attendantsNumber": 1
+      },
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 201,
+        "body": {
+          "id": 3,
+          "name": "Express Trim",
+          "duration": 15,
+          "price": 20,
+          "currency": "USD",
+          "description": null,
+          "location": null,
+          "slotInterval": 15,
+          "attendantsNumber": 1,
+          "isPrivate": false,
+          "serviceCategoryId": null
+        }
+      }
+    },
+    {
+      "name": "get_single_service",
+      "method": "GET",
+      "path": "/api/v1/services/2",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": {
+          "id": 2,
+          "name": "Aroma Therapy",
+          "duration": 60,
+          "price": 85.5,
+          "currency": "USD",
+          "description": "Full body aroma session",
+          "location": "Room A",
+          "slotInterval": 30,
+          "attendantsNumber": 2,
+          "isPrivate": true,
+          "serviceCategoryId": 1
+        }
+      }
+    },
+    {
+      "name": "list_search_keyword",
+      "method": "GET",
+      "path": "/api/v1/services?q=Aroma",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": [
+          {
+            "id": 2,
+            "name": "Aroma Therapy",
+            "duration": 60,
+            "price": 85.5,
+            "currency": "USD",
+            "description": "Full body aroma session",
+            "location": "Room A",
+            "slotInterval": 30,
+            "attendantsNumber": 2,
+            "isPrivate": true,
+            "serviceCategoryId": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "list_sort_desc_and_fields",
+      "method": "GET",
+      "path": "/api/v1/services?sort=-duration&fields=id,name,duration,price",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": [
+          {
+            "id": 2,
+            "name": "Aroma Therapy",
+            "duration": 60,
+            "price": 85.5
+          },
+          {
+            "id": 1,
+            "name": "Service",
+            "duration": 30,
+            "price": 0
+          },
+          {
+            "id": 3,
+            "name": "Express Trim",
+            "duration": 15,
+            "price": 20
+          }
+        ]
+      }
+    },
+    {
+      "name": "update_service",
+      "method": "PUT",
+      "path": "/api/v1/services/2",
+      "auth": true,
+      "body": {
+        "name": "Aroma Therapy Deluxe",
+        "duration": 90,
+        "price": 120
+      },
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": {
+          "id": 2,
+          "name": "Aroma Therapy Deluxe",
+          "duration": 90,
+          "price": 120,
+          "currency": "USD",
+          "description": "Full body aroma session",
+          "location": "Room A",
+          "slotInterval": 30,
+          "attendantsNumber": 2,
+          "isPrivate": true,
+          "serviceCategoryId": 1
+        }
+      }
+    },
+    {
+      "name": "create_duration_too_short_1",
+      "method": "POST",
+      "path": "/api/v1/services",
+      "auth": true,
+      "body": {
+        "name": "Too Short",
+        "duration": 1,
+        "attendantsNumber": 1
+      },
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 400,
+        "body": {
+          "success": false,
+          "message": "The service duration cannot be less than 5 minutes long."
+        }
+      }
+    },
+    {
+      "name": "create_negative_price",
+      "method": "POST",
+      "path": "/api/v1/services",
+      "auth": true,
+      "body": {
+        "name": "Bad Price",
+        "duration": 30,
+        "price": -5,
+        "attendantsNumber": 1
+      },
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 400,
+        "body": {
+          "success": false,
+          "message": "The service price cannot be negative: -5"
+        }
+      }
+    },
+    {
+      "name": "create_nonexistent_category_id",
+      "method": "POST",
+      "path": "/api/v1/services",
+      "auth": true,
+      "body": {
+        "name": "Bad Cat",
+        "duration": 30,
+        "attendantsNumber": 1,
+        "serviceCategoryId": 9999
+      },
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 400,
+        "body": {
+          "success": false,
+          "message": "The provided category ID was not found in the database: 9999"
+        }
+      }
+    },
+    {
+      "name": "create_zero_duration",
+      "method": "POST",
+      "path": "/api/v1/services",
+      "auth": true,
+      "body": {
+        "name": "Zero Duration",
+        "duration": 0,
+        "attendantsNumber": 1
+      },
+      "mode": "diverged",
+      "divergence_id": "DIV-S02-01",
+      "legacy_snapshot": {
+        "status": 201,
+        "body": {
+          "id": 4,
+          "name": "Zero Duration",
+          "duration": 0,
+          "price": 0,
+          "currency": null,
+          "description": null,
+          "location": null,
+          "slotInterval": 15,
+          "attendantsNumber": 1,
+          "isPrivate": false,
+          "serviceCategoryId": null
+        }
+      }
+    },
+    {
+      "name": "create_with_color_omitted_in_response",
+      "method": "POST",
+      "path": "/api/v1/services",
+      "auth": true,
+      "body": {
+        "name": "Colored Service",
+        "duration": 30,
+        "attendantsNumber": 1,
+        "color": "#112233"
+      },
+      "mode": "diverged",
+      "divergence_id": "DIV-S02-02",
+      "legacy_snapshot": {
+        "status": 201,
+        "body": {
+          "id": 5,
+          "name": "Colored Service",
+          "duration": 30,
+          "price": 0,
+          "currency": null,
+          "description": null,
+          "location": null,
+          "slotInterval": 15,
+          "attendantsNumber": 1,
+          "isPrivate": false,
+          "serviceCategoryId": null
+        }
+      }
+    },
+    {
+      "name": "delete_service",
+      "method": "DELETE",
+      "path": "/api/v1/services/3",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 204,
+        "body": null
+      }
+    },
+    {
+      "name": "get_deleted_404",
+      "method": "GET",
+      "path": "/api/v1/services/3",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 404,
+        "body": null
+      }
+    }
+  ]
+}

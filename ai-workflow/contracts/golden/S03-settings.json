@@ -1,0 +1,147 @@
+{
+  "slice": "S03-settings",
+  "scenarios": [
+    {
+      "name": "list_settings_search_company",
+      "method": "GET",
+      "path": "/api/v1/settings?q=company_&sort=+name&length=10",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": [
+          {
+            "name": "company_color",
+            "value": "#ffffff"
+          },
+          {
+            "name": "company_email",
+            "value": "info@example.org"
+          },
+          {
+            "name": "company_link",
+            "value": "https://example.org"
+          },
+          {
+            "name": "company_logo",
+            "value": ""
+          },
+          {
+            "name": "company_name",
+            "value": "Company Name"
+          },
+          {
+            "name": "company_working_plan",
+            "value": "{\"monday\":{\"start\":\"09:00\",\"end\":\"18:00\",\"breaks\":[{\"start\":\"14:30\",\"end\":\"15:00\"}]},\"tuesday\":{\"start\":\"09:00\",\"end\":\"18:00\",\"breaks\":[{\"start\":\"14:30\",\"end\":\"15:00\"}]},\"wednesday\":{\"start\":\"09:00\",\"end\":\"18:00\",\"breaks\":[{\"start\":\"14:30\",\"end\":\"15:00\"}]},\"thursday\":{\"start\":\"09:00\",\"end\":\"18:00\",\"breaks\":[{\"start\":\"14:30\",\"end\":\"15:00\"}]},\"friday\":{\"start\":\"09:00\",\"end\":\"18:00\",\"breaks\":[{\"start\":\"14:30\",\"end\":\"15:00\"}]},\"saturday\":{\"start\":\"09:00\",\"end\":\"18:00\",\"breaks\":[{\"start\":\"14:30\",\"end\":\"15:00\"}]},\"sunday\":{\"start\":\"09:00\",\"end\":\"18:00\",\"breaks\":[{\"start\":\"14:30\",\"end\":\"15:00\"}]}}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "list_settings_fields_projection",
+      "method": "GET",
+      "path": "/api/v1/settings?q=book_advance_timeout&fields=name,value",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": [
+          {
+            "name": "book_advance_timeout",
+            "value": "30"
+          }
+        ]
+      }
+    },
+    {
+      "name": "get_single_setting",
+      "method": "GET",
+      "path": "/api/v1/settings/company_name",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": {
+          "name": "company_name",
+          "value": "Company Name"
+        }
+      }
+    },
+    {
+      "name": "update_setting",
+      "method": "PUT",
+      "path": "/api/v1/settings/company_name",
+      "auth": true,
+      "body": {
+        "value": "Acme Clinic"
+      },
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": {
+          "name": "company_name",
+          "value": "Acme Clinic"
+        }
+      }
+    },
+    {
+      "name": "get_updated_setting",
+      "method": "GET",
+      "path": "/api/v1/settings/company_name",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": {
+          "name": "company_name",
+          "value": "Acme Clinic"
+        }
+      }
+    },
+    {
+      "name": "get_protected_setting_403",
+      "method": "GET",
+      "path": "/api/v1/settings/api_token",
+      "auth": true,
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S03-01",
+      "legacy_snapshot": {
+        "status": 403,
+        "body": "\n<!doctype html>\n<html lang=\"en\" style=\"\n    height: 100%;\n\">\n<head>\n    <meta charset=\"utf-8\">\n    <meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1, user-scalable=no\">\n    <link rel=\"icon\" type=\"image/x-icon\" href=\"http://localhost:18080/assets/img/favicon.ico?TSJ83-475\">\n    <title>Error | Easy!Appointments</title>\n    <style>\n        #error-container {\n            background: #ffffff;\n            min-width: 450px;\n            max-width: 600px;\n            margin: auto;\n            border: 1px solid #D0D0D0;\n            font: 13px/20px normal Helvetica, Arial, sans-serif;\n            color: #4F5155;\n        }\n\n        #error-container a {\n            color: #003399;\n            background-color: transparent;\n            font-weight: normal;\n        }\n\n        #error-container h1 {\n            color: #444;\n            background-color: transparent;\n            border-bottom: 1px solid #D0D0D0;\n            font-size: 19px;\n            font-weight: normal;\n            margin: 0 0 14px 0;\n            padding: 20px;\n        }\n\n        #error-container code {\n            font-family: Consolas, Monaco, Courier New, Courier, monospace;\n            font-size: 12px;\n            background-color: #f9f9f9;\n            border: 1px solid #D0D0D0;\n            color: #002166;\n            display: block;\n            margin: 14px 0 14px 0;\n            padding: 20px;\n        }\n\n        #error-container p {\n            margin: 20px;\n        }\n    </style>\n</head>\n<body style=\"\n    height: 100%;\n    padding: 0;\n    margin: 0;\n    display: flex;\n    background: #f5f8fa;\n\">\n<div id=\"error-container\">\n    <h1>\n        An Error Was Encountered    </h1>\n\n    <p>This setting cannot be read through the API.</p>\n    <p>\n        <small>\n            Powered by\n            <a href=\"https://easyappointments.org\">Easy!Appointments</a>\n        </small>\n    </p>\n</div>\n</body>\n</html>\n"
+      }
+    },
+    {
+      "name": "update_protected_setting_403",
+      "method": "PUT",
+      "path": "/api/v1/settings/ldap_password",
+      "auth": true,
+      "body": {
+        "value": "hack"
+      },
+      "mode": "diverged",
+      "divergence_id": "DIV-S03-01",
+      "legacy_snapshot": {
+        "status": 403,
+        "body": "\n<!doctype html>\n<html lang=\"en\" style=\"\n    height: 100%;\n\">\n<head>\n    <meta charset=\"utf-8\">\n    <meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1, user-scalable=no\">\n    <link rel=\"icon\" type=\"image/x-icon\" href=\"http://localhost:18080/assets/img/favicon.ico?TSJ83-475\">\n    <title>Error | Easy!Appointments</title>\n    <style>\n        #error-container {\n            background: #ffffff;\n            min-width: 450px;\n            max-width: 600px;\n            margin: auto;\n            border: 1px solid #D0D0D0;\n            font: 13px/20px normal Helvetica, Arial, sans-serif;\n            color: #4F5155;\n        }\n\n        #error-container a {\n            color: #003399;\n            background-color: transparent;\n            font-weight: normal;\n        }\n\n        #error-container h1 {\n            color: #444;\n            background-color: transparent;\n            border-bottom: 1px solid #D0D0D0;\n            font-size: 19px;\n            font-weight: normal;\n            margin: 0 0 14px 0;\n            padding: 20px;\n        }\n\n        #error-container code {\n            font-family: Consolas, Monaco, Courier New, Courier, monospace;\n            font-size: 12px;\n            background-color: #f9f9f9;\n            border: 1px solid #D0D0D0;\n            color: #002166;\n            display: block;\n            margin: 14px 0 14px 0;\n            padding: 20px;\n        }\n\n        #error-container p {\n            margin: 20px;\n        }\n    </style>\n</head>\n<body style=\"\n    height: 100%;\n    padding: 0;\n    margin: 0;\n    display: flex;\n    background: #f5f8fa;\n\">\n<div id=\"error-container\">\n    <h1>\n        An Error Was Encountered    </h1>\n\n    <p>This setting cannot be changed through the API.</p>\n    <p>\n        <small>\n            Powered by\n            <a href=\"https://easyappointments.org\">Easy!Appointments</a>\n        </small>\n    </p>\n</div>\n</body>\n</html>\n"
+      }
+    },
+    {
+      "name": "get_invalid_setting_name_400",
+      "method": "GET",
+      "path": "/api/v1/settings/INVALID-NAME",
+      "auth": true,
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S03-02",
+      "legacy_snapshot": {
+        "status": 400,
+        "body": "\n<!doctype html>\n<html lang=\"en\" style=\"\n    height: 100%;\n\">\n<head>\n    <meta charset=\"utf-8\">\n    <meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1, user-scalable=no\">\n    <link rel=\"icon\" type=\"image/x-icon\" href=\"http://localhost:18080/assets/img/favicon.ico?TSJ83-475\">\n    <title>Error | Easy!Appointments</title>\n    <style>\n        #error-container {\n            background: #ffffff;\n            min-width: 450px;\n            max-width: 600px;\n            margin: auto;\n            border: 1px solid #D0D0D0;\n            font: 13px/20px normal Helvetica, Arial, sans-serif;\n            color: #4F5155;\n        }\n\n        #error-container a {\n            color: #003399;\n            background-color: transparent;\n            font-weight: normal;\n        }\n\n        #error-container h1 {\n            color: #444;\n            background-color: transparent;\n            border-bottom: 1px solid #D0D0D0;\n            font-size: 19px;\n            font-weight: normal;\n            margin: 0 0 14px 0;\n            padding: 20px;\n        }\n\n        #error-container code {\n            font-family: Consolas, Monaco, Courier New, Courier, monospace;\n            font-size: 12px;\n            background-color: #f9f9f9;\n            border: 1px solid #D0D0D0;\n            color: #002166;\n            display: block;\n            margin: 14px 0 14px 0;\n            padding: 20px;\n        }\n\n        #error-container p {\n            margin: 20px;\n        }\n    </style>\n</head>\n<body style=\"\n    height: 100%;\n    padding: 0;\n    margin: 0;\n    display: flex;\n    background: #f5f8fa;\n\">\n<div id=\"error-container\">\n    <h1>\n        An Error Was Encountered    </h1>\n\n    <p>The setting name may only contain lowercase letters, digits and underscores.</p>\n    <p>\n        <small>\n            Powered by\n            <a href=\"https://easyappointments.org\">Easy!Appointments</a>\n        </small>\n    </p>\n</div>\n</body>\n</html>\n"
+      }
+    }
+  ]
+}

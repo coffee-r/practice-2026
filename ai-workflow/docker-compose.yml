@@ -1,0 +1,53 @@
+services:
+  legacy-db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_ROOT_PASSWORD: secret
+      MARIADB_DATABASE: easyappointments
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  legacy-app:
+    build:
+      context: ./docker/legacy
+    ports:
+      - "18080:80"
+    volumes:
+      - ./legacy:/var/www/html
+    depends_on:
+      legacy-db:
+        condition: service_healthy
+
+  target-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: laravel
+      POSTGRES_PASSWORD: secret
+      POSTGRES_DB: ea_target
+    volumes:
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U laravel -d ea_target"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  target-app:
+    build:
+      context: ./docker/target
+    ports:
+      - "18081:8000"
+    volumes:
+      - ./target:/var/www/html
+    working_dir: /var/www/html
+    command: sh -c "if [ -f artisan ]; then php artisan serve --host=0.0.0.0 --port=8000; else tail -f /dev/null; fi"
+    depends_on:
+      target-db:
+        condition: service_healthy

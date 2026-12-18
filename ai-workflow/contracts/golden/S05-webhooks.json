@@ -1,0 +1,204 @@
+{
+  "slice": "S05-webhooks",
+  "scenarios": [
+    {
+      "name": "list_initial_empty",
+      "method": "GET",
+      "path": "/api/v1/webhooks",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": []
+      }
+    },
+    {
+      "name": "create_webhook_full",
+      "method": "POST",
+      "path": "/api/v1/webhooks",
+      "auth": true,
+      "body": {
+        "name": "Booking Hook",
+        "url": "https://example.org/hook",
+        "actions": "appointment_save,appointment_delete",
+        "secretHeader": "X-Custom-Secret",
+        "secretToken": "tok-123",
+        "isSslVerified": false,
+        "notes": "Primary hook"
+      },
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 201,
+        "body": {
+          "id": 1,
+          "name": "Booking Hook",
+          "url": "https://example.org/hook",
+          "actions": "appointment_save,appointment_delete",
+          "secretHeader": "X-Custom-Secret",
+          "secretToken": "tok-123",
+          "isSslVerified": false,
+          "notes": "Primary hook"
+        }
+      }
+    },
+    {
+      "name": "create_webhook_defaults",
+      "method": "POST",
+      "path": "/api/v1/webhooks",
+      "auth": true,
+      "body": {
+        "name": "Service Hook",
+        "url": "https://example.org/services"
+      },
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 201,
+        "body": {
+          "id": 2,
+          "name": "Service Hook",
+          "url": "https://example.org/services",
+          "actions": null,
+          "secretHeader": "X-Ea-Token",
+          "secretToken": null,
+          "isSslVerified": true,
+          "notes": null
+        }
+      }
+    },
+    {
+      "name": "get_single_webhook",
+      "method": "GET",
+      "path": "/api/v1/webhooks/1",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": {
+          "id": 1,
+          "name": "Booking Hook",
+          "url": "https://example.org/hook",
+          "actions": "appointment_save,appointment_delete",
+          "secretHeader": "X-Custom-Secret",
+          "secretToken": "tok-123",
+          "isSslVerified": false,
+          "notes": "Primary hook"
+        }
+      }
+    },
+    {
+      "name": "list_search_and_sort_name",
+      "method": "GET",
+      "path": "/api/v1/webhooks?q=Primary&sort=-id&fields=id,name,url,isSslVerified",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": []
+      }
+    },
+    {
+      "name": "sort_by_action_typo_bug",
+      "method": "GET",
+      "path": "/api/v1/webhooks?sort=action",
+      "auth": true,
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S05-01",
+      "legacy_snapshot": {
+        "status": 500,
+        "body": {
+          "success": false,
+          "message": "Unknown column 'action' in 'ORDER BY'"
+        }
+      }
+    },
+    {
+      "name": "update_webhook",
+      "method": "PUT",
+      "path": "/api/v1/webhooks/1",
+      "auth": true,
+      "body": {
+        "name": "Booking Hook v2",
+        "isSslVerified": true
+      },
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": {
+          "id": 1,
+          "name": "Booking Hook v2",
+          "url": "https://example.org/hook",
+          "actions": "appointment_save,appointment_delete",
+          "secretHeader": "X-Custom-Secret",
+          "secretToken": "tok-123",
+          "isSslVerified": true,
+          "notes": "Primary hook"
+        }
+      }
+    },
+    {
+      "name": "create_invalid_url",
+      "method": "POST",
+      "path": "/api/v1/webhooks",
+      "auth": true,
+      "body": {
+        "name": "Bad Hook",
+        "url": "ftp://invalid.local"
+      },
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 400,
+        "body": {
+          "success": false,
+          "message": "URL scheme not allowed."
+        }
+      }
+    },
+    {
+      "name": "create_invalid_secret_header",
+      "method": "POST",
+      "path": "/api/v1/webhooks",
+      "auth": true,
+      "body": {
+        "name": "Bad Header",
+        "url": "https://example.org/ok",
+        "secretHeader": "Bad Header With Spaces"
+      },
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 400,
+        "body": {
+          "success": false,
+          "message": "The provided secret header is not a valid HTTP header name."
+        }
+      }
+    },
+    {
+      "name": "delete_webhook",
+      "method": "DELETE",
+      "path": "/api/v1/webhooks/2",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 204,
+        "body": null
+      }
+    },
+    {
+      "name": "get_deleted_404",
+      "method": "GET",
+      "path": "/api/v1/webhooks/2",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 404,
+        "body": null
+      }
+    }
+  ]
+}

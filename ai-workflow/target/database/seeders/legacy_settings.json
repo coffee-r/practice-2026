@@ -1,0 +1,322 @@
+[
+    {
+        "name": "company_working_plan",
+        "value": "{\"monday\":{\"start\":\"09:00\",\"end\":\"18:00\",\"breaks\":[{\"start\":\"14:30\",\"end\":\"15:00\"}]},\"tuesday\":{\"start\":\"09:00\",\"end\":\"18:00\",\"breaks\":[{\"start\":\"14:30\",\"end\":\"15:00\"}]},\"wednesday\":{\"start\":\"09:00\",\"end\":\"18:00\",\"breaks\":[{\"start\":\"14:30\",\"end\":\"15:00\"}]},\"thursday\":{\"start\":\"09:00\",\"end\":\"18:00\",\"breaks\":[{\"start\":\"14:30\",\"end\":\"15:00\"}]},\"friday\":{\"start\":\"09:00\",\"end\":\"18:00\",\"breaks\":[{\"start\":\"14:30\",\"end\":\"15:00\"}]},\"saturday\":{\"start\":\"09:00\",\"end\":\"18:00\",\"breaks\":[{\"start\":\"14:30\",\"end\":\"15:00\"}]},\"sunday\":{\"start\":\"09:00\",\"end\":\"18:00\",\"breaks\":[{\"start\":\"14:30\",\"end\":\"15:00\"}]}}"
+    },
+    {
+        "name": "book_advance_timeout",
+        "value": "30"
+    },
+    {
+        "name": "google_analytics_code",
+        "value": ""
+    },
+    {
+        "name": "customer_notifications",
+        "value": "1"
+    },
+    {
+        "name": "date_format",
+        "value": "DMY"
+    },
+    {
+        "name": "require_captcha",
+        "value": "0"
+    },
+    {
+        "name": "time_format",
+        "value": "regular"
+    },
+    {
+        "name": "display_cookie_notice",
+        "value": "0"
+    },
+    {
+        "name": "cookie_notice_content",
+        "value": "Cookie notice content."
+    },
+    {
+        "name": "display_terms_and_conditions",
+        "value": "0"
+    },
+    {
+        "name": "terms_and_conditions_content",
+        "value": "Terms and conditions content."
+    },
+    {
+        "name": "display_privacy_policy",
+        "value": "0"
+    },
+    {
+        "name": "privacy_policy_content",
+        "value": "Privacy policy content."
+    },
+    {
+        "name": "first_weekday",
+        "value": "sunday"
+    },
+    {
+        "name": "api_token",
+        "value": ""
+    },
+    {
+        "name": "display_any_provider",
+        "value": "1"
+    },
+    {
+        "name": "display_first_name",
+        "value": "1"
+    },
+    {
+        "name": "require_first_name",
+        "value": "1"
+    },
+    {
+        "name": "display_last_name",
+        "value": "1"
+    },
+    {
+        "name": "require_last_name",
+        "value": "1"
+    },
+    {
+        "name": "display_email",
+        "value": "1"
+    },
+    {
+        "name": "require_email",
+        "value": "1"
+    },
+    {
+        "name": "display_phone_number",
+        "value": "1"
+    },
+    {
+        "name": "require_phone_number",
+        "value": "1"
+    },
+    {
+        "name": "display_address",
+        "value": "1"
+    },
+    {
+        "name": "require_address",
+        "value": "0"
+    },
+    {
+        "name": "display_city",
+        "value": "1"
+    },
+    {
+        "name": "require_city",
+        "value": "0"
+    },
+    {
+        "name": "display_zip_code",
+        "value": "1"
+    },
+    {
+        "name": "require_zip_code",
+        "value": "0"
+    },
+    {
+        "name": "display_notes",
+        "value": "1"
+    },
+    {
+        "name": "require_notes",
+        "value": "0"
+    },
+    {
+        "name": "matomo_analytics_url",
+        "value": ""
+    },
+    {
+        "name": "display_delete_personal_information",
+        "value": "0"
+    },
+    {
+        "name": "disable_booking",
+        "value": "0"
+    },
+    {
+        "name": "disable_booking_message",
+        "value": "<p style=\"text-align: center;\">Thanks for stopping by!</p><p style=\"text-align: center;\">We are not accepting new appointments at the moment, please check back again later.</p>"
+    },
+    {
+        "name": "company_logo",
+        "value": ""
+    },
+    {
+        "name": "company_color",
+        "value": "#ffffff"
+    },
+    {
+        "name": "display_login_button",
+        "value": "1"
+    },
+    {
+        "name": "theme",
+        "value": "default"
+    },
+    {
+        "name": "limit_customer_access",
+        "value": "0"
+    },
+    {
+        "name": "future_booking_limit",
+        "value": "90"
+    },
+    {
+        "name": "appointment_status_options",
+        "value": "[\"Booked\", \"Confirmed\", \"Rescheduled\", \"Cancelled\", \"Draft\"]"
+    },
+    {
+        "name": "display_custom_field_1",
+        "value": "0"
+    },
+    {
+        "name": "require_custom_field_1",
+        "value": "0"
+    },
+    {
+        "name": "label_custom_field_1",
+        "value": ""
+    },
+    {
+        "name": "display_custom_field_2",
+        "value": "0"
+    },
+    {
+        "name": "require_custom_field_2",
+        "value": "0"
+    },
+    {
+        "name": "label_custom_field_2",
+        "value": ""
+    },
+    {
+        "name": "display_custom_field_3",
+        "value": "0"
+    },
+    {
+        "name": "require_custom_field_3",
+        "value": "0"
+    },
+    {
+        "name": "label_custom_field_3",
+        "value": ""
+    },
+    {
+        "name": "display_custom_field_4",
+        "value": "0"
+    },
+    {
+        "name": "require_custom_field_4",
+        "value": "0"
+    },
+    {
+        "name": "label_custom_field_4",
+        "value": ""
+    },
+    {
+        "name": "display_custom_field_5",
+        "value": "0"
+    },
+    {
+        "name": "require_custom_field_5",
+        "value": "0"
+    },
+    {
+        "name": "label_custom_field_5",
+        "value": ""
+    },
+    {
+        "name": "matomo_analytics_site_id",
+        "value": "1"
+    },
+    {
+        "name": "default_language",
+        "value": "english"
+    },
+    {
+        "name": "default_timezone",
+        "value": "UTC"
+    },
+    {
+        "name": "ldap_is_active",
+        "value": "0"
+    },
+    {
+        "name": "ldap_host",
+        "value": ""
+    },
+    {
+        "name": "ldap_port",
+        "value": ""
+    },
+    {
+        "name": "ldap_user_dn",
+        "value": ""
+    },
+    {
+        "name": "ldap_password",
+        "value": ""
+    },
+    {
+        "name": "ldap_base_dn",
+        "value": ""
+    },
+    {
+        "name": "ldap_filter",
+        "value": "(&(objectClass=*)(|(cn={{KEYWORD}})(sn={{KEYWORD}})(mail={{KEYWORD}})(givenName={{KEYWORD}})(uid={{KEYWORD}})))"
+    },
+    {
+        "name": "ldap_field_mapping",
+        "value": "{\n    \"first_name\": \"givenname\",\n    \"last_name\": \"sn\",\n    \"email\": \"mail\",\n    \"phone_number\": \"telephonenumber\",\n    \"username\": \"cn\"\n}"
+    },
+    {
+        "name": "google_sync_feature",
+        "value": "0"
+    },
+    {
+        "name": "google_client_id",
+        "value": ""
+    },
+    {
+        "name": "google_client_secret",
+        "value": ""
+    },
+    {
+        "name": "data_retention_days",
+        "value": "0"
+    },
+    {
+        "name": "altcha_enabled",
+        "value": "0"
+    },
+    {
+        "name": "altcha_hmac_key",
+        "value": ""
+    },
+    {
+        "name": "altcha_max_number",
+        "value": "100000"
+    },
+    {
+        "name": "altcha_expires",
+        "value": "300"
+    },
+    {
+        "name": "company_name",
+        "value": "Company Name"
+    },
+    {
+        "name": "company_email",
+        "value": "info@example.org"
+    },
+    {
+        "name": "company_link",
+        "value": "https://example.org"
+    }
+]

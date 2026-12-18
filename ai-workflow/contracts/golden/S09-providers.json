@@ -1,0 +1,379 @@
+{
+  "slice": "S09-providers",
+  "scenarios": [
+    {
+      "name": "list_initial_seeded",
+      "method": "GET",
+      "path": "/api/v1/providers",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": [
+          {
+            "id": 2,
+            "firstName": "Jane",
+            "lastName": "Doe",
+            "email": "jane@example.org",
+            "mobile": null,
+            "phone": "+10000000000",
+            "address": null,
+            "city": null,
+            "state": null,
+            "zip": null,
+            "notes": null,
+            "isPrivate": false,
+            "ldapDn": null,
+            "timezone": "UTC",
+            "language": "english",
+            "services": [
+              1
+            ],
+            "settings": {
+              "username": "janedoe",
+              "notifications": true,
+              "calendarView": "default",
+              "googleSync": false,
+              "googleToken": null,
+              "googleCalendar": null,
+              "caldavSync": false,
+              "caldavUrl": null,
+              "caldavUsername": null,
+              "caldavPassword": null,
+              "syncFutureDays": 90,
+              "syncPastDays": 30,
+              "workingPlan": {
+                "monday": {
+                  "start": "09:00",
+                  "end": "18:00",
+                  "breaks": [
+                    {
+                      "start": "14:30",
+                      "end": "15:00"
+                    }
+                  ]
+                },
+                "tuesday": {
+                  "start": "09:00",
+                  "end": "18:00",
+                  "breaks": [
+                    {
+                      "start": "14:30",
+                      "end": "15:00"
+                    }
+                  ]
+                },
+                "wednesday": {
+                  "start": "09:00",
+                  "end": "18:00",
+                  "breaks": [
+                    {
+                      "start": "14:30",
+                      "end": "15:00"
+                    }
+                  ]
+                },
+                "thursday": {
+                  "start": "09:00",
+                  "end": "18:00",
+                  "breaks": [
+                    {
+                      "start": "14:30",
+                      "end": "15:00"
+                    }
+                  ]
+                },
+                "friday": {
+                  "start": "09:00",
+                  "end": "18:00",
+                  "breaks": [
+                    {
+                      "start": "14:30",
+                      "end": "15:00"
+                    }
+                  ]
+                },
+                "saturday": {
+                  "start": "09:00",
+                  "end": "18:00",
+                  "breaks": [
+                    {
+                      "start": "14:30",
+                      "end": "15:00"
+                    }
+                  ]
+                },
+                "sunday": {
+                  "start": "09:00",
+                  "end": "18:00",
+                  "breaks": [
+                    {
+                      "start": "14:30",
+                      "end": "15:00"
+                    }
+                  ]
+                }
+              },
+              "workingPlanExceptions": []
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "create_provider",
+      "method": "POST",
+      "path": "/api/v1/providers",
+      "auth": true,
+      "body": {
+        "firstName": "Dr",
+        "lastName": "Strange",
+        "email": "strange@example.org",
+        "phone": "+15550401",
+        "isPrivate": true,
+        "services": [
+          1
+        ],
+        "settings": {
+          "username": "dr_strange",
+          "password": "secret123",
+          "notifications": true,
+          "calendarView": "default",
+          "workingPlan": {
+            "monday": {
+              "start": "10:00",
+              "end": "17:00",
+              "breaks": []
+            }
+          },
+          "workingPlanExceptions": {}
+        }
+      },
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 201,
+        "body": {
+          "id": 4,
+          "firstName": "Dr",
+          "lastName": "Strange",
+          "email": "strange@example.org",
+          "mobile": null,
+          "phone": "+15550401",
+          "address": null,
+          "city": null,
+          "state": null,
+          "zip": null,
+          "notes": null,
+          "isPrivate": true,
+          "ldapDn": null,
+          "timezone": "UTC",
+          "language": "english",
+          "services": [
+            1
+          ],
+          "settings": {
+            "username": "dr_strange",
+            "notifications": true,
+            "calendarView": "default",
+            "googleSync": false,
+            "googleToken": null,
+            "googleCalendar": null,
+            "caldavSync": false,
+            "caldavUrl": null,
+            "caldavUsername": null,
+            "caldavPassword": null,
+            "syncFutureDays": 90,
+            "syncPastDays": 30,
+            "workingPlan": {
+              "monday": {
+                "start": "10:00",
+                "end": "17:00",
+                "breaks": []
+              }
+            },
+            "workingPlanExceptions": []
+          }
+        }
+      }
+    },
+    {
+      "name": "get_single_provider",
+      "method": "GET",
+      "path": "/api/v1/providers/4",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": {
+          "id": 4,
+          "firstName": "Dr",
+          "lastName": "Strange",
+          "email": "strange@example.org",
+          "mobile": null,
+          "phone": "+15550401",
+          "address": null,
+          "city": null,
+          "state": null,
+          "zip": null,
+          "notes": null,
+          "isPrivate": true,
+          "ldapDn": null,
+          "timezone": "UTC",
+          "language": "english",
+          "services": [
+            1
+          ],
+          "settings": {
+            "username": "dr_strange",
+            "notifications": true,
+            "calendarView": "default",
+            "googleSync": false,
+            "googleToken": null,
+            "googleCalendar": null,
+            "caldavSync": false,
+            "caldavUrl": null,
+            "caldavUsername": null,
+            "caldavPassword": null,
+            "syncFutureDays": 90,
+            "syncPastDays": 30,
+            "workingPlan": {
+              "monday": {
+                "start": "10:00",
+                "end": "17:00",
+                "breaks": []
+              }
+            },
+            "workingPlanExceptions": []
+          }
+        }
+      }
+    },
+    {
+      "name": "list_search_provider",
+      "method": "GET",
+      "path": "/api/v1/providers?q=Strange&fields=id,firstName,isPrivate,services",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": [
+          {
+            "id": 4,
+            "firstName": "Dr",
+            "isPrivate": true,
+            "services": [
+              1
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "update_provider",
+      "method": "PUT",
+      "path": "/api/v1/providers/4",
+      "auth": true,
+      "body": {
+        "isPrivate": false,
+        "services": []
+      },
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 200,
+        "body": {
+          "id": 4,
+          "firstName": "Dr",
+          "lastName": "Strange",
+          "email": "strange@example.org",
+          "mobile": null,
+          "phone": "+15550401",
+          "address": null,
+          "city": null,
+          "state": null,
+          "zip": null,
+          "notes": null,
+          "isPrivate": false,
+          "ldapDn": null,
+          "timezone": "UTC",
+          "language": "english",
+          "services": [],
+          "settings": {
+            "username": "dr_strange",
+            "notifications": true,
+            "calendarView": "default",
+            "googleSync": false,
+            "googleToken": null,
+            "googleCalendar": null,
+            "caldavSync": false,
+            "caldavUrl": null,
+            "caldavUsername": null,
+            "caldavPassword": null,
+            "syncFutureDays": 90,
+            "syncPastDays": 30,
+            "workingPlan": {
+              "monday": {
+                "start": "10:00",
+                "end": "17:00",
+                "breaks": []
+              }
+            },
+            "workingPlanExceptions": []
+          }
+        }
+      }
+    },
+    {
+      "name": "create_invalid_service",
+      "method": "POST",
+      "path": "/api/v1/providers",
+      "auth": true,
+      "body": {
+        "firstName": "Bad",
+        "lastName": "Prov",
+        "email": "badprov@example.org",
+        "services": [
+          9999
+        ],
+        "settings": {
+          "username": "bad_prov",
+          "password": "password123"
+        }
+      },
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 400,
+        "body": {
+          "success": false,
+          "message": "The provided provider services were not found in the database."
+        }
+      }
+    },
+    {
+      "name": "delete_provider",
+      "method": "DELETE",
+      "path": "/api/v1/providers/4",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 204,
+        "body": null
+      }
+    },
+    {
+      "name": "get_deleted_404",
+      "method": "GET",
+      "path": "/api/v1/providers/4",
+      "auth": true,
+      "body": null,
+      "mode": "strict",
+      "legacy_snapshot": {
+        "status": 404,
+        "body": null
+      }
+    }
+  ]
+}

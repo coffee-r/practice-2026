@@ -1,0 +1,14 @@
+slice_id	status	endpoints	legacy_files	msi	divergences
+S01-service-categories	done	/api/v1/service_categories	Service_categories_api_v1.php,Service_categories_model.php	96.62%	DIV-S01-01(approved),DIV-S01-02(proposed)
+S02-services	done	/api/v1/services	Services_api_v1.php,Services_model.php	93.94%	DIV-S02-01(approved),DIV-S02-02(proposed)
+S03-settings	done	/api/v1/settings	Settings_api_v1.php,Settings_model.php	93.55%	DIV-S03-01(approved),DIV-S03-02(approved)
+S04-blocked-periods	done	/api/v1/blocked_periods	Blocked_periods_api_v1.php,Blocked_periods_model.php	92.75%	-
+S05-webhooks	done	/api/v1/webhooks	Webhooks_api_v1.php,Webhooks_model.php	90.24%	DIV-S05-01(approved)
+S06-customers	done	/api/v1/customers	Customers_api_v1.php,Customers_model.php	86.01%	-
+S07-admins	done	/api/v1/admins	Admins_api_v1.php,Admins_model.php	100%	-
+S08-secretaries	done	/api/v1/secretaries	Secretaries_api_v1.php,Secretaries_model.php	85.51%	-
+S09-providers	done	/api/v1/providers	Providers_api_v1.php,Providers_model.php	86.49%	-
+S10-unavailabilities	done	/api/v1/unavailabilities	Unavailabilities_api_v1.php,Unavailabilities_model.php	93.16%	DIV-S10-01(approved)
+S11-working-plan-exceptions	done	/api/v1/working_plan_exceptions	Working_plan_exceptions_api_v1.php,Working_plan_exceptions_model.php	90.53%	-
+S12-appointments	done	/api/v1/appointments	Appointments_api_v1.php,Appointments_model.php	86.5%	-
+S13-availabilities	done	/api/v1/availabilities	Availabilities_api_v1.php,Availability.php	93.21%	-
