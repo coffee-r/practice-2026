@@ -41,7 +41,13 @@ class ServiceCategoriesApiTest extends TestCase
         $this->get('/api/v1/service_categories')
             ->assertStatus(401)
             ->assertHeader('WWW-Authenticate', 'Basic realm="Easy!Appointments"')
-            ->assertSeeText('You are not authorized to use the API.');
+            ->assertHeader('Content-Type', 'application/problem+json')
+            ->assertExactJson([
+                'type' => 'about:blank',
+                'title' => 'Unauthorized',
+                'status' => 401,
+                'detail' => 'You are not authorized to use the API.',
+            ]);
 
         $this->withHeaders(['Authorization' => 'Basic ' . base64_encode('administrator:')])
             ->get('/api/v1/service_categories')
@@ -153,7 +159,8 @@ class ServiceCategoriesApiTest extends TestCase
         $this->withHeaders($headers)
             ->get("/api/v1/service_categories/{$c3['id']}")
             ->assertStatus(404)
-            ->assertContent('');
+            ->assertHeader('Content-Type', 'application/problem+json')
+            ->assertExactJson(['type' => 'about:blank', 'title' => 'Not Found', 'status' => 404]);
 
         $this->withHeaders($headers)
             ->putJson("/api/v1/service_categories/{$c3['id']}", ['name' => 'Ghost'])
@@ -173,17 +180,23 @@ class ServiceCategoriesApiTest extends TestCase
         $this->withHeaders($headers)
             ->postJson('/api/v1/service_categories', ['description' => 'missing'])
             ->assertStatus(400)
-            ->assertJson(['success' => false]);
+            ->assertHeader('Content-Type', 'application/problem+json')
+            ->assertExactJson([
+                'type' => 'about:blank',
+                'title' => 'Bad Request',
+                'status' => 400,
+                'detail' => 'Not all required fields are provided: name is required.',
+            ]);
 
         $this->withHeaders($headers)
             ->postJson('/api/v1/service_categories', ['name' => '   '])
             ->assertStatus(400)
-            ->assertJson(['success' => false]);
+            ->assertJson(['status' => 400, 'title' => 'Bad Request']);
 
         $this->withHeaders($headers)
             ->postJson('/api/v1/service_categories', ['name' => 123])
             ->assertStatus(400)
-            ->assertJson(['success' => false]);
+            ->assertJson(['status' => 400, 'title' => 'Bad Request']);
 
         $cat = $this->withHeaders($headers)
             ->postJson('/api/v1/service_categories', ['name' => 'Valid'])
@@ -193,11 +206,11 @@ class ServiceCategoriesApiTest extends TestCase
         $this->withHeaders($headers)
             ->putJson("/api/v1/service_categories/{$cat['id']}", ['name' => '   '])
             ->assertStatus(400)
-            ->assertJson(['success' => false]);
+            ->assertJson(['status' => 400, 'title' => 'Bad Request']);
 
         $this->withHeaders($headers)
             ->putJson("/api/v1/service_categories/{$cat['id']}", ['name' => null])
             ->assertStatus(400)
-            ->assertJson(['success' => false]);
+            ->assertJson(['status' => 400, 'title' => 'Bad Request']);
     }
 }

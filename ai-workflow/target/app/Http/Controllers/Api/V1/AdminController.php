@@ -35,7 +35,7 @@ class AdminController extends Controller
     {
         $user = User::query()->with('userSettings')->where('role', 'admin')->find($id);
         if ($user === null) {
-            return response('', 404);
+            return ApiQuery::notFound();
         }
 
         return response()->json(ApiQuery::project($this->encode($user), $request));
@@ -70,7 +70,7 @@ class AdminController extends Controller
     {
         $user = User::query()->with('userSettings')->where('role', 'admin')->find($id);
         if ($user === null) {
-            return response('', 404);
+            return ApiQuery::notFound();
         }
 
         $data = $request->json()->all();
@@ -91,7 +91,7 @@ class AdminController extends Controller
     {
         $user = User::query()->where('role', 'admin')->find($id);
         if ($user === null) {
-            return response('', 404);
+            return ApiQuery::notFound();
         }
 
         if (User::query()->where('role', 'admin')->count() <= 1) {

@@ -37,7 +37,7 @@ class ProviderController extends Controller
     {
         $user = User::query()->with(['userSettings', 'services'])->where('role', 'provider')->find($id);
         if ($user === null) {
-            return response('', 404);
+            return ApiQuery::notFound();
         }
 
         return response()->json(ApiQuery::project($this->encode($user), $request));
@@ -87,7 +87,7 @@ class ProviderController extends Controller
     {
         $user = User::query()->with(['userSettings', 'services'])->where('role', 'provider')->find($id);
         if ($user === null) {
-            return response('', 404);
+            return ApiQuery::notFound();
         }
 
         $data = $request->json()->all();
@@ -112,11 +112,11 @@ class ProviderController extends Controller
         return response()->json($this->encode($user->fresh(['userSettings', 'services'])));
     }
 
-    public function destroy(int $id): Response
+    public function destroy(int $id): JsonResponse|Response
     {
         $user = User::query()->where('role', 'provider')->find($id);
         if ($user === null) {
-            return response('', 404);
+            return ApiQuery::notFound();
         }
 
         $user->delete();

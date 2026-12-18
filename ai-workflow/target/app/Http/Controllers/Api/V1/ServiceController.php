@@ -49,7 +49,7 @@ class ServiceController extends Controller
     {
         $service = Service::query()->find($id);
         if ($service === null) {
-            return response('', 404);
+            return ApiQuery::notFound();
         }
 
         return response()->json(ApiQuery::project($service->toApiArray(), $request));
@@ -84,7 +84,7 @@ class ServiceController extends Controller
     {
         $service = Service::query()->find($id);
         if ($service === null) {
-            return response('', 404);
+            return ApiQuery::notFound();
         }
 
         $data = $request->json()->all();
@@ -111,11 +111,11 @@ class ServiceController extends Controller
         return response()->json($service->fresh()->toApiArray());
     }
 
-    public function destroy(int $id): Response
+    public function destroy(int $id): JsonResponse|Response
     {
         $service = Service::query()->find($id);
         if ($service === null) {
-            return response('', 404);
+            return ApiQuery::notFound();
         }
 
         $service->delete();

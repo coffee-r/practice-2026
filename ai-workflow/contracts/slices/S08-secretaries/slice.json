@@ -88,7 +88,8 @@
           "password": "password123"
         }
       },
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S08-01"
     },
     {
       "name": "delete_secretary",
@@ -104,7 +105,8 @@
       "path": "/api/v1/secretaries/4",
       "auth": true,
       "body": null,
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S08-02"
     }
   ]
 }

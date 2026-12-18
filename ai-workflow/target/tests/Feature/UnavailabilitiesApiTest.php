@@ -54,8 +54,18 @@ class UnavailabilitiesApiTest extends TestCase
                 'providerId' => $pid,
             ])
             ->assertStatus(201)
-            ->assertJson(['location' => 'Room 2', 'providerId' => $pid])
+            ->assertJson([
+                'start' => '2026-12-21 10:00:00',
+                'end' => '2026-12-21 11:00:00',
+                'location' => 'Room 2',
+                'notes' => 'Lunch',
+                'providerId' => $pid,
+                'googleCalendarId' => null,
+                'caldavCalendarId' => null,
+            ])
+            ->assertJsonStructure(['id', 'book', 'hash'])
             ->json();
+        $this->assertCount(10, $u);
         $this->assertNotEmpty($u['book']);
         $this->assertSame(12, strlen($u['hash']));
 
@@ -83,7 +93,7 @@ class UnavailabilitiesApiTest extends TestCase
             $this->withHeaders($headers)
                 ->postJson('/api/v1/unavailabilities', $p)
                 ->assertStatus(400)
-                ->assertJson(['success' => false, 'message' => $msg]);
+                ->assertJson(['status' => 400, 'detail' => $msg]);
         }
 
         // Exact 5-minute boundary succeeds

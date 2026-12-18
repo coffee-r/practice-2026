@@ -91,7 +91,7 @@ class WebhooksApiTest extends TestCase
             $this->withHeaders($headers)
                 ->postJson('/api/v1/webhooks', $p)
                 ->assertStatus(400)
-                ->assertJson(['success' => false, 'message' => $msg]);
+                ->assertJson(['status' => 400, 'detail' => $msg]);
         }
 
         $this->withHeaders($headers)->putJson("/api/v1/webhooks/{$wh['id']}", ['url' => 'ftp://bad'])->assertStatus(400);

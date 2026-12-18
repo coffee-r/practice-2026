@@ -35,7 +35,7 @@ class SecretaryController extends Controller
     {
         $user = User::query()->with(['userSettings', 'managedProviders'])->where('role', 'secretary')->find($id);
         if ($user === null) {
-            return response('', 404);
+            return ApiQuery::notFound();
         }
 
         return response()->json(ApiQuery::project($this->encode($user), $request));
@@ -76,7 +76,7 @@ class SecretaryController extends Controller
     {
         $user = User::query()->with(['userSettings', 'managedProviders'])->where('role', 'secretary')->find($id);
         if ($user === null) {
-            return response('', 404);
+            return ApiQuery::notFound();
         }
 
         $data = $request->json()->all();
@@ -101,11 +101,11 @@ class SecretaryController extends Controller
         return response()->json($this->encode($user->fresh(['userSettings', 'managedProviders'])));
     }
 
-    public function destroy(int $id): Response
+    public function destroy(int $id): JsonResponse|Response
     {
         $user = User::query()->where('role', 'secretary')->find($id);
         if ($user === null) {
-            return response('', 404);
+            return ApiQuery::notFound();
         }
 
         $user->delete();

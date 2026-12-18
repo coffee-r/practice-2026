@@ -97,7 +97,8 @@
           "password": "password123"
         }
       },
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S09-01"
     },
     {
       "name": "delete_provider",
@@ -113,7 +114,8 @@
       "path": "/api/v1/providers/4",
       "auth": true,
       "body": null,
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S09-02"
     }
   ]
 }

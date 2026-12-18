@@ -76,7 +76,8 @@
           "password": "123"
         }
       },
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S07-01"
     },
     {
       "name": "create_duplicate_username",
@@ -92,7 +93,8 @@
           "password": "password123"
         }
       },
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S07-02"
     },
     {
       "name": "delete_second_admin",
@@ -108,7 +110,8 @@
       "path": "/api/v1/admins/1",
       "auth": true,
       "body": null,
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S07-03"
     }
   ]
 }

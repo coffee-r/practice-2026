@@ -115,7 +115,7 @@ class ServicesApiTest extends TestCase
 
         // Delete + 404 paths
         $this->withHeaders($headers)->delete("/api/v1/services/{$second['id']}")->assertStatus(204)->assertContent('');
-        $this->withHeaders($headers)->get("/api/v1/services/{$second['id']}")->assertStatus(404)->assertContent('');
+        $this->withHeaders($headers)->get("/api/v1/services/{$second['id']}")->assertStatus(404)->assertExactJson(['type' => 'about:blank', 'title' => 'Not Found', 'status' => 404]);
         $this->withHeaders($headers)->putJson("/api/v1/services/{$second['id']}", ['name' => 'X'])->assertStatus(404);
         $this->withHeaders($headers)->delete("/api/v1/services/{$second['id']}")->assertStatus(404);
     }
@@ -142,7 +142,7 @@ class ServicesApiTest extends TestCase
             $this->withHeaders($headers)
                 ->postJson('/api/v1/services', $payload)
                 ->assertStatus(400)
-                ->assertJson(['success' => false]);
+                ->assertJson(['status' => 400, 'title' => 'Bad Request']);
         }
 
         $svc = $this->withHeaders($headers)
@@ -153,6 +153,6 @@ class ServicesApiTest extends TestCase
         $this->withHeaders($headers)
             ->putJson("/api/v1/services/{$svc['id']}", ['duration' => 4])
             ->assertStatus(400)
-            ->assertJson(['success' => false]);
+            ->assertJson(['status' => 400, 'title' => 'Bad Request']);
     }
 }

@@ -89,7 +89,8 @@
         "providerId": 2,
         "serviceId": 1
       },
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S12-01"
     },
     {
       "name": "delete_appointment",
@@ -105,7 +106,8 @@
       "path": "/api/v1/appointments/1",
       "auth": true,
       "body": null,
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S12-02"
     }
   ]
 }

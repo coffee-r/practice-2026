@@ -36,7 +36,7 @@ class CustomerController extends Controller
     {
         $user = User::query()->where('role', 'customer')->find($id);
         if ($user === null) {
-            return response('', 404);
+            return ApiQuery::notFound();
         }
 
         return response()->json(ApiQuery::project($this->accounts->encodeCustomer($user), $request));
@@ -65,7 +65,7 @@ class CustomerController extends Controller
     {
         $user = User::query()->where('role', 'customer')->find($id);
         if ($user === null) {
-            return response('', 404);
+            return ApiQuery::notFound();
         }
 
         $fields = $this->accounts->decodeUserFields($request->json()->all(), $this->accounts->userDefaultsFromModel($user));
@@ -79,11 +79,11 @@ class CustomerController extends Controller
         return response()->json($this->accounts->encodeCustomer($user->fresh()));
     }
 
-    public function destroy(int $id): Response
+    public function destroy(int $id): JsonResponse|Response
     {
         $user = User::query()->where('role', 'customer')->find($id);
         if ($user === null) {
-            return response('', 404);
+            return ApiQuery::notFound();
         }
 
         $user->delete();

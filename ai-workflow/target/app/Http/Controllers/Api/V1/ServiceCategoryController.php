@@ -38,7 +38,7 @@ class ServiceCategoryController extends Controller
     {
         $category = ServiceCategory::query()->find($id);
         if ($category === null) {
-            return response('', 404);
+            return ApiQuery::notFound();
         }
 
         return response()->json(ApiQuery::project($category->toApiArray(), $request));
@@ -65,7 +65,7 @@ class ServiceCategoryController extends Controller
     {
         $category = ServiceCategory::query()->find($id);
         if ($category === null) {
-            return response('', 404);
+            return ApiQuery::notFound();
         }
 
         $data = $request->json()->all();
@@ -83,11 +83,11 @@ class ServiceCategoryController extends Controller
         return response()->json($category->fresh()->toApiArray());
     }
 
-    public function destroy(int $id): Response
+    public function destroy(int $id): JsonResponse|Response
     {
         $category = ServiceCategory::query()->find($id);
         if ($category === null) {
-            return response('', 404);
+            return ApiQuery::notFound();
         }
 
         $category->delete();

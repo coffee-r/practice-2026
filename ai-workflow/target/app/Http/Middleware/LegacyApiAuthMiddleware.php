@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\ApiQuery;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -42,7 +43,7 @@ class LegacyApiAuthMiddleware
 
     private function unauthorized(): Response
     {
-        return response('You are not authorized to use the API.', 401)
+        return ApiQuery::problem(401, 'You are not authorized to use the API.')
             ->header('WWW-Authenticate', 'Basic realm="Easy!Appointments"');
     }
 }

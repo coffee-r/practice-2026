@@ -25,11 +25,50 @@ class ApiQueryTest extends TestCase
         $this->assertSame(['id' => 1, 'name' => 'Test'], $projected);
     }
 
-    public function test_error_builds_standard_json_envelope(): void
+    public function test_error_builds_rfc9457_problem_details(): void
     {
         $resp = ApiQuery::error('Bad input', 422);
 
         $this->assertSame(422, $resp->getStatusCode());
-        $this->assertSame(['success' => false, 'message' => 'Bad input'], $resp->getData(true));
+        $this->assertSame('application/problem+json', $resp->headers->get('Content-Type'));
+        $this->assertSame([
+            'type' => 'about:blank',
+            'title' => 'Unprocessable Content',
+            'status' => 422,
+            'detail' => 'Bad input',
+        ], $resp->getData(true));
+    }
+
+    public function test_error_defaults_to_bad_request(): void
+    {
+        $resp = ApiQuery::error('Bad input');
+
+        $this->assertSame(400, $resp->getStatusCode());
+        $this->assertSame('Bad Request', $resp->getData(true)['title']);
+    }
+
+    public function test_not_found_omits_detail(): void
+    {
+        $resp = ApiQuery::notFound();
+
+        $this->assertSame(404, $resp->getStatusCode());
+        $this->assertSame('application/problem+json', $resp->headers->get('Content-Type'));
+        $this->assertSame(['type' => 'about:blank', 'title' => 'Not Found', 'status' => 404], $resp->getData(true));
+    }
+
+    public function test_problem_omits_empty_detail_and_handles_unknown_status(): void
+    {
+        $this->assertSame(
+            ['type' => 'about:blank', 'title' => 'Unknown Error', 'status' => 599],
+            ApiQuery::problem(599, '')->getData(true),
+        );
+    }
+
+    public function test_api_exceptions_render_as_problem_details(): void
+    {
+        $this->get('/api/v1/no_such_route')
+            ->assertStatus(404)
+            ->assertHeader('Content-Type', 'application/problem+json')
+            ->assertJson(['type' => 'about:blank', 'title' => 'Not Found', 'status' => 404]);
     }
 }

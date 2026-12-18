@@ -69,13 +69,13 @@ class SettingsApiTest extends TestCase
             ->assertExactJson(['name' => 'nullable_setting', 'value' => null]);
 
         // Protected settings blocked with 403 JSON
-        $this->withHeaders($headers)->get('/api/v1/settings/api_token')->assertStatus(403)->assertJson(['success' => false]);
-        $this->withHeaders($headers)->putJson('/api/v1/settings/ldap_password', ['value' => 'x'])->assertStatus(403)->assertJson(['success' => false]);
+        $this->withHeaders($headers)->get('/api/v1/settings/api_token')->assertStatus(403)->assertJson(['status' => 403, 'title' => 'Forbidden']);
+        $this->withHeaders($headers)->putJson('/api/v1/settings/ldap_password', ['value' => 'x'])->assertStatus(403)->assertJson(['status' => 403, 'title' => 'Forbidden']);
 
         // Invalid setting names rejected with 400 JSON (catch prefix & suffix regex mutants)
-        $this->withHeaders($headers)->get('/api/v1/settings/a_BAD')->assertStatus(400)->assertJson(['success' => false]);
-        $this->withHeaders($headers)->get('/api/v1/settings/BAD_a')->assertStatus(400)->assertJson(['success' => false]);
-        $this->withHeaders($headers)->putJson('/api/v1/settings/a_BAD', ['value' => 'x'])->assertStatus(400)->assertJson(['success' => false]);
-        $this->withHeaders($headers)->putJson('/api/v1/settings/BAD_a', ['value' => 'x'])->assertStatus(400)->assertJson(['success' => false]);
+        $this->withHeaders($headers)->get('/api/v1/settings/a_BAD')->assertStatus(400)->assertJson(['status' => 400, 'title' => 'Bad Request']);
+        $this->withHeaders($headers)->get('/api/v1/settings/BAD_a')->assertStatus(400)->assertJson(['status' => 400, 'title' => 'Bad Request']);
+        $this->withHeaders($headers)->putJson('/api/v1/settings/a_BAD', ['value' => 'x'])->assertStatus(400)->assertJson(['status' => 400, 'title' => 'Bad Request']);
+        $this->withHeaders($headers)->putJson('/api/v1/settings/BAD_a', ['value' => 'x'])->assertStatus(400)->assertJson(['status' => 400, 'title' => 'Bad Request']);
     }
 }

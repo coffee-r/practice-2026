@@ -41,7 +41,7 @@ class BlockedPeriodController extends Controller
     {
         $bp = BlockedPeriod::query()->find($id);
         if ($bp === null) {
-            return response('', 404);
+            return ApiQuery::notFound();
         }
 
         return response()->json(ApiQuery::project($bp->toApiArray(), $request));
@@ -70,7 +70,7 @@ class BlockedPeriodController extends Controller
     {
         $bp = BlockedPeriod::query()->find($id);
         if ($bp === null) {
-            return response('', 404);
+            return ApiQuery::notFound();
         }
 
         $data = $request->json()->all();
@@ -90,11 +90,11 @@ class BlockedPeriodController extends Controller
         return response()->json($bp->fresh()->toApiArray());
     }
 
-    public function destroy(int $id): Response
+    public function destroy(int $id): JsonResponse|Response
     {
         $bp = BlockedPeriod::query()->find($id);
         if ($bp === null) {
-            return response('', 404);
+            return ApiQuery::notFound();
         }
 
         $bp->delete();

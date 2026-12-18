@@ -24,7 +24,8 @@
       "path": "/api/v1/service_categories",
       "auth": false,
       "body": null,
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S01-03"
     },
     {
       "name": "list_initial_empty",
@@ -132,7 +133,8 @@
       "path": "/api/v1/service_categories/3",
       "auth": true,
       "body": null,
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S01-04"
     },
     {
       "name": "create_missing_name",

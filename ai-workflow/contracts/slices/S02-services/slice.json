@@ -21,7 +21,8 @@
       "path": "/api/v1/services",
       "auth": false,
       "body": null,
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S02-02"
     },
     {
       "name": "list_initial_seeded",
@@ -121,7 +122,8 @@
         "duration": 1,
         "attendantsNumber": 1
       },
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S02-03"
     },
     {
       "name": "create_negative_price",
@@ -134,7 +136,8 @@
         "price": -5,
         "attendantsNumber": 1
       },
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S02-04"
     },
     {
       "name": "create_nonexistent_category_id",
@@ -147,7 +150,8 @@
         "attendantsNumber": 1,
         "serviceCategoryId": 9999
       },
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S02-05"
     },
     {
       "name": "create_with_color_omitted_in_response",
@@ -189,7 +193,8 @@
       "path": "/api/v1/services/3",
       "auth": true,
       "body": null,
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S02-06"
     }
   ]
 }

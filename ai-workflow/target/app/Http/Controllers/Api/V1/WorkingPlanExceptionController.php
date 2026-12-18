@@ -57,7 +57,7 @@ class WorkingPlanExceptionController extends Controller
     {
         $ex = WorkingPlanException::query()->find($id);
         if ($ex === null) {
-            return response('', 404);
+            return ApiQuery::notFound();
         }
 
         return response()->json(ApiQuery::project($ex->toApiArray(), $request));
@@ -88,7 +88,7 @@ class WorkingPlanExceptionController extends Controller
     {
         $ex = WorkingPlanException::query()->find($id);
         if ($ex === null) {
-            return response('', 404);
+            return ApiQuery::notFound();
         }
 
         $data = $request->json()->all();
@@ -110,11 +110,11 @@ class WorkingPlanExceptionController extends Controller
         return response()->json($ex->fresh()->toApiArray());
     }
 
-    public function destroy(int $id): Response
+    public function destroy(int $id): JsonResponse|Response
     {
         $ex = WorkingPlanException::query()->find($id);
         if ($ex === null) {
-            return response('', 404);
+            return ApiQuery::notFound();
         }
 
         $ex->delete();

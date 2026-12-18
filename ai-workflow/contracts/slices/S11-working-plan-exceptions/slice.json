@@ -102,7 +102,8 @@
         "endDate": "2026-12-24",
         "providerId": 2
       },
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S11-01"
     },
     {
       "name": "delete_exception",
@@ -118,7 +119,8 @@
       "path": "/api/v1/working_plan_exceptions/2",
       "auth": true,
       "body": null,
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S11-02"
     }
   ]
 }

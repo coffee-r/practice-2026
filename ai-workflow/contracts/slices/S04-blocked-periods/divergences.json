@@ -1,1 +1,49 @@
-{}
+{
+  "DIV-S04-01": {
+    "scenario": "create_invalid_range_start_after_end",
+    "legacy_behavior": "Returns HTTP 400 {success: false, message} JSON envelope.",
+    "target_behavior": "Returns HTTP 400 RFC 9457 problem details (application/problem+json); detail carries the former message.",
+    "decision": "approved",
+    "reason": "Human decision 2026-12-18: all API errors follow RFC 9457 (docs/human/DEV_GUIDELINE.md).",
+    "target_expected": {
+      "status": 400,
+      "body_contains": {
+        "type": "about:blank",
+        "title": "Bad Request",
+        "status": 400,
+        "detail": "The start must be before the end date time value."
+      }
+    }
+  },
+  "DIV-S04-02": {
+    "scenario": "create_invalid_datetime_format",
+    "legacy_behavior": "Returns HTTP 400 {success: false, message} JSON envelope.",
+    "target_behavior": "Returns HTTP 400 RFC 9457 problem details (application/problem+json); detail carries the former message.",
+    "decision": "approved",
+    "reason": "Human decision 2026-12-18: all API errors follow RFC 9457 (docs/human/DEV_GUIDELINE.md).",
+    "target_expected": {
+      "status": 400,
+      "body_contains": {
+        "type": "about:blank",
+        "title": "Bad Request",
+        "status": 400,
+        "detail": "The blocked-period start or end date time is invalid."
+      }
+    }
+  },
+  "DIV-S04-03": {
+    "scenario": "get_after_delete_404",
+    "legacy_behavior": "Returns HTTP 404 with an empty body.",
+    "target_behavior": "Returns HTTP 404 RFC 9457 problem details (application/problem+json) without detail.",
+    "decision": "approved",
+    "reason": "Human decision 2026-12-18: all API errors follow RFC 9457 (docs/human/DEV_GUIDELINE.md).",
+    "target_expected": {
+      "status": 404,
+      "body_contains": {
+        "type": "about:blank",
+        "title": "Not Found",
+        "status": 404
+      }
+    }
+  }
+}

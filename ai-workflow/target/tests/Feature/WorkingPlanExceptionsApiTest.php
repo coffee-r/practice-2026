@@ -110,7 +110,7 @@ class WorkingPlanExceptionsApiTest extends TestCase
             $this->withHeaders($headers)
                 ->postJson('/api/v1/working_plan_exceptions', $p)
                 ->assertStatus(400)
-                ->assertJson(['success' => false, 'message' => $msg]);
+                ->assertJson(['status' => 400, 'detail' => $msg]);
         }
 
         $this->withHeaders($headers)->putJson("/api/v1/working_plan_exceptions/{$ex1['id']}", ['providerId' => 9999])->assertStatus(400);

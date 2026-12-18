@@ -90,7 +90,7 @@ class AppointmentController extends Controller
     {
         $item = Appointment::query()->where('is_unavailability', false)->find($id);
         if ($item === null) {
-            return response('', 404);
+            return ApiQuery::notFound();
         }
 
         return response()->json(ApiQuery::project($item->toAppointmentApiArray(), $request));
@@ -141,7 +141,7 @@ class AppointmentController extends Controller
     {
         $item = Appointment::query()->where('is_unavailability', false)->find($id);
         if ($item === null) {
-            return response('', 404);
+            return ApiQuery::notFound();
         }
 
         $data = $request->json()->all();
@@ -170,11 +170,11 @@ class AppointmentController extends Controller
         return response()->json($item->fresh()->toAppointmentApiArray());
     }
 
-    public function destroy(int $id): Response
+    public function destroy(int $id): JsonResponse|Response
     {
         $item = Appointment::query()->where('is_unavailability', false)->find($id);
         if ($item === null) {
-            return response('', 404);
+            return ApiQuery::notFound();
         }
 
         $item->delete();

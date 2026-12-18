@@ -79,7 +79,8 @@
         "end": "2026-12-21 10:02:00",
         "providerId": 2
       },
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S10-02"
     },
     {
       "name": "create_invalid_provider",
@@ -91,7 +92,8 @@
         "end": "2026-12-21 11:00:00",
         "providerId": 9999
       },
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S10-03"
     },
     {
       "name": "delete_unavailability",
@@ -107,7 +109,8 @@
       "path": "/api/v1/unavailabilities/1",
       "auth": true,
       "body": null,
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S10-04"
     }
   ]
 }

@@ -44,7 +44,7 @@ class WebhookController extends Controller
     {
         $wh = Webhook::query()->find($id);
         if ($wh === null) {
-            return response('', 404);
+            return ApiQuery::notFound();
         }
 
         return response()->json(ApiQuery::project($wh->toApiArray(), $request));
@@ -76,7 +76,7 @@ class WebhookController extends Controller
     {
         $wh = Webhook::query()->find($id);
         if ($wh === null) {
-            return response('', 404);
+            return ApiQuery::notFound();
         }
 
         $data = $request->json()->all();
@@ -99,11 +99,11 @@ class WebhookController extends Controller
         return response()->json($wh->fresh()->toApiArray());
     }
 
-    public function destroy(int $id): Response
+    public function destroy(int $id): JsonResponse|Response
     {
         $wh = Webhook::query()->find($id);
         if ($wh === null) {
-            return response('', 404);
+            return ApiQuery::notFound();
         }
 
         $wh->delete();

@@ -79,8 +79,17 @@ class AppointmentsApiTest extends TestCase
                 'customerId' => $cid,
                 'providerId' => $pid,
                 'serviceId' => $sid,
+                'location' => 'Room 1',
+                'notes' => 'Initial',
+                'meetingLink' => 'https://meet.example.org/abc',
+                'googleCalendarId' => null,
+                'caldavCalendarId' => null,
             ])
+            ->assertJsonStructure(['id', 'book', 'hash'])
             ->json();
+        $this->assertCount(15, $appt);
+        $this->assertNotEmpty($appt['book']);
+        $this->assertSame(12, strlen($appt['hash']));
 
         $this->withHeaders($headers)->get("/api/v1/appointments/{$appt['id']}?fields=id,status")->assertOk()->assertExactJson(['id' => $appt['id'], 'status' => 'Booked']);
         $this->withHeaders($headers)->get("/api/v1/appointments?date=2026-12-21&from=2026-12-21&till=2026-12-21&serviceId={$sid}&providerId={$pid}&customerId={$cid}&sort=-start")->assertOk()->assertJsonCount(1);

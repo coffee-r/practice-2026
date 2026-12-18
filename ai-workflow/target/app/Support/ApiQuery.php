@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 class ApiQuery
 {
@@ -77,9 +78,28 @@ class ApiQuery
 
     public static function error(string $message, int $status = 400): JsonResponse
     {
-        return response()->json([
-            'success' => false,
-            'message' => $message,
-        ], $status);
+        return self::problem($status, $message);
+    }
+
+    public static function notFound(): JsonResponse
+    {
+        return self::problem(404);
+    }
+
+    /**
+     * RFC 9457 の problem details（application/problem+json）を返す。
+     */
+    public static function problem(int $status, ?string $detail = null): JsonResponse
+    {
+        $body = [
+            'type' => 'about:blank',
+            'title' => Response::$statusTexts[$status] ?? 'Unknown Error',
+            'status' => $status,
+        ];
+        if ($detail !== null && $detail !== '') {
+            $body['detail'] = $detail;
+        }
+
+        return response()->json($body, $status, ['Content-Type' => 'application/problem+json']);
     }
 }

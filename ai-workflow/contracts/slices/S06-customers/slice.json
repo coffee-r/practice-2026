@@ -76,7 +76,8 @@
         "email": "not-an-email",
         "phone": "+15550102"
       },
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S06-01"
     },
     {
       "name": "delete_customer",
@@ -92,7 +93,8 @@
       "path": "/api/v1/customers/4",
       "auth": true,
       "body": null,
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S06-02"
     }
   ]
 }
