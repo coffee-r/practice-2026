@@ -1,6 +1,6 @@
 slice_id	status	endpoints	legacy_files	msi	divergences
 S01-service-categories	done	/api/v1/service_categories	Service_categories_api_v1.php,Service_categories_model.php	96.62%	DIV-S01-01(approved),DIV-S01-02(proposed)
-S02-services	done	/api/v1/services	Services_api_v1.php,Services_model.php	93.94%	DIV-S02-01(approved),DIV-S02-02(proposed)
+S02-services	done	/api/v1/services	Services_api_v1.php,Services_model.php	90.15%	DIV-S02-01(approved)
 S03-settings	done	/api/v1/settings	Settings_api_v1.php,Settings_model.php	93.55%	DIV-S03-01(approved),DIV-S03-02(approved)
 S04-blocked-periods	done	/api/v1/blocked_periods	Blocked_periods_api_v1.php,Blocked_periods_model.php	92.75%	-
 S05-webhooks	done	/api/v1/webhooks	Webhooks_api_v1.php,Webhooks_model.php	90.24%	DIV-S05-01(approved)

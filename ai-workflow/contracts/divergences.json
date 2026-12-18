@@ -41,22 +41,6 @@
       }
     }
   },
-  "DIV-S02-02": {
-    "slice": "S02-services",
-    "scenario": "create_with_color_omitted_in_response",
-    "legacy_behavior": "Services_model::api_decode and validate() accept and validate 'color', yet api_encode() omits 'color' from JSON responses.",
-    "target_behavior": "Currently keeps 'color' omitted in JSON output to preserve strict wire compatibility while still validating hex 'color' on input, flagged for human triage on whether to expose 'color'.",
-    "decision": "proposed",
-    "reason": "Adding 'color' to JSON responses affects all Service endpoints; requires human sign-off before changing API wire schema.",
-    "target_expected": {
-      "status": 201,
-      "body_subset": {
-        "name": "Colored Service",
-        "duration": 30,
-        "attendantsNumber": 1
-      }
-    }
-  },
   "DIV-S03-01": {
     "slice": "S03-settings",
     "scenario": "get_protected_setting_403",
