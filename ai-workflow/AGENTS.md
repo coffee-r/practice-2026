@@ -1,11 +1,17 @@
 # AGENTS.md（CI3 -> Laravel 13 + PostgreSQL）
 
-## ドキュメント（優先順位: human > shared > ai）
-- `docs/human/`: 人間専用。編集しない。変更案は `docs/shared/proposals.md` に書く。
-- `AGENTS.md`、`docs/shared/`、`contracts/`: AI と人間が編集する。文章は日本語で書く。
-- `docs/ai/`: AI 専用。英語でよい。上の2つより優先しない。
+## ドキュメント（優先順位: docs/human > AGENTS.md > docs/ai）
+- `docs/human/`: 人間専用。編集しない。変えたいときは `tasks/inbox/` に起票する。
+- `AGENTS.md`: AI と人間が編集する。日本語で書く。
+- `docs/ai/`: AI 専用。英語でよい。
+- `contracts/`: 検証スクリプトが読むデータ。
 - コーディングのルールは `docs/human/DEV_GUIDELINE.md` に従う。
 - `.md` では強調文字（`**`）を使わない。
+
+## タスクボックス（tasks/）
+- 人間の判断が要ること（`proposed` の差分、ルールの提案、申し送り）は、`tasks/TEMPLATE.md` の形で1件1ファイルにして `tasks/inbox/` に置く。ファイル名は `YYYY-MM-DD-題名.md`、日本語で書く。
+- 人間が判断を書いて `tasks/ready/` に移したものを実行する。着手したら `tasks/doing/` へ、終わったら結果を書いて `tasks/done/` へ移す。
+- `tasks/done/` のファイルは人間が確認して消す。
 
 ## 進め方
 - `contracts/slices.tsv` のスライスを1つずつ縦割りで実装し、進捗もそこに記録する。
