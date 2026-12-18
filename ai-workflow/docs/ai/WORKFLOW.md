@@ -12,8 +12,8 @@
 昼に人間がセッションを並べて見張る必要はない。昼でも `scripts/nightly.sh --jobs 3 --skip-verify` で ready/ をまとめて並列に流せる（フル検証は夜に回す）。
 自分でセッションを開いて並列に進めるときは、worktree ごとに `scripts/slot.sh up` と `scripts/claim.sh <チケット>` を使い、終わったらブランチを取り込んで `scripts/claim.sh --release <チケット>` と `scripts/slot.sh down` を流す。
 
-定時起動の例（crontab、毎晩 20 時）。権限の設定（`CLAUDE_ARGS`）は利用者が決める:
-`0 20 * * * cd <このディレクトリ> && CLAUDE_ARGS="..." scripts/nightly.sh --jobs 3 >> var/nightly.log 2>&1`
+定時起動の例（crontab、毎晩 20 時）。権限は設定ファイルで渡す（例: `docs/ai/nightly-settings.example.json` を写して、何を許すかは利用者が決める）:
+`0 20 * * * cd <このディレクトリ> && CLAUDE_SETTINGS=var/nightly-settings.json scripts/nightly.sh --jobs 3 >> var/nightly.log 2>&1`
 
 ## スライスの段階
 

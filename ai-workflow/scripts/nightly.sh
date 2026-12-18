@@ -12,7 +12,9 @@
 #   --skip-verify  3 と 4 を飛ばす（チケットの処理だけを試すとき）
 # 環境変数:
 #   NIGHTLY_HOURS  新しい組に着手してよい時間（既定 7）
-#   CLAUDE_ARGS    claude -p に渡す追加の引数（権限など）。何を許すかは利用者が決める
+#   CLAUDE_SETTINGS  claude -p に --settings で渡す設定ファイル（権限の allow/deny）。何を許すかは利用者が決める。
+#                    例: docs/ai/nightly-settings.example.json。許可が足りないとコミットできず、異常として日報に出る
+#   CLAUDE_ARGS    claude -p に渡す追加の引数。空白で区切るので、空白を含む権限ルールは CLAUDE_SETTINGS に書く
 #   EA_NOTIFY_CMD  最後に日報の要約1行を標準入力で渡すコマンド（通知用。例: スマホへの通知）
 #   CLAUDE_BIN     claude の代わりに使うコマンド（テスト用）
 set -euo pipefail
@@ -35,6 +37,7 @@ TODAY="$(date +%F)"
 DEADLINE=$(( $(date +%s) + HOURS * 3600 ))
 CLAUDE_BIN="${CLAUDE_BIN:-claude}"
 read -r -a EXTRA <<< "${CLAUDE_ARGS:-}"
+if [ -n "${CLAUDE_SETTINGS:-}" ]; then EXTRA+=(--settings "$(cd "$(dirname "$CLAUDE_SETTINGS")" && pwd)/$(basename "$CLAUDE_SETTINGS")"); fi
 LOG_DIR="$ROOT_DIR/var/reports/nightly/$TODAY"
 ANOM="$LOG_DIR/anomalies.txt"
 TRIED=" "
@@ -150,7 +153,12 @@ integrate() { # $1=スロット $2=チケット $3=基準コミット。成功�
   branch="$(cat "$LOG_DIR/s$slot.branch")"
   rc="$(cat "$LOG_DIR/s$slot.rc" 2>/dev/null || echo missing)"
   if [ "$rc" != 0 ]; then anomaly "$name: セッションが異常終了した（rc=$rc、ブランチ $branch）"; return 1; fi
-  if [ -n "$(git -C "$proj" status --porcelain -- .)" ]; then anomaly "$name: 未コミットの変更が残った（ブランチ $branch、$wt）"; return 1; fi
+  if [ -n "$(git -C "$proj" status --porcelain -- .)" ]; then
+    # 作業を失わないように、残りを WIP としてブランチにコミットしておく（worktree はこのあと消す）
+    git -C "$proj" add -A -- . && git -C "$proj" commit -q -m "WIP（夜間で未完了）: $name" -- . || true
+    anomaly "$name: 未コミットの変更が残った。WIP としてブランチ $branch に残した"
+    return 1
+  fi
   if [ ! -e "$proj/tasks/done/$name" ] && [ ! -e "$proj/tasks/inbox/$name" ]; then anomaly "$name: done にも inbox にも移っていない（ブランチ $branch）"; return 1; fi
   for c in $(git rev-list --reverse "$base..$branch"); do
     if ! git cherry-pick "$c" > /dev/null 2>&1; then
