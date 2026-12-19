@@ -255,6 +255,16 @@ def work_items():
                       "title": f"判断 {did}（{label}）を反映する",
                       "why": f"人間が {did} を「{label}」と決めた{note}。{d.get('legacy_behavior', '')[:100]}",
                       "todo": todo})
+    # シナリオがまだないスライス（人間が endpoints と legacy_files だけを書いて置いたもの）は「シナリオを書く」仕事
+    for s in all_slices():
+        meta = load_slice(s)[0]
+        if not meta["scenarios"]:
+            items.append({"key": f"{s}/scenario", "slice": s, "kind": "scenario",
+                          "title": f"{s} のシナリオを書いて採取する",
+                          "why": f"slice.json にシナリオがない（現行: {', '.join(meta.get('legacy_files', []))}）",
+                          "todo": "現行のコードを読み、slice.json の scenarios を書く（正常、境界値、エラー、権限）。"
+                                  "scripts/migrate.sh golden <slice> で採取してから finish する。実装はしない"
+                                  "（採取のあと照合の失敗として次の仕事に導かれる）。"})
     for r in rows:
         if r["status"] == "FAIL":
             summ = load_json(REPORTS_DIR / r["slice"] / "summary.json", {}) or {}
@@ -290,7 +300,7 @@ START_RUNG = {
     "decide-rejected": 1,  # legacy の挙動を読んで実装し直す
     "answer": 1,           # 問いへの人間の答えに従う
     "fail": 1,             # golden との違いの原因を legacy から探す
-    "scenario": 1,         # （まだない）シナリオを書く。後の全部の質を決める
+    "scenario": 1,         # シナリオを書いて採取する。後の全部の質を決める
     "global": 2,           # （まだない）共通コードの作業。影響が広い
 }
 BUDGET_USD = {"sonnet": 3, "opus": 10, "fable": 20}  # 1試行の上限。超えたら失敗として次の段へ
@@ -388,6 +398,8 @@ def next_item(args):
     print(f"理由: {item['why']}")
     print(f"やること: {item['todo']}")
     print(f"ファイル: contracts/slices/{item['slice']}/、" + "、".join(f"target/{f}" for f in meta["mutate"] + meta["tests"]))
+    if meta.get("legacy_files"):
+        print(f"現行: legacy/application/ の " + "、".join(meta["legacy_files"]))
     print(f"確かめる: scripts/migrate.sh check {item['slice']} --fast（作業中）")
     print(f"終える: scripts/migrate.sh finish {item['key']}")
     fb = f" --fallback-model {spec['fallback']}" if spec["fallback"] else ""
