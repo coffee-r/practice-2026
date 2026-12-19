@@ -158,6 +158,8 @@ def status(args):
 
 
 def commit(path, message, enabled):
+    """判断の記録をコミットする。呼び手が proposals.integrate_lock() を持っていること
+    （z-drive の取り込みと同時に主ツリーの index を触ると、どちらかが index.lock で落ちる）。"""
     if not enabled:
         return
     rel = str(path.relative_to(ROOT))
@@ -186,12 +188,13 @@ def decide(args):
         text = " ".join(args[1:]).strip()
         if not text:
             sys.exit("使い方: migrate.sh decide --policy <文>")
-        data = load_json(POLICIES, {})
-        nums = [int(k[4:]) for k in data if re.fullmatch(r"POL-\d+", k)]  # "protected" などの POL- でないキーは数えない
-        pid = f"POL-{max(nums, default=0) + 1:03d}"
-        data[pid] = {"text": text, "decided_at": today}
-        write_json(POLICIES, data)
-        commit(POLICIES, f"ai-workflow: 方針 {pid}", do_commit)
+        with proposals.integrate_lock():
+            data = load_json(POLICIES, {})
+            nums = [int(k[4:]) for k in data if re.fullmatch(r"POL-\d+", k)]  # "protected" などの POL- でないキーは数えない
+            pid = f"POL-{max(nums, default=0) + 1:03d}"
+            data[pid] = {"text": text, "decided_at": today}
+            write_json(POLICIES, data)
+            commit(POLICIES, f"ai-workflow: 方針 {pid}", do_commit)
         print(f"POLICY: {pid} {text}")
         return
 
@@ -204,20 +207,21 @@ def decide(args):
     if did.startswith("PROP-"):
         proposals.decide(did, decision, note)  # 取り込みは必ずコミットする（--no-commit は効かない）
         return
-    path, data = find_divergence(did)
-    if path is None:
-        sys.exit(f"見つからない: {did}（contracts/slices/*/divergences.json）")
-    before = data[did].get("decision")
-    data[did]["decision"] = decision
-    data[did]["decided_at"] = today
-    data[did].pop("reflected_at", None)  # 判断し直したら、反映もやり直す
-    if note:
-        data[did]["decision_note"] = note
-    else:
-        data[did].pop("decision_note", None)
-    write_json(path, data)
-    label = "採用" if decision == "approved" else "却下"
-    commit(path, f"ai-workflow: 判断 {did} {label}", do_commit)
+    with proposals.integrate_lock():  # 読んでから書いてコミットするまで、取り込みと重ならないように
+        path, data = find_divergence(did)
+        if path is None:
+            sys.exit(f"見つからない: {did}（contracts/slices/*/divergences.json）")
+        before = data[did].get("decision")
+        data[did]["decision"] = decision
+        data[did]["decided_at"] = today
+        data[did].pop("reflected_at", None)  # 判断し直したら、反映もやり直す
+        if note:
+            data[did]["decision_note"] = note
+        else:
+            data[did].pop("decision_note", None)
+        write_json(path, data)
+        label = "採用" if decision == "approved" else "却下"
+        commit(path, f"ai-workflow: 判断 {did} {label}", do_commit)
     print(f"DECIDED: {did} {before} -> {decision}" + (f"（{note}）" if note else ""))
 
 
@@ -774,11 +778,14 @@ def finish(args):
         paths = [str(stages.review_path(slc).relative_to(ROOT)), HANDOFF_REL]
     if slc != SHARED and not rules.slice_meta(slc).get("rules_version"):
         rules.stamp([slc])  # 初めての finish: いまの規則で作ったスライスとして印を付ける
-    git("add", "-A", "--", *paths, check=True)
-    if git("diff", "--cached", "--quiet").returncode == 0:
+    with proposals.integrate_lock():  # 主ツリーで流したとき、z-drive の取り込みと index を取り合わない
+        git("add", "-A", "--", *paths, check=True)
+        empty = git("diff", "--cached", "--quiet").returncode == 0
+        if not empty:
+            git("commit", "-q", "-m", f"ai-workflow: {title}\n\nItem: {key}", check=True)
+    if empty:
         print("FINISH: 変更なし（コミットしない）")
     else:
-        git("commit", "-q", "-m", f"ai-workflow: {title}\n\nItem: {key}", check=True)
         sha = git("rev-parse", "HEAD").stdout.strip()
         if not review_item:
             write_json(baseline_path(sha), {"failures": sorted(now_all), "at": time.time()})

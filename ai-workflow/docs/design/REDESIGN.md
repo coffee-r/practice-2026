@@ -474,3 +474,4 @@ fsync、synchronous_commit、full_page_writes をすべて off にして比べ�
 ついでに直したもの:
 - legacy の回数制限（120秒に100回）は期限を偽の時刻で数えるので、時計がほぼ止まった採取では期限が切れず、たまると全部 429 になった（S09 で起きた）。初期化（bootstrap.sh legacy）のたびに記録を消す。1スライスのシナリオは100回まで。
 - replay（/z-decide が使う）が legacy をロックなしで初期化していたので、採取と同じロックの中に入れた。
+- 判断の記録（migrate.sh decide、decide.sh）と、主ツリーで流した finish のコミットを、z-drive の取り込みと同じロック（integrate.lock）の下に入れた。同時に主ツリーの index を触ると、どちらかが index.lock で落ちていた。

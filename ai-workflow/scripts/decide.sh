@@ -19,7 +19,7 @@ src="${args[0]}"; answer="${args[*]:1}"
 name="$(basename "$src")"
 python3 scripts/handoff.py decide "$src" "$answer"
 if [ "$COMMIT" = 1 ]; then
-  git add -- "$src"
-  git commit -q -m "ai-workflow: 判断 ${name%.md}" -- "$src"
+  # z-drive の取り込みと同じロックの下でコミットする（同時に主ツリーの index を触ると、どちらかが index.lock で落ちる）
+  python3 scripts/loop.py commit "ai-workflow: 判断 ${name%.md}" "$src" >/dev/null
 fi
 echo "DECIDED: ${src}（AI の仕事になった。scripts/migrate.sh status で見える）"
