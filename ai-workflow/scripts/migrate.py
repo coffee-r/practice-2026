@@ -237,6 +237,19 @@ def slice_of(div_id: str):
     return (path.parent.name, data[div_id]) if path else (None, None)
 
 
+def route_missing(slc: str) -> bool:
+    """照合の失敗に「現行は 404 でないのに target が 404」があるか（ルートがまだない印）。"""
+    summ = load_json(REPORTS_DIR / slc / "summary.json", {}) or {}
+    for f in summ.get("parity", {}).get("failures", []):
+        exp, act = (f.get("expected") or {}).get("status"), (f.get("actual") or {}).get("status")
+        m = re.search(r"expected=(\d+) actual=(\d+)", f.get("reason", ""))  # diverged は reason にだけ書かれる
+        if m and exp is None:
+            exp, act = int(m.group(1)), int(m.group(2))
+        if act == 404 and exp not in (None, 404):
+            return True
+    return False
+
+
 def work_items():
     """AI の仕事を優先度の順に導く: 判断の反映 → 検証の失敗 → MSI 不足。"""
     pending, unreflected, rows, _ = collect()
@@ -247,7 +260,8 @@ def work_items():
         note = f"（補足: {d['decision_note']}）" if d.get("decision_note") else ""
         if decision == "approved":
             todo = ("target を target_behavior のとおりにし、target_expected をその応答に合わせて締める。"
-                    "シナリオは diverged のまま。終えたら divergences.json の記録に reflected_at（日付）を足す。")
+                    "記録の scenario と、その違いに当たるシナリオを mode: diverged にして divergence_id を付ける"
+                    "（すでにそうなっていればそのまま）。終えたら divergences.json の記録に reflected_at（日付）を足す。")
         else:
             todo = ("divergences.json から記録を消し、シナリオを strict に戻し、target を現行（legacy）と同じ出力にする。"
                     "シナリオを変えたら scripts/migrate.sh golden <slice> で採取する。")
@@ -286,6 +300,13 @@ def work_items():
                           "why": f"人間が tasks/inbox/{q['name']} に答えた: {q['answer'][:80]}",
                           "todo": f"tasks/inbox/{q['name']} の問いと答え（判断の欄）に従って作業する。終えたら "
                                   f"`git rm tasks/inbox/{q['name']}` で問いを消す（finish がいっしょにコミットする）。"})
+    # まだ実装のないスライス（照合で現行にある URL が target では 404）は、判断の反映より先に実装（fail）をする。
+    # 判断の反映は小さな変更の段から始まるが、実装がなければ finish が通らず、試行と段を使い切るだけなので。
+    unbuilt = {r["slice"] for r in rows if r["status"] == "FAIL" and route_missing(r["slice"])}
+    decides = [i for i in items if i["kind"].startswith("decide-") and i["slice"] in unbuilt]
+    items = [i for i in items if i not in decides]
+    fail_at = max((n for n, i in enumerate(items) if i["kind"] == "fail"), default=len(items) - 1)
+    items[fail_at + 1:fail_at + 1] = decides
     # 答え待ちの問いが出ている仕事は取らない（同じところで止まるだけなので）
     asked = {q["item"] for q in inbox_questions() if not q["answer"] and q["item"]}
     return [i for i in items if i["key"] not in asked]
@@ -389,7 +410,11 @@ def release_claim(key: str, slot=None):
 
 def next_item(args):
     peek = "--peek" in args
-    items = [i for i in work_items() if not claim_alive(i["key"]) and run_spec(i, attempts(i["key"]) + 1)]
+    # 同じスライスの仕事は同時に配らない（slice.json、divergences.json、同じコントローラを触るので、取り込みで衝突する）
+    busy = {p.name.split("__")[0] for p in (shared_state_dir() / "claims").glob("*")
+            if claim_alive(p.name.replace("__", "/", 1))} if (shared_state_dir() / "claims").exists() else set()
+    items = [i for i in work_items() if not claim_alive(i["key"]) and i["slice"] not in busy
+             and run_spec(i, attempts(i["key"]) + 1)]
     if not items:
         print("NEXT: なし（AI が進められる仕事はない。判断待ちや、AI が通せなかった仕事は status に出る）")
         return
