@@ -27,10 +27,12 @@
     "scenario": "search_post_without_csrf_403",
     "legacy_behavior": "CI3 CSRF protection rejects any POST without csrf_token (form field or X-CSRF header) plus csrf_cookie before the controller runs: HTTP 403 with the CI3 HTML error page 'The action you have requested is not allowed.' Also used by store/update/destroy_post_without_csrf_403.",
     "target_behavior": "Use Laravel's CSRF protection (DEV_GUIDELINE), which answers a token mismatch with HTTP 419 and a JSON body for JSON requests.",
-    "decision": "proposed",
+    "decision": "approved",
     "reason": "DEV_GUIDELINE says CSRF is handled by Laravel's feature; its standard status is 419, not 403. Note: Laravel skips CSRF checks while running unit tests, so GoldenScenarioTest cannot observe this difference; only the HTTP check (verify --http) can.",
     "target_expected": {
       "status": 403
-    }
+    },
+    "decided_at": "2026-12-19",
+    "decision_note": "CSRF は Laravel の機能で。419 でよい"
   }
 }
