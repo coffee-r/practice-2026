@@ -1,5 +1,5 @@
 {
-  "impl_hash": "885137e91d5fdd2a",
+  "impl_hash": "f7151856d1315081",
   "findings": [
     {
       "id": "R1",
@@ -77,7 +77,7 @@
       "id": "R9",
       "rule": "DEV_GUIDELINE コーディング: 型注釈をよく活用すること（何でもかんでも連想配列に詰め込まないこと）",
       "where": "app/Services/UserAccountService.php:56-413",
-      "what": "decodeUserFields・decodeSettings・validate*・persistSettings・*Defaults*・encode* がすべて素の array<string, mixed> でデータを受け渡しているため、DTO または厳密な配列型シェイプで型を明確にし、validateStaff() で email を文字列連結する前の is_string() 確認も行う。",
+      "what": "decodeUserFields・decodeSettings・validate*・persistSettings・*Defaults*・encode* がすべて素の array<string, mixed> でデータを受け渡しているため、DTO または厳密な配列型シェイプで型を明確にし、decodeUserFields() の first_name/last_name や validateStaff() の email を文字列連結する前の is_string() 確認も行う。",
       "action": "fix",
       "status": "open",
       "note": ""
@@ -92,6 +92,6 @@
       "note": ""
     }
   ],
-  "commit": "317348ea11625c0265a331997fb1b7ad12d62179",
+  "commit": "a44c327d1cf1365a4ce8656dfb3a22eadaa102db",
   "reviewed_at": "2026-12-19"
 }
