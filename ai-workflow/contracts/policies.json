@@ -7,6 +7,11 @@
     "text": "画面の JS が呼ぶ /api/v1 以外のエンドポイントは、画面を移すまでエラー本文を {success: false, message} のままにする。HTML のエラーページは同じ形の JSON にする",
     "decided_at": "2026-12-19"
   },
+  "mutation_gate": {
+    "text": "変異の合格は割合（MSI 85%）でなく、生き残りを1件ずつ殺すか、殺せない理由（等価か外から見えない）を許可リストに書く。許可が変異体の max_allowed_ratio を超えたら status で人間に知らせる",
+    "mode": "allowlist",
+    "max_allowed_ratio": 0.15
+  },
   "protected": {
     "text": "ここに書いたファイルを AI の作業が変えたら、取り込みはそこだけ main に入れず提案（PROP-<sha>）にする。人間が /decide で通したものだけ入る。dir/ で終わるものはその下の全部",
     "decided_at": "2026-12-19",

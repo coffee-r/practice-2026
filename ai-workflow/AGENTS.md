@@ -74,4 +74,5 @@
 ## 完了の条件
 - PHPUnit は実 PostgreSQL（`ea_target_test`）で動かす。テストは `EA_TEST_DB_PREPARED=1` で migrate:fresh を飛ばし、スレッドごとの DB を使う（`target/tests/bootstrap.php`）。
 - 1件の完了: `scripts/migrate.sh finish <ITEM>` が通ってコミットされること（自分のスライスの diff、共通コードを変えたら _shared、全スライスのゴールデン照合）。シナリオを書く仕事は実装しないので、自分のスライスの照合の失敗は数えない（PHPUnit とほかのスライスだけを見る）。
-- スライスの完了: 夜間の `--mutation full` で MSI と CoveredMSI がどちらも 85% 以上。届かなければ next が MSI 不足の仕事として導く。
+- スライスの完了: 夜間の `--mutation full` で、生き残った変異体が全部「殺した」か「許可リストに理由がある」こと（`contracts/policies.json` の `mutation_gate`。MSI の割合は参考）。区切りの diff では変えた行の生き残りだけを見る。説明のない生き残りがあれば next が仕事として導く。
+- 許可リスト（`contracts/slices/<slice>/allowed-mutants.json`）に載せてよいのは、等価（どんな入力でも応答と DB が変わらない）か、外から見えない（契約の外で観測できない）ものだけ。`scripts/migrate.sh allow <slice> <key> equivalent|unobservable <理由>` で理由を書く。入力の検査、境界値、絞り込み、件数のように応答が変わりうるものは載せずにテストで殺す。迷ったら殺す。覆われていない変異体は載せられない。
