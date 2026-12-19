@@ -22,4 +22,4 @@ if [ "$COMMIT" = 1 ]; then
   git add -- "$src"
   git commit -q -m "ai-workflow: 判断 ${name%.md}" -- "$src"
 fi
-echo "DECIDED: $src（AI の仕事になった。scripts/migrate.sh status で見える）"
+echo "DECIDED: ${src}（AI の仕事になった。scripts/migrate.sh status で見える）"
