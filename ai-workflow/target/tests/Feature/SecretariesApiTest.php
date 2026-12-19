@@ -79,4 +79,126 @@ class SecretariesApiTest extends TestCase
         $this->withHeaders($headers)->putJson("/api/v1/secretaries/{$sec['id']}", ['firstName' => 'X'])->assertStatus(404);
         $this->withHeaders($headers)->delete("/api/v1/secretaries/{$sec['id']}")->assertStatus(404);
     }
+
+    private function createSecretary(array $headers, array $overrides = []): array
+    {
+        $n = uniqid();
+
+        return $this->withHeaders($headers)
+            ->postJson('/api/v1/secretaries', array_merge([
+                'firstName' => 'Sara',
+                'lastName' => 'Desk',
+                'email' => "sara{$n}@example.org",
+                'settings' => ['username' => "sara{$n}", 'password' => 'secret123'],
+            ], $overrides))
+            ->assertStatus(201)
+            ->json();
+    }
+
+    public function test_create_applies_defaults_and_persists_settings(): void
+    {
+        ['headers' => $headers, 'providerId' => $pid] = $this->seedUsers();
+
+        $sec = $this->createSecretary($headers, ['providers' => [$pid]]);
+
+        $this->assertSame('UTC', $sec['timezone']);
+        $this->assertSame('english', $sec['language']);
+        $this->assertSame([$pid], $sec['providers']);
+        $this->assertSame(true, $sec['settings']['notifications']);
+        $this->assertSame('default', $sec['settings']['calendarView']);
+        $this->assertStringStartsWith('sara', $sec['settings']['username']);
+
+        $user = User::query()->findOrFail($sec['id']);
+        $this->assertSame('secretary', $user->role);
+        $this->assertTrue(Hash::check('secret123', $user->password));
+        $this->assertSame($sec['settings']['username'], UserSetting::query()->where('user_id', $sec['id'])->value('username'));
+
+        $this->withHeaders($headers)->get("/api/v1/secretaries/{$sec['id']}")
+            ->assertOk()
+            ->assertJsonPath('settings.username', $sec['settings']['username'])
+            ->assertJsonPath('providers', [$pid]);
+    }
+
+    public function test_provider_ids_are_normalized(): void
+    {
+        ['headers' => $headers, 'providerId' => $pid] = $this->seedUsers();
+
+        // 重複と数値の文字列は1つの整数 ID にまとめる。
+        $sec = $this->createSecretary($headers, ['providers' => [$pid, (string) $pid, "{$pid}.0"]]);
+        $this->assertSame([$pid], $sec['providers']);
+        $this->assertSame(1, \DB::table('secretaries_providers')->where('secretary_id',$sec['id'])->count());
+
+        $this->withHeaders($headers)
+            ->putJson("/api/v1/secretaries/{$sec['id']}", ['providers' => []])
+            ->assertOk()
+            ->assertJsonPath('providers', []);
+
+        $this->withHeaders($headers)
+            ->putJson("/api/v1/secretaries/{$sec['id']}", ['providers' => ["{$pid}.0", $pid]])
+            ->assertOk()
+            ->assertJsonPath('providers', [$pid]);
+    }
+
+    public function test_update_keeps_providers_when_omitted_and_persists_settings(): void
+    {
+        ['headers' => $headers, 'providerId' => $pid] = $this->seedUsers();
+        $sec = $this->createSecretary($headers, ['providers' => [$pid]]);
+
+        $this->withHeaders($headers)
+            ->putJson("/api/v1/secretaries/{$sec['id']}", [
+                'lastName' => 'Front',
+                'settings' => ['username' => 'renamed_sec', 'notifications' => false, 'password' => 'newsecret1'],
+            ])
+            ->assertOk()
+            ->assertJsonPath('lastName', 'Front')
+            ->assertJsonPath('providers', [$pid])
+            ->assertJsonPath('settings.username', 'renamed_sec')
+            ->assertJsonPath('settings.notifications', false);
+
+        $this->assertSame('renamed_sec', UserSetting::query()->where('user_id', $sec['id'])->value('username'));
+        $this->assertTrue(Hash::check('newsecret1', User::query()->findOrFail($sec['id'])->password));
+    }
+
+    public function test_provider_validation_messages(): void
+    {
+        ['headers' => $headers, 'providerId' => $pid] = $this->seedUsers();
+        $base = ['firstName' => 'Bad', 'lastName' => 'S', 'settings' => ['password' => 'secret123']];
+
+        $this->withHeaders($headers)->postJson('/api/v1/secretaries', $base + ['email' => 'v1@e.org', 'providers' => 'x'])
+            ->assertStatus(400)->assertJsonPath('detail', 'The provided secretary providers are invalid.');
+        $this->withHeaders($headers)->postJson('/api/v1/secretaries', $base + ['email' => 'v2@e.org', 'providers' => [$pid, 'abc']])
+            ->assertStatus(400)->assertJsonPath('detail', 'The provided secretary providers are invalid.');
+        $this->withHeaders($headers)->postJson('/api/v1/secretaries', $base + ['email' => 'v3@e.org', 'providers' => [$pid, 9999]])
+            ->assertStatus(400)->assertJsonPath('detail', 'The provided secretary providers were not found in the database.');
+
+        $this->assertSame(0, User::query()->where('role', 'secretary')->count());
+    }
+
+    public function test_index_eager_loads_relations(): void
+    {
+        ['headers' => $headers, 'providerId' => $pid] = $this->seedUsers();
+        $this->createSecretary($headers, ['providers' => [$pid]]);
+
+        $count = function () use ($headers): int {
+            \DB::flushQueryLog();
+            \DB::enableQueryLog();
+            $this->withHeaders($headers)->get('/api/v1/secretaries')->assertOk();
+            $n = count(\DB::getQueryLog());
+            \DB::disableQueryLog();
+
+            return $n;
+        };
+
+        $one = $count();
+        $this->createSecretary($headers, ['providers' => [$pid]]);
+        $this->createSecretary($headers);
+
+        $this->assertSame($one, $count());
+        $this->withHeaders($headers)->get('/api/v1/secretaries')
+            ->assertOk()
+            ->assertJsonCount(3)
+            ->assertJsonPath('0.settings.notifications', true)
+            ->assertJsonPath('0.providers', [$pid])
+            ->assertJsonPath('2.providers', []);
+    }
 }

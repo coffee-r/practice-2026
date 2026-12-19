@@ -33,7 +33,7 @@ class SecretaryController extends Controller
 
     public function show(Request $request, int $id): JsonResponse|Response
     {
-        $user = User::query()->with(['userSettings', 'managedProviders'])->where('role', 'secretary')->find($id);
+        $user = User::query()->where('role', 'secretary')->find($id);
         if ($user === null) {
             return ApiQuery::notFound();
         }
@@ -44,12 +44,8 @@ class SecretaryController extends Controller
     public function store(Request $request): JsonResponse
     {
         $data = $request->json()->all();
-        $fields = $this->accounts->decodeUserFields($data, [
-            'timezone' => 'UTC',
-            'language' => 'english',
-            'role' => 'secretary',
-            'password' => 'placeholder',
-        ]);
+        // timezone と language は DB の既定値（UTC、english）に任せる。password は設定の保存で上書きされる。
+        $fields = $this->accounts->decodeUserFields($data, ['password' => 'placeholder']);
         $fields['role'] = 'secretary';
         $settings = $this->accounts->decodeSettings($data, [
             'notifications' => true,
@@ -67,14 +63,14 @@ class SecretaryController extends Controller
 
         $user = User::query()->create($fields);
         $this->accounts->persistSettings($user, $settings);
-        $user->managedProviders()->sync(array_values(array_unique(array_map('intval', $providers))));
+        $user->managedProviders()->sync($this->providerIds($providers));
 
-        return response()->json($this->encode($user->fresh(['userSettings', 'managedProviders'])), 201);
+        return response()->json($this->encode($user->fresh()), 201);
     }
 
     public function update(Request $request, int $id): JsonResponse|Response
     {
-        $user = User::query()->with(['userSettings', 'managedProviders'])->where('role', 'secretary')->find($id);
+        $user = User::query()->where('role', 'secretary')->find($id);
         if ($user === null) {
             return ApiQuery::notFound();
         }
@@ -95,10 +91,10 @@ class SecretaryController extends Controller
         $user->update($fields);
         $this->accounts->persistSettings($user, $settings);
         if ($providers !== null) {
-            $user->managedProviders()->sync(array_values(array_unique(array_map('intval', $providers))));
+            $user->managedProviders()->sync($this->providerIds($providers));
         }
 
-        return response()->json($this->encode($user->fresh(['userSettings', 'managedProviders'])));
+        return response()->json($this->encode($user->fresh()));
     }
 
     public function destroy(int $id): JsonResponse|Response
@@ -119,17 +115,13 @@ class SecretaryController extends Controller
             return 'The provided secretary providers are invalid.';
         }
 
-        if ($providers === []) {
-            return null;
-        }
-
         foreach ($providers as $pid) {
             if (! is_numeric($pid)) {
                 return 'The provided secretary providers are invalid.';
             }
         }
 
-        $ids = array_values(array_unique(array_map('intval', $providers)));
+        $ids = $this->providerIds($providers);
         $count = User::query()->where('role', 'provider')->whereIn('id', $ids)->count();
         if ($count !== count($ids)) {
             return 'The provided secretary providers were not found in the database.';
@@ -139,12 +131,21 @@ class SecretaryController extends Controller
     }
 
     /**
+     * @param  array<int|string, mixed>  $providers
+     * @return array<int, int>
+     */
+    private function providerIds(array $providers): array
+    {
+        return array_unique(array_map('intval', $providers));
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function encode(User $user): array
     {
         $encoded = $this->accounts->encodeStaffBase($user);
-        $encoded['providers'] = $user->managedProviders->pluck('id')->map(fn ($v) => (int) $v)->values()->all();
+        $encoded['providers'] = $user->managedProviders->pluck('id')->all();
         if ($user->userSettings !== null) {
             $encoded['settings'] = $this->accounts->encodeStaffSettings($user->userSettings);
         }

@@ -22,4 +22,11 @@
 
 ## 作業メモ
 
+- 再計測: MSI 58.06%（escaped=26）。生存のおよそ半分は等価変異体（単一レコードの eager load、DB 既定値と同じ timezone/language、sync の array_values、id の int キャスト、空配列の早期 return）。
+- 出力を変えずにそれらを削除し、ID の正規化を `providerIds()` にまとめた。
+- テストを追加: 作成時の既定値と設定の保存、ID の重複と "2.0" の正規化、providers を省いた更新で紐付けが残ること、検証メッセージ、index のクエリ数が件数で増えないこと（eager load）。
+
 ## 結果
+
+- `verify-slice.sh S08-secretaries --mutation full` が PASS（MSI 100%、48/48）。golden との一致は 6/6、diverged 2/2。
+- 等価変異体になっていた冗長な実装を削除し、テストを5件追加した。外から見える出力は変わらない。
