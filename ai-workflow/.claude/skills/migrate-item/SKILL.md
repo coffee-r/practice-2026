@@ -9,7 +9,7 @@ description: 移行の AI の仕事を1件だけ進める（判断の反映、�
 
 ## 手順
 
-1. `AGENTS.md` を読む（規則。docs/standards が最優先）。
+1. `AGENTS.md` を読む（規則。docs/DEV_GUIDELINE.md が最優先）。
 2. `scripts/migrate.sh next` を流す。`NEXT: なし` なら、そう1行で伝えて終わる。
    ループから起こされたときは、仕事はすでに取ってあり、ITEM と指示がプロンプトにある。next は流さない。
    「前回の続き」とあれば、前のセッションの変更が作業ツリーに未コミットで残っている（`git status`、`git diff`）。

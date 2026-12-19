@@ -11,7 +11,7 @@
     "text": "ここに書いたファイルを AI の作業が変えたら、取り込みはそこだけ main に入れず提案（PROP-<sha>）にする。人間が /decide で通したものだけ入る。dir/ で終わるものはその下の全部",
     "decided_at": "2026-12-19",
     "paths": {
-      "docs/standards/": "基準。人間の決めた規則で、AGENTS.md より優先する",
+      "docs/DEV_GUIDELINE.md": "基準。人間の決めた規則で、AGENTS.md より優先する",
       "docs/reference/": "人間が渡した参照資料（テーブル定義など）。AI が書き換えると前提が変わる",
       "AGENTS.md": "AI が決めてよい範囲を決めている。AI が自分の権限を広げられないように",
       "contracts/policies.json": "人間の方針の判断と、この保護の一覧そのもの",

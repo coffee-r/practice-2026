@@ -166,7 +166,7 @@ def status(args):
         print(f"着手中: {', '.join(claims)}")
     prot = list(proposals.protected())
     if prot and git("status", "--porcelain", "--", *prot).stdout.strip():
-        print("注意: 保護ファイル（docs/standards など）に未コミットの変更がある（AI のセッションには見えない）")
+        print("注意: 保護ファイル（docs/DEV_GUIDELINE.md など）に未コミットの変更がある（AI のセッションには見えない）")
 
     if "--all" in args:
         print()

@@ -20,7 +20,7 @@ description: 移行の判断待ち（現行と変えるかどうか、AI の問�
 3. 人間が質問したら答える。使ってよい道具:
    - `scripts/migrate.sh replay <slice> <scenario>`: legacy と target でシナリオを再生して応答を並べる（両方の DB を初期化する。主ツリーのデータが消えることを先に一言伝える）
    - legacy のコード（`legacy/`）、target のコード（`target/`）、契約（`contracts/slices/<slice>/`）を読む
-   - 規則は `docs/standards/DEV_GUIDELINE.md`（人間の規則が最優先）と `contracts/policies.json`（方針と保護ファイルの一覧）
+   - 規則は `docs/DEV_GUIDELINE.md`（人間の規則が最優先）と `contracts/policies.json`（方針と保護ファイルの一覧）
 4. 答えが決まったら記録する: `scripts/migrate.sh decide <ID> <a|b> [補足]`。補足は人間の言葉をそのまま短く。
    問い（`[問い] tasks/inbox/...`）は `---` より上を見せて答えを聞き、`scripts/decide.sh <ファイル> <答え>` で記録する。
    保護ファイルの提案（`[PROP-xxxxxxx]`）は、最初に次の3行と推奨だけを出す:

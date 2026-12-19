@@ -1,14 +1,16 @@
 # AGENTS.md（CI3 -> Laravel 13 + PostgreSQL）
 
-## ドキュメント（優先順位: docs/standards > AGENTS.md > docs/design）
+## ドキュメント（優先順位: docs/DEV_GUIDELINE.md > AGENTS.md > docs/design）
 - docs/ は書き手でなく中身で分ける。人や AI が読んで判断に使う文章だけを置き、スクリプトやコンテナが読むデータは docs/ の外に置く。
-- `docs/standards/`: 基準。コーディングと移行のルールは `docs/standards/DEV_GUIDELINE.md`。
-- `docs/design/`: 設計と運用の記録（全体の流れ、設計の検討、Oracle への持ち込み）。AI が書く。英語でもよい。
-- `AGENTS.md`: AI と人間が編集する。日本語で書く。
+- よく開くものは docs/ の直下に置く。
+  - `docs/DEV_GUIDELINE.md`: 基準。コーディングと移行のルール。人間が書く（保護ファイル）。
+  - `docs/WORKFLOW.md`: ワークフローの全体像（1日の流れ、スライスの段階、困りごとと対策）。AI が書く。
+- `docs/design/`: 設計の検討と記録（設計の見直しと進み具合、Oracle への持ち込み）。AI が書く。英語でもよい。
 - `docs/reference/`: 人間が渡す参照資料（テーブル定義一覧など）。DB の dump のように機械が読み込むデータは `inputs/` に置く（`inputs/dumps/` は git に入らない。個人情報をマスクしてから置く）。
+- `AGENTS.md`: AI と人間が編集する。日本語で書く。
 
 ## 保護ファイル（変えるには人間の承認が要る）
-- 一覧と理由は `contracts/policies.json` の `protected`（docs/standards、AGENTS.md、policies.json、clock.env、権限の設定など）。
+- 一覧と理由は `contracts/policies.json` の `protected`（docs/DEV_GUIDELINE.md、docs/reference、AGENTS.md、policies.json、clock.env、権限の設定など）。
 - AI が変えてよい。ただし取り込み（integrate）はその部分を main に入れず、提案（`PROP-<sha>`）として止める。status の判断待ちに出て、人間が `/decide` で通したものだけが入る。残りの変更は止めずに取り込む。
 - 変えるときは、仕事の変更と混ぜずに、その変更だけを `git commit -m "提案: <何を、なぜ>" -- <ファイル>` でコミットする（finish がコミットするのは契約、target、tasks/inbox だけ。コミットしないと WIP に残り、提案にならない）。理由はコミットの本文に書く（/decide で人間に見せる）。
 - 提案のあいだも、ほかの作業は今の中身（main）の規則で進める。
@@ -20,7 +22,7 @@
 - sh: ループ（`scripts/migrate.sh start`）が仕事を契約と git から導いて1件1セッションで AI を起こし、取り込む。夜間（`scripts/nightly.sh`）はゴールデンの採取と全スライスのフル検証だけ。
 - 人間: `scripts/migrate.sh status` を見て、スキル `/decide` で答える（差分、問い、保護ファイルの提案）。それ以外は読まなくてよい。
 - 長い処理（採取、フルのミューテーション）を AI のセッションで待たない。夜間に任せて、次の作業に移る。
-- 全体の流れと理由は `docs/design/WORKFLOW.md`。
+- 全体の流れと理由は `docs/WORKFLOW.md`。
 
 ## 契約（contracts/slices/<slice>/）
 - `slice.json`: AI が書く。エンドポイント、現行のファイル、テスト、変異させるファイル（`mutate`）、シナリオ。
