@@ -69,10 +69,12 @@
     ],
     "legacy_behavior": "Providers_model::find は役割を見ずに users から探すので、管理者（ID 1）の ID を provider_id に渡すと 200 [] を返す（勤務表がないので空き時間なし）。",
     "target_behavior": "提供者でない ID は存在しない提供者と同じく 400（'The provided provider ID was not found in the database: 1'）。",
-    "decision": "proposed",
+    "decision": "approved",
     "reason": "公開のエンドポイントで、提供者でない利用者の ID も「空きなし」として受け付ける。漏れる情報はないが、存在しない ID（400）との扱いがそろっていない。判断待ちのあいだは現行と同じ出力（シナリオは strict）。",
     "target_expected": {
       "status": 400
-    }
+    },
+    "decided_at": "2026-12-19",
+    "decision_note": "提供者でない ID は存在しない提供者と同じ 400"
   }
 }
