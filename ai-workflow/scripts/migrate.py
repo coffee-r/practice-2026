@@ -278,7 +278,8 @@ def work_items():
                           "why": f"slice.json にシナリオがない（現行: {', '.join(meta.get('legacy_files', []))}）",
                           "todo": "現行のコードを読み、slice.json の scenarios を書く（正常、境界値、エラー、権限）。"
                                   "scripts/migrate.sh golden <slice> で採取してから finish する。実装はしない"
-                                  "（採取のあと照合の失敗として次の仕事に導かれる）。"})
+                                  "（採取のあと照合の失敗として次の仕事に導かれる。finish はこの仕事では自分のスライスの"
+                                  "照合の失敗を数えず、PHPUnit とほかのスライスを壊していないことだけを見る）。"})
     for r in rows:
         if r["status"] == "FAIL":
             summ = load_json(REPORTS_DIR / r["slice"] / "summary.json", {}) or {}
@@ -522,25 +523,35 @@ def shared_changed(base="HEAD"):
 
 def finish(args):
     """検証して通ればコミットし、印を外す。検証は 1) 自分のスライス（既定の diff） 2) 共通のコードを変えていれば
-    _shared（diff） 3) 全スライスのゴールデン照合（HEAD のときから落ちていたものは数えない）。"""
+    _shared（diff） 3) 全スライスのゴールデン照合（HEAD のときから落ちていたものは数えない）。
+    シナリオを書く仕事（<slice>/scenario）は実装を禁じているので、採取すると自分のスライスの照合は必ず落ちる。
+    そのため自分のスライスの照合の失敗（と全スライスの照合の自分のスライスの分）は数えず、PHPUnit と
+    ほかのスライスを壊していないことだけを見る（問い 2026-12-19-シナリオの仕事のfinishが通らない の答え A）。"""
     peek = "--peek" in args
     args = [a for a in args if a != "--peek"]
     if not args:
         sys.exit("使い方: migrate.sh finish <item> [--peek]（next が出した ITEM。--peek は検証だけでコミットも印の解除もしない）")
     key = args[0]
     slc = key.split("/")[0]
+    # シナリオを書いたあとは work_items から消えるので、種類は key から見る
+    scenario_item = slc != SHARED and key == f"{slc}/scenario"
     item = next((i for i in work_items() if i["key"] == key), None)
     title = item["title"] if item else key
     r, status = verify(slc)
     print(r.stdout.strip())
     if status not in ("PASS", "PENDING_CAPTURE"):
-        sys.exit(f"FINISH: 検証が通らないのでコミットしない（{status}）。印は残す")
+        summ = load_json(REPORTS_DIR / slc / "summary.json", {}) or {}
+        if not (scenario_item and (summ.get("phpunit") or {}).get("ok")):
+            sys.exit(f"FINISH: 検証が通らないのでコミットしない（{status}）。印は残す")
+        print("FINISH: シナリオの仕事なので、自分のスライスの照合の失敗は数えない（PHPUnit は通った）")
     if slc != SHARED and shared_changed():
         r, st2 = verify(SHARED)
         print("\n".join(l for l in r.stdout.splitlines() if l.startswith(("MUTATION", "  ESCAPED", "  UNCOVERED", "STATUS", "  照合"))).replace("STATUS:", "STATUS(_shared):"))
         if st2 not in ("PASS", "PENDING_CAPTURE"):
             sys.exit(f"FINISH: 共通のコード（_shared）の検証が通らないのでコミットしない（{st2}）。印は残す")
-    now = golden_all()
+    now_all = golden_all()
+    # コミットのあとの基準（HEAD で落ちている照合）には自分のスライスの分も含めるので、now_all は残す
+    now = {f for f in now_all if not f.startswith(f"{slc}/")} if scenario_item else now_all
     base = golden_baseline() if now else set()
     new = sorted(now - base)
     print(f"GOLDEN_ALL: 落ちたシナリオ {len(now)} 件（前から {len(now & base)} 件、新しく {len(new)} 件）")
@@ -560,7 +571,7 @@ def finish(args):
     else:
         git("commit", "-q", "-m", f"ai-workflow: {title}\n\nItem: {key}", check=True)
         sha = git("rev-parse", "HEAD").stdout.strip()
-        write_json(baseline_path(sha), {"failures": sorted(now), "at": time.time()})
+        write_json(baseline_path(sha), {"failures": sorted(now_all), "at": time.time()})
         print(f"FINISH: コミットした {sha[:7]}")
     m = re.search(r"/rescue-([0-9a-f]{7,})$", key)
     if m:  # 付け直しで直ると rescue の仕事は work_items から消えるので、item ではなく key から記録する

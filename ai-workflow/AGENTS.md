@@ -52,5 +52,5 @@
 
 ## 完了の条件
 - PHPUnit は実 PostgreSQL（`ea_target_test`）で動かす。テストは `EA_TEST_DB_PREPARED=1` で migrate:fresh を飛ばし、スレッドごとの DB を使う（`target/tests/bootstrap.php`）。
-- 1件の完了: `scripts/migrate.sh finish <ITEM>` が通ってコミットされること（自分のスライスの diff、共通コードを変えたら _shared、全スライスのゴールデン照合）。
+- 1件の完了: `scripts/migrate.sh finish <ITEM>` が通ってコミットされること（自分のスライスの diff、共通コードを変えたら _shared、全スライスのゴールデン照合）。シナリオを書く仕事は実装しないので、自分のスライスの照合の失敗は数えない（PHPUnit とほかのスライスだけを見る）。
 - スライスの完了: 夜間の `--mutation full` で MSI と CoveredMSI がどちらも 85% 以上。届かなければ next が MSI 不足の仕事として導く。
