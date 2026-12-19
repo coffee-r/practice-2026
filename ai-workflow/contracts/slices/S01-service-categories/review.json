@@ -7,8 +7,8 @@
       "where": "app/Http/Controllers/Api/V1/ServiceCategoryController.php:48,69",
       "what": "store() と update() が $request->json()->all() でリクエストの全キーを一括取得しているため、$request->only(['name', 'description']) など許可項目のみを取得する形に絞る。",
       "action": "fix",
-      "status": "open",
-      "note": ""
+      "status": "fixed",
+      "note": "store() と update() を $request->only(['name', 'description']) に変更。"
     },
     {
       "id": "R2",
@@ -16,8 +16,8 @@
       "where": "app/Http/Controllers/Api/V1/ServiceCategoryController.php:55-58,76-80",
       "what": "store() と update() が description の型と name の文字数上限（DB は VARCHAR(255)）を検証しておらず、description に配列・オブジェクトや name に 256 文字以上を渡すと 500 になるため、description は null または文字列のみ・name は 255 文字以内に検証して 400 で弾き、テストを追加する。",
       "action": "fix",
-      "status": "open",
-      "note": ""
+      "status": "fixed",
+      "note": "validatePayload() を追加し、name の 255 文字上限と description の文字列または null 制約を 400 で検証。Feature テストを追加。"
     },
     {
       "id": "R3",
@@ -25,8 +25,8 @@
       "where": "app/Http/Controllers/Api/V1/ServiceCategoryController.php:36,62,85",
       "what": "show()・update()・destroy() が int $id を受け取る一方で routes/api.php に数値制約がなく、/api/v1/service_categories/abc のような非数値 ID で TypeError（HTTP 500）になる（現行は (:num) 制約で 404）。routes/api.php に whereNumber('service_category') を付けるか string $id を検証して 404 を返すようにし、テストを追加する。",
       "action": "fix",
-      "status": "open",
-      "note": ""
+      "status": "fixed",
+      "note": "routes/api.php の service_categories ルートに whereNumber('service_category') を追加し、非数値 ID の 404 テストを追加。"
     },
     {
       "id": "R4",
@@ -34,8 +34,8 @@
       "where": "app/Http/Controllers/Api/V1/ServiceCategoryController.php:82",
       "what": "update() が $category->update(...) の直後に $category->fresh()->toApiArray() を呼んでおり、不要な SELECT クエリが 1 回余計に発行され nullable な戻り値も未確認のまま参照しているため、更新済みの $category->toApiArray() をそのまま返す。",
       "action": "fix",
-      "status": "open",
-      "note": ""
+      "status": "fixed",
+      "note": "update() の返却を $category->toApiArray() に変更。"
     },
     {
       "id": "R5",
@@ -43,8 +43,8 @@
       "where": "app/Http/Controllers/Api/V1/ServiceCategoryController.php:36,62",
       "what": "show() と update() の戻り値型が JsonResponse|Response になっているが、実際にはどちらも JsonResponse しか返さないため JsonResponse に絞る。",
       "action": "fix",
-      "status": "open",
-      "note": ""
+      "status": "fixed",
+      "note": "show() と update() の戻り値型を JsonResponse に絞った。"
     },
     {
       "id": "R6",
@@ -52,8 +52,8 @@
       "where": "app/Models/ServiceCategory.php:14-16",
       "what": "toApiArray() の戻り値 PHPDoc が素の array<string, mixed> になっているため、返却構造に合わせて @return array{id: int, name: string, description: ?string} に具体化する。",
       "action": "fix",
-      "status": "open",
-      "note": ""
+      "status": "fixed",
+      "note": "ServiceCategory モデルに @property 注釈を補い、toApiArray() の @return を array{id: int, name: string, description: ?string} に具体化。"
     }
   ],
   "commit": "eceb85c90fa5e0f06f651305e1867b647da9edf1",

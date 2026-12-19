@@ -398,4 +398,105 @@ class ServiceCategoriesApiTest extends TestCase
 
         $this->assertSame('Valid', ServiceCategory::query()->find($cat['id'])->name);
     }
+
+    public function test_validation_rejects_overlong_name_and_non_string_description(): void
+    {
+        $headers = $this->adminHeaders();
+
+        $maxAsciiName = str_repeat('a', 255);
+        $overlongAsciiName = str_repeat('a', 256);
+        $maxMultibyteName = str_repeat('あ', 255);
+        $overlongMultibyteName = str_repeat('あ', 256);
+
+        // 255 文字ちょうど（ASCII・マルチバイト）は作成できる
+        $createdAscii = $this->withHeaders($headers)
+            ->postJson('/api/v1/service_categories', ['name' => $maxAsciiName, 'description' => 'ok'])
+            ->assertStatus(201)
+            ->assertJsonPath('name', $maxAsciiName)
+            ->json();
+
+        $this->withHeaders($headers)
+            ->postJson('/api/v1/service_categories', ['name' => $maxMultibyteName, 'description' => null])
+            ->assertStatus(201)
+            ->assertJsonPath('name', $maxMultibyteName);
+
+        // 256 文字以上は 400 で弾く
+        $this->withHeaders($headers)
+            ->postJson('/api/v1/service_categories', ['name' => $overlongAsciiName])
+            ->assertStatus(400)
+            ->assertHeader('Content-Type', 'application/json')
+            ->assertExactJson(['message' => 'Invalid field: name must be at most 255 characters.']);
+
+        $this->withHeaders($headers)
+            ->postJson('/api/v1/service_categories', ['name' => $overlongMultibyteName])
+            ->assertStatus(400)
+            ->assertExactJson(['message' => 'Invalid field: name must be at most 255 characters.']);
+
+        // description が文字列・null 以外（配列・オブジェクト・数値・真偽値）は 400 で弾く
+        foreach ([['a'], ['nested' => 'obj'], 123, true] as $invalidDescription) {
+            $this->withHeaders($headers)
+                ->postJson('/api/v1/service_categories', ['name' => 'Valid', 'description' => $invalidDescription])
+                ->assertStatus(400)
+                ->assertHeader('Content-Type', 'application/json')
+                ->assertExactJson(['message' => 'Invalid field: description must be a string or null.']);
+        }
+
+        // update でも同様に検証し、不正時は既存レコードを保持する
+        $this->withHeaders($headers)
+            ->putJson("/api/v1/service_categories/{$createdAscii['id']}", ['name' => $overlongAsciiName])
+            ->assertStatus(400)
+            ->assertExactJson(['message' => 'Invalid field: name must be at most 255 characters.']);
+
+        $this->withHeaders($headers)
+            ->putJson("/api/v1/service_categories/{$createdAscii['id']}", ['name' => $overlongMultibyteName])
+            ->assertStatus(400)
+            ->assertExactJson(['message' => 'Invalid field: name must be at most 255 characters.']);
+
+        foreach ([['a'], ['nested' => 'obj'], 123, false] as $invalidDescription) {
+            $this->withHeaders($headers)
+                ->putJson("/api/v1/service_categories/{$createdAscii['id']}", ['description' => $invalidDescription])
+                ->assertStatus(400)
+                ->assertExactJson(['message' => 'Invalid field: description must be a string or null.']);
+        }
+
+        $record = ServiceCategory::query()->find($createdAscii['id']);
+        $this->assertSame($maxAsciiName, $record->name);
+        $this->assertSame('ok', $record->description);
+
+        // update で 255 文字・description=null への更新は通る
+        $this->withHeaders($headers)
+            ->putJson("/api/v1/service_categories/{$createdAscii['id']}", [
+                'name' => $maxMultibyteName,
+                'description' => null,
+            ])
+            ->assertOk()
+            ->assertExactJson([
+                'id' => $createdAscii['id'],
+                'name' => $maxMultibyteName,
+                'description' => null,
+            ]);
+    }
+
+    public function test_non_numeric_id_returns_404(): void
+    {
+        $headers = $this->adminHeaders();
+
+        $this->withHeaders($headers)
+            ->get('/api/v1/service_categories/abc')
+            ->assertStatus(404)
+            ->assertHeader('Content-Type', 'application/json')
+            ->assertJsonStructure(['message']);
+
+        $this->withHeaders($headers)
+            ->putJson('/api/v1/service_categories/abc', ['name' => 'Updated'])
+            ->assertStatus(404)
+            ->assertHeader('Content-Type', 'application/json')
+            ->assertJsonStructure(['message']);
+
+        $this->withHeaders($headers)
+            ->delete('/api/v1/service_categories/abc')
+            ->assertStatus(404)
+            ->assertHeader('Content-Type', 'application/json')
+            ->assertJsonStructure(['message']);
+    }
 }

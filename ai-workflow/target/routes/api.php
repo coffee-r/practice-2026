@@ -15,7 +15,8 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('v1')
     ->middleware(LegacyApiAuthMiddleware::class)
     ->group(function (): void {
-        Route::apiResource('service_categories', ServiceCategoryController::class);
+        Route::apiResource('service_categories', ServiceCategoryController::class)
+            ->whereNumber('service_category');
         Route::apiResource('services', ServiceController::class);
 
         Route::get('/settings', [SettingController::class, 'index']);

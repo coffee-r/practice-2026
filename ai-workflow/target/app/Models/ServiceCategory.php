@@ -4,6 +4,11 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
+/**
+ * @property int $id
+ * @property string $name
+ * @property ?string $description
+ */
 class ServiceCategory extends Model
 {
     protected $fillable = [
@@ -12,7 +17,7 @@ class ServiceCategory extends Model
     ];
 
     /**
-     * @return array<string, mixed>
+     * @return array{id: int, name: string, description: ?string}
      */
     public function toApiArray(): array
     {

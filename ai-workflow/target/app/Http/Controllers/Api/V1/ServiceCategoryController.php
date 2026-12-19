@@ -11,6 +11,8 @@ use Illuminate\Http\Response;
 
 class ServiceCategoryController extends Controller
 {
+    private const int MAX_NAME_LENGTH = 255;
+
     private const array SORTABLE = [
         'id' => 'id',
         'name' => 'name',
@@ -34,7 +36,7 @@ class ServiceCategoryController extends Controller
         return response()->json($payload);
     }
 
-    public function show(Request $request, int $id): JsonResponse|Response
+    public function show(Request $request, int $id): JsonResponse
     {
         $category = ServiceCategory::query()->find($id);
         if ($category === null) {
@@ -46,41 +48,43 @@ class ServiceCategoryController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $data = $request->json()->all();
+        $data = $request->only(['name', 'description']);
         $name = $data['name'] ?? null;
+        $description = $data['description'] ?? null;
 
-        if (! is_string($name) || trim($name) === '') {
-            return ApiQuery::error('Not all required fields are provided: name is required.');
+        if ($error = $this->validatePayload($name, $description)) {
+            return ApiQuery::error($error);
         }
 
         $category = ServiceCategory::query()->create([
             'name' => $name,
-            'description' => $data['description'] ?? null,
+            'description' => $description,
         ]);
 
         return response()->json($category->toApiArray(), 201);
     }
 
-    public function update(Request $request, int $id): JsonResponse|Response
+    public function update(Request $request, int $id): JsonResponse
     {
         $category = ServiceCategory::query()->find($id);
         if ($category === null) {
             return ApiQuery::notFound();
         }
 
-        $data = $request->json()->all();
+        $data = $request->only(['name', 'description']);
         $name = array_key_exists('name', $data) ? $data['name'] : $category->name;
+        $description = array_key_exists('description', $data) ? $data['description'] : $category->description;
 
-        if (! is_string($name) || trim($name) === '') {
-            return ApiQuery::error('Not all required fields are provided: name is required.');
+        if ($error = $this->validatePayload($name, $description)) {
+            return ApiQuery::error($error);
         }
 
         $category->update([
             'name' => $name,
-            'description' => array_key_exists('description', $data) ? $data['description'] : $category->description,
+            'description' => $description,
         ]);
 
-        return response()->json($category->fresh()->toApiArray());
+        return response()->json($category->toApiArray());
     }
 
     public function destroy(int $id): JsonResponse|Response
@@ -93,5 +97,22 @@ class ServiceCategoryController extends Controller
         $category->delete();
 
         return response('', 204);
+    }
+
+    private function validatePayload(mixed $name, mixed $description): ?string
+    {
+        if (! is_string($name) || trim($name) === '') {
+            return 'Not all required fields are provided: name is required.';
+        }
+
+        if (mb_strlen($name, 'UTF-8') > self::MAX_NAME_LENGTH) {
+            return 'Invalid field: name must be at most ' . self::MAX_NAME_LENGTH . ' characters.';
+        }
+
+        if ($description !== null && ! is_string($description)) {
+            return 'Invalid field: description must be a string or null.';
+        }
+
+        return null;
     }
 }
