@@ -2,6 +2,7 @@
 
 namespace Tests\Golden;
 
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -13,6 +14,9 @@ use Tests\TestCase;
  * 契約の場所: 環境変数 EA_CONTRACTS_DIR、なければ target の隣の contracts/（コンテナでは読み取り専用でマウント）。
  * EA_GOLDEN_SLICES=S01-...,S02-... で絞る。EA_GOLDEN_REPORT=<ファイル> で結果を JSON に書く（verify_slice.py が読む）。
  * EA_GOLDEN_ACTUALS=1 なら、全シナリオの target の応答も書く（migrate.sh show）。
+ * シナリオの auth: false（なし）、true（API の Basic 認証）、"session"（管理画面にログインした管理者。scripts/ea.py の http_call と同じ）。
+ * session はシナリオごとにセッションを空にしてログインし直す（legacy の採取もシナリオごとにログインする）。
+ * 単体テストの実行中は Laravel が CSRF の検査を飛ばすので、CSRF の拒否はここでは見えない（verify --http でだけ見える）。
  */
 class GoldenScenarioTest extends TestCase
 {
@@ -52,6 +56,7 @@ class GoldenScenarioTest extends TestCase
         $this->seed();
 
         $failures = [];
+        $loggedIn = false;
         $res = ['strict' => [0, 0], 'diverged' => [0, 0], 'pending' => 0, 'proposed' => 0, 'failures' => []];
         foreach ($meta['scenarios'] as $sc) {
             if ($sc['mode'] === 'strict' && ! isset($golden[$sc['name']])) {
@@ -60,7 +65,8 @@ class GoldenScenarioTest extends TestCase
                 continue;
             }
             $server = ['HTTP_ACCEPT' => 'application/json'];
-            if ($sc['auth']) {
+            $this->authenticate($sc['auth'], $loggedIn);
+            if ($sc['auth'] === true) {
                 $server['HTTP_AUTHORIZATION'] = 'Basic '.base64_encode('administrator:administrator');
             }
             $content = null;
@@ -104,6 +110,25 @@ class GoldenScenarioTest extends TestCase
         }
         self::report(basename($sliceDir), $res);
         $this->assertSame([], $failures);
+    }
+
+    // "session" ならセッションを空にして管理者でログインした状態にする。前のシナリオが session なら、ログインと
+    // セッションを捨てる（legacy では session でないシナリオは cookie を送らない）。ほかのシナリオのセッションには触らない
+    private function authenticate(mixed $auth, bool &$loggedIn): void
+    {
+        if ($auth !== true && $auth !== false && $auth !== 'session') {
+            throw new \InvalidArgumentException('unknown auth '.json_encode($auth).' (false, true, "session")');
+        }
+        if ($loggedIn) {
+            $this->app['auth']->forgetGuards();
+            $this->flushSession();
+            $loggedIn = false;
+        }
+        if ($auth === 'session') {
+            $this->flushSession();
+            $this->actingAs(User::query()->where('username', 'administrator')->firstOrFail());
+            $loggedIn = true;
+        }
     }
 
     // スライスごとの結果を EA_GOLDEN_REPORT の JSON に足す（データプロバイダで1スライスずつ呼ばれる）
