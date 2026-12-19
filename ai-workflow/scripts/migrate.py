@@ -34,6 +34,7 @@ import subprocess
 import sys
 import time
 
+import handoff
 import proposals
 from ea import HANDOFF_REL, LEGACY_BASE, ROOT, REPORTS_DIR, SHARED, SLICES_DIR, TARGET_BASE, all_slices, handoff_files, http_call, load_json, load_slice, scenarios_hash, write_json
 
@@ -106,7 +107,8 @@ def inbox_questions():
         slc = next((x for x in all_slices() if sid and x.startswith(sid[0])), SHARED)
         title = re.search(r"^# (.+)$", text, re.M)
         out.append({"name": p.name, "answer": answer, "item": km.group(1) if km else None, "slice": slc,
-                    "title": title.group(1).strip() if title else p.stem})
+                    "title": title.group(1).strip() if title else p.stem,
+                    "reason": handoff.reason_of(text), "plan": handoff.field(text, "ガイドラインに足す案")})
     return out
 
 
@@ -138,8 +140,12 @@ def status(args):
     print(f"判断待ち: {n}件" + (f"（差分 {len(pending)}、問い {len(questions)}、保護ファイルの提案 {len(props)}）→ /decide で答える" if n else ""))
     for did, what in pending[:5]:
         print(f"  {did}: {what[:60]}")
+    reasons = {q["name"]: q["reason"] for q in inbox_questions()}
     for q in questions[:5]:
-        print(f"  {HANDOFF_REL}/{q}")
+        print(f"  {HANDOFF_REL}/{q}" + (f"（{reasons[q]}）" if reasons.get(q) else ""))
+    gaps = [q for q in questions if reasons.get(q) in handoff.RULE_GAPS]
+    if gaps:
+        print(f"  うち {len(gaps)}件は規則が足りないための問い。答えに「ガイドラインに足す」を添えると次から聞かれない")
     for pr in props[:5]:
         print(f"  {pr['id']}: {', '.join(pr['files'])[:40]}（{pr['subject'][:40]}）")
     if unreflected:
@@ -312,8 +318,11 @@ def work_items():
             items.append({"key": f"{q['slice']}/answer-{Path(q['name']).stem}", "slice": q["slice"], "kind": "answer",
                           "title": f"問いの答えを反映する: {q['title']}",
                           "why": f"人間が {HANDOFF_REL}/{q['name']} に答えた: {q['answer'][:80]}",
-                          "todo": f"{HANDOFF_REL}/{q['name']} の問いと答え（判断の欄）に従って作業する。終えたら "
-                                  f"`git rm {HANDOFF_REL}/{q['name']}` で問いを消す（finish がいっしょにコミットする）。"})
+                          "todo": f"{HANDOFF_REL}/{q['name']} の問いと答え（判断の欄）に従って作業する。"
+                                  f"答えが規則にすることを認めていれば（「ガイドラインに足す」「規則にする」など）、問いの「ガイドラインに足す案」を"
+                                  f"答えに合わせて直し、入れる先（docs/DEV_GUIDELINE.md か contracts/policies.json）の変更だけを"
+                                  f"`git commit -m \"提案: ...\" -- <ファイル>` でコミットする（保護ファイルなので提案になり、人間が /decide で通す）。"
+                                  f"終えたら `git rm {HANDOFF_REL}/{q['name']}` で問いを消す（finish がいっしょにコミットする）。"})
     # 取り込みで衝突して捨てられたコミットは、仕事がまだ残っていれば「付け直す」仕事にする。
     # 一から作り直すより、捨てられたコミットを主ツリーの先頭に cherry-pick して衝突を解くほうが安い。
     open_keys = {i["key"] for i in items}
@@ -589,6 +598,11 @@ def finish(args):
         print(f"  NEW_FAIL: {f}")
     if new:
         sys.exit("FINISH: ほかのスライスの照合を新しく壊したのでコミットしない。印は残す")
+    changed_q = (git("diff", "--name-only", "--relative", "-z", "HEAD", "--", HANDOFF_REL).stdout.split("\0")
+                 + git("ls-files", "--others", "--exclude-standard", "-z", "--", HANDOFF_REL).stdout.split("\0"))
+    changed_q = [ROOT / f for f in changed_q if f]
+    if changed_q and handoff.lint(changed_q):
+        sys.exit("FINISH: 申し送りに「決められなかった理由」か「ガイドラインに足す案」が足りないのでコミットしない（docs/handoff/TEMPLATE.md）。印は残す")
     if peek:
         print("FINISH(--peek): 検証は通った。コミットも印の解除もしていない")
         return
@@ -642,8 +656,13 @@ def pending(args):
         print(f"  案: {d.get('target_behavior')}")
         print(f"  理由: {d.get('reason')}")
         print(f"  確かめる: scripts/migrate.sh replay {s} {d.get('scenario')}")
+    info = {q["name"]: q for q in inbox_questions()}
     for q in questions:
         print(f"\n[問い] {HANDOFF_REL}/{q}")
+        if info[q]["reason"]:
+            print(f"  AI が決められなかった理由: {info[q]['reason']}")
+        if info[q]["plan"] and not info[q]["plan"].startswith("なし"):
+            print(f"  ガイドラインに足す案: {info[q]['plan']}")
     prot = proposals.protected()
     for pr in props:
         why = "、".join(sorted({prot[k] for k in prot for f in pr["files"] if proposals.is_protected(f, {k: 1})}))
