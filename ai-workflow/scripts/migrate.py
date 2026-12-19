@@ -976,12 +976,18 @@ def board(args, rows=None):
             running_drive[slc] = (item_stage_index(str(d["item"])), d.get("worker", 1))
     mj = active_mutate(state)
     running_mutate = mj.get("slice") if mj else None
+    halted_stage = {}
+    for q in inbox_questions():
+        if not q["answer"] and q["kind"].startswith("バグ"):
+            halted_stage[q["slice"]] = item_stage_index(q["item"]) if q.get("item") else stages.IMPL
     head = ["スライス"] + stages.STAGES + ["次"]
     table = [head]
     for r in rows:
         slc = r["slice"]
         cells = list(r["state"]["stages"])
         next_col = nxt[slc]
+        if slc in halted_stage:
+            cells[halted_stage[slc]] = "中断"
         flags = []
         if slc in running_drive:
             idx, wid = running_drive[slc]
