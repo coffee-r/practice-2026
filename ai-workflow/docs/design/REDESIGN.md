@@ -76,6 +76,7 @@ Infection 0.35 には `--git-diff-lines`（変えた行だけ）と `--id`（指
 | `$GIT_COMMON_DIR/ai-workflow/` | sh | 印、ロック、スロット（一時的） |
 | `tasks/inbox/` | AI | 導出できない自由記述の問いだけ（まれ） |
 | `tasks/orders/`（新） | 人間 | 人間から AI への自由記述の依頼 |
+| `refs/heads/proposal/<sha>` | sh（integrate） | 保護ファイルへの AI の変更の提案。/decide で取り込むか捨てる |
 
 ### 重い処理の置き場
 - 採取: 即時に sh がロックを取って流す（3秒）。legacy が重い現場では、sh が1時間ごとにまとめて流す。
@@ -115,8 +116,8 @@ Infection 0.35 には `--git-diff-lines`（変えた行だけ）と `--id`（指
 - 1回5〜10分、1日に聞くのは10件まで。急ぎでないものは翌日に回る。
 
 ### ブラウザでの確認と主ツリー
-- 主ツリー（スロット0）は人間の見る場所にする。AI はここでは作業しない。人間がここで書くのは docs/standards だけ。
-- ループは worker の成果を主ツリーのブランチに取り込み、取り込むたびに主ツリーのコードが最新になる（ff のみ。docs/standards の書きかけは邪魔しない）。
+- 主ツリー（スロット0）は人間の見る場所にする。AI はここでは作業しない。人間がここで書くのは保護ファイル（docs/standards、docs/reference など）だけ。
+- ループは worker の成果を主ツリーのブランチに取り込み、取り込むたびに主ツリーのコードが最新になる（ff のみ。保護ファイルの書きかけは邪魔しない）。
 - 検証は worker のスロットで流し、スロット0の DB は消さない。人間が見ている最中にデータが初期化されない。初期化は `migrate.sh show --reset` のときだけ。
 - `migrate.sh show [slice]`: シナリオごとに legacy と target の応答を左右に並べた HTML を作って開く。違うところだけ色が付く。画面のスライスが来たら、同じページから legacy と target の画面へのリンクを出す。
 
@@ -279,3 +280,13 @@ fsync、synchronous_commit、full_page_writes をすべて off にして比べ�
   - `scripts/migrate.sh usage [--days N] [--sessions]`: `~/.claude/projects/`（`CLAUDE_CONFIG_DIR`）のうち、このリポジトリと worker の作業ツリーのトランスクリプトを読み、プロンプトに `ITEM:` があるセッションを、種類 × モデルごとに件数、通過（セッションのあいだに `Item: <仕事>` のコミットができたか）、トークン（入力、キャッシュ読み、キャッシュ書き、出力）、Read の回数、よく読まれたファイルで集計する。ループの問いのコミットには `Item:` を付けない（通過と数えないため）。
   - 確かめたこと: show は全スライスと `S02 S06 --diff` で作れた（S02 の q=%25 は「違う」に出る）。usage は偽のトランスクリプト（別の clone）で、種類とモデルの分け方、通過の判定、よそのプロジェクトと ITEM のないセッションを数えないことを見た。
   - 未確認: 本物のトランスクリプトでの usage（この環境にはループのセッションがない）。トランスクリプトの形が変わると数えられない。
+
+- 2026-12-19 docs の分け方と保護ファイル（人間の判断: 書き手で分けず、変えるのに人間の承認が要るかで分ける）:
+  - docs/ を中身で分けた: `docs/standards/`（基準、DEV_GUIDELINE）、`docs/design/`（WORKFLOW、REDESIGN、ORACLE）、`docs/reference/`（人間が渡す参照資料。README だけ）。機械が読むデータは docs/ の外: 権限の例は `scripts/loop-settings.example.json`、DB の dump は `inputs/dumps/`（git に入れない、個人情報はマスクしてから。legacy-db に `/dumps:ro` でマウント、自動では読まない）。
+  - 保護ファイルは `contracts/policies.json` の `protected`（docs/standards、docs/reference、AGENTS.md、policies.json、clock.env、.claude/settings.json、loop-settings.example.json）。基準、人間の渡した前提、AI の権限、全スライスに効く設定。
+  - integrate（`scripts/proposals.py`）: worker のコミットが保護ファイルを変えていたら、plumbing で2つに分ける。保護ファイルだけの提案（親は元の親）を `refs/heads/proposal/<sha7>` に置き、残り（保護ファイルを元の親に戻した木）を cherry-pick する。主ツリーの保護ファイルは触らないので、人間の書きかけがあっても取り込める（未コミットの判定から保護ファイルを外した）。分けたコミットは git cherry に残り続けるので、処理済みの sha を `$GIT_COMMON_DIR/ai-workflow/loop/proposals.json` に持ち、取り込みと sync_reports の判定で済んだものと数える。
+  - 判断: status と pending の判断待ちに `PROP-<sha7>`（ファイル、保護の理由、AI の理由＝コミットの本文、差分の先頭40行）。`migrate.sh decide PROP-<sha7> a` は主ツリーで cherry-pick してコミット（取り込みと同じロック。主ツリーのそのファイルに書きかけがあれば止める。衝突したら元に戻して「却下して作り直させる」と出す）、`b` は ref を消し、patch-id を覚えて同じ変更をもう提案にしない。
+  - やめた: 「docs/human は編集しない、変えたいときは inbox に起票」と、settings の `Edit(/docs/human/**)` の拒否。AI は保護ファイルを直し、その変更だけを別にコミットする（finish は契約、target、tasks/inbox しかコミットしないので、自分でコミットしないと WIP に残る）。
+  - 通らない道: 主ツリーで直接コミットしたもの（人間、/decide の記録、人間が手元で流したセッション）はこの仕組みを通らない。止めるのは worker の取り込みだけ。
+  - 確かめたこと（別の clone、偽の worker のコミット）: 保護ファイルだけのコミットは提案だけになる。混ぜたコミットは保護ファイルを除いて取り込まれ、提案が残る。2回目の integrate は何もしない。主ツリーの DEV_GUIDELINE に書きかけがあっても取り込みは進み、書きかけは残る（そのファイルの提案の a は止まる）。a で取り込まれ、b で消え、却下と同じ変更は捨てられる。新しいファイル（docs/reference/x.md）の提案を a で取り込める。残りが衝突すると捨てて提案は残し、主ツリーは元のまま。提案が主ツリーと衝突すると a は止まり、主ツリーは元のまま。decide --policy の番号は protected を数えない（POL-003）。
+  - 未確認: 本物のループ（docker と claude -p）での1周。dump のマウントは compose の形だけ見た（コンテナは作っていない）。
