@@ -7,8 +7,8 @@
   "legacy_files": [
     "Localization.php"
   ],
-  "tests": [],
-  "mutate": [],
+  "tests": ["tests/Feature/LocalizationTest.php"],
+  "mutate": ["app/Http/Controllers/LocalizationController.php"],
   "scenarios": [
     {
       "name": "change_to_english",
@@ -120,7 +120,8 @@
       "path": "/localization/change_language?language=english",
       "auth": false,
       "body": null,
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S14-02"
     }
   ]
 }

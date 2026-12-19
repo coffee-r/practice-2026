@@ -37,4 +37,20 @@ return Application::configure(basePath: dirname(__DIR__))
 
             return ApiQuery::problem(500);
         });
+
+        // 画面の JS が呼ぶ /api/v1 以外のエンドポイントは {success: false, message} で返す（POL-002）。
+        $exceptions->render(function (Throwable $e, Request $request) {
+            if (! $request->is('localization/*')) {
+                return null;
+            }
+            if ($e instanceof HttpExceptionInterface) {
+                return response()->json(['success' => false, 'message' => $e->getMessage()], $e->getStatusCode(), $e->getHeaders());
+            }
+            $status = $e instanceof InvalidArgumentException ? 400 : 500;
+            $message = $e instanceof InvalidArgumentException || $e instanceof RuntimeException
+                ? $e->getMessage()
+                : 'An error occurred while processing your request. Please try again later.';
+
+            return response()->json(['success' => false, 'message' => $message], $status);
+        });
     })->create();

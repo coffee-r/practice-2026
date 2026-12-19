@@ -22,9 +22,14 @@
     "decision": "approved",
     "reason": "A wrong HTTP method is a client error, not a server error. Laravel routing returns 405 for a POST-only route by default.",
     "target_expected": {
-      "status": 405
+      "status": 405,
+      "body_contains": {
+        "success": false,
+        "message": "The GET method is not supported for route localization/change_language. Supported methods: POST."
+      }
     },
     "decided_at": "2026-12-19",
-    "decision_note": "メソッド違いは Laravel 標準の 405"
+    "decision_note": "メソッド違いは Laravel 標準の 405",
+    "reflected_at": "2026-12-19"
   }
 }
