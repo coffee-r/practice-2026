@@ -6,6 +6,7 @@ use App\Models\User;
 use App\UseCases\Shared\ApiQuery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class ApiQueryTest extends TestCase
@@ -80,6 +81,37 @@ class ApiQueryTest extends TestCase
         // LIKE ワイルドカード（%、_）はリテラルとして扱う
         $this->assertSame([], $search('%'));
         $this->assertSame([], $search('_'));
+    }
+
+    public function test_project_rejects_non_string_fields(): void
+    {
+        $record = ['id' => 1, 'name' => 'Test'];
+
+        try {
+            ApiQuery::project($record, Request::create('/api/v1/test', 'GET', ['fields' => ['id']]));
+            $this->fail('Expected HttpException(400) for non-string fields.');
+        } catch (HttpException $e) {
+            $this->assertSame(400, $e->getStatusCode());
+            $this->assertSame('Invalid query parameter: fields must be a string.', $e->getMessage());
+        }
+    }
+
+    public function test_apply_rejects_non_string_query_parameters(): void
+    {
+        foreach (['q', 'sort', 'fields'] as $param) {
+            try {
+                ApiQuery::apply(
+                    User::query(),
+                    Request::create('/api/v1/test', 'GET', [$param => ['a']]),
+                    ['email'],
+                    ['id' => 'id'],
+                );
+                $this->fail("Expected HttpException(400) for non-string {$param}.");
+            } catch (HttpException $e) {
+                $this->assertSame(400, $e->getStatusCode());
+                $this->assertSame("Invalid query parameter: {$param} must be a string.", $e->getMessage());
+            }
+        }
     }
 
     public function test_api_exceptions_render_as_laravel_default_json(): void

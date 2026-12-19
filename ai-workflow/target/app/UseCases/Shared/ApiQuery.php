@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class ApiQuery
 {
@@ -24,8 +25,8 @@ class ApiQuery
         array $searchableColumns,
         array $sortableFieldMap,
     ): Collection {
-        $keyword = $request->query('q');
-        if (is_string($keyword) && $keyword !== '') {
+        $keyword = self::stringQuery($request, 'q');
+        if ($keyword !== null && $keyword !== '') {
             $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $keyword);
             $pattern = '%' . $escaped . '%';
             $query->where(function (Builder $sub) use ($searchableColumns, $pattern): void {
@@ -41,8 +42,8 @@ class ApiQuery
             });
         }
 
-        $sort = $request->query('sort');
-        if (is_string($sort) && $sort !== '') {
+        $sort = self::stringQuery($request, 'sort');
+        if ($sort !== null && $sort !== '') {
             foreach (explode(',', $sort) as $token) {
                 $token = trim($token);
                 if ($token === '') {
@@ -59,6 +60,9 @@ class ApiQuery
             }
         }
 
+        // 0件のコレクションでも不正な fields クエリを弾く
+        self::stringQuery($request, 'fields');
+
         $length = max(1, (int) $request->query('length', 20));
         $page = max(1, (int) $request->query('page', 1));
         $offset = ($page - 1) * $length;
@@ -72,14 +76,24 @@ class ApiQuery
      */
     public static function project(array $record, Request $request): array
     {
-        $fieldsParam = $request->query('fields');
-        if (! is_string($fieldsParam) || trim($fieldsParam) === '') {
+        $fieldsParam = self::stringQuery($request, 'fields');
+        if ($fieldsParam === null || trim($fieldsParam) === '') {
             return $record;
         }
 
         $fields = array_map('trim', explode(',', $fieldsParam));
 
         return array_intersect_key($record, array_flip($fields));
+    }
+
+    private static function stringQuery(Request $request, string $name): ?string
+    {
+        $value = $request->query($name);
+        if ($value !== null && ! is_string($value)) {
+            throw new HttpException(400, "Invalid query parameter: {$name} must be a string.");
+        }
+
+        return $value;
     }
 
     public static function error(string $message, int $status = 400): JsonResponse

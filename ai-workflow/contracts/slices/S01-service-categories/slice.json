@@ -146,18 +146,6 @@
       "divergence_id": "DIV-S01-02"
     },
     {
-      "name": "create_blank_whitespace_name",
-      "method": "POST",
-      "path": "/api/v1/service_categories",
-      "auth": true,
-      "body": {
-        "name": "   ",
-        "description": "blank"
-      },
-      "mode": "diverged",
-      "divergence_id": "DIV-S01-01"
-    },
-    {
       "name": "get_single_fields_projection",
       "method": "GET",
       "path": "/api/v1/service_categories/2?fields=id,name",
@@ -171,7 +159,8 @@
       "path": "/api/v1/service_categories?q[]=a",
       "auth": true,
       "body": null,
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S01-05"
     },
     {
       "name": "get_single_invalid_fields_array",
@@ -179,7 +168,8 @@
       "path": "/api/v1/service_categories/2?fields[]=id",
       "auth": true,
       "body": null,
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S01-06"
     },
     {
       "name": "create_ignores_extra_fields",
@@ -246,6 +236,18 @@
       "body": null,
       "mode": "diverged",
       "divergence_id": "DIV-S01-04"
+    },
+    {
+      "name": "create_blank_whitespace_name",
+      "method": "POST",
+      "path": "/api/v1/service_categories",
+      "auth": true,
+      "body": {
+        "name": "   ",
+        "description": "blank"
+      },
+      "mode": "diverged",
+      "divergence_id": "DIV-S01-01"
     }
   ],
   "rules_version": "4ceb685ab6f3"

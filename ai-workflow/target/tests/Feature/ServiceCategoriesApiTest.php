@@ -248,20 +248,36 @@ class ServiceCategoriesApiTest extends TestCase
             ->assertJsonPath('0.id', $haircut);
     }
 
-    public function test_non_string_query_parameters_are_ignored(): void
+    public function test_non_string_query_parameters_are_rejected(): void
     {
         $headers = $this->adminHeaders();
-        $this->seedCategories($headers, [['Haircut', null], ['Massage', null]]);
+
+        // 0件のときでも不正な fields 配列を 400 で弾く
+        $this->withHeaders($headers)
+            ->get('/api/v1/service_categories?fields[]=id')
+            ->assertStatus(400)
+            ->assertHeader('Content-Type', 'application/json')
+            ->assertJson(['message' => 'Invalid query parameter: fields must be a string.']);
+
+        [$haircut] = $this->seedCategories($headers, [['Haircut', null], ['Massage', null]]);
 
         $this->withHeaders($headers)
             ->get('/api/v1/service_categories?q[]=Hair')
-            ->assertOk()
-            ->assertJsonCount(2);
+            ->assertStatus(400)
+            ->assertHeader('Content-Type', 'application/json')
+            ->assertJson(['message' => 'Invalid query parameter: q must be a string.']);
 
         $this->withHeaders($headers)
             ->get('/api/v1/service_categories?sort[]=-name')
-            ->assertOk()
-            ->assertJsonCount(2);
+            ->assertStatus(400)
+            ->assertHeader('Content-Type', 'application/json')
+            ->assertJson(['message' => 'Invalid query parameter: sort must be a string.']);
+
+        $this->withHeaders($headers)
+            ->get("/api/v1/service_categories/{$haircut}?fields[]=id")
+            ->assertStatus(400)
+            ->assertHeader('Content-Type', 'application/json')
+            ->assertJson(['message' => 'Invalid query parameter: fields must be a string.']);
     }
 
     public function test_sort_tokens_with_and_without_prefix(): void
