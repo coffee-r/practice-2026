@@ -14,12 +14,24 @@ use Illuminate\Http\Response;
 
 class ProviderController extends Controller
 {
+    /** 一覧で N+1 を避けるための先読み。1件の取得は遅延読み込みで足りる。 */
+    private const RELATIONS = ['userSettings', 'services'];
+
+    /** 新規作成時の users の既定値（timezone と language は DB の既定と同じ）。 */
+    private const STORE_USER_DEFAULTS = [
+        'timezone' => 'UTC',
+        'language' => 'english',
+        'is_private' => false,
+        'role' => 'provider',
+        'password' => 'placeholder',
+    ];
+
     public function __construct(private readonly UserAccountService $accounts) {}
 
     public function index(Request $request): JsonResponse
     {
         $items = ApiQuery::apply(
-            User::query()->with(['userSettings', 'services'])->where('role', 'provider'),
+            User::query()->with(self::RELATIONS)->where('role', 'provider'),
             $request,
             $this->accounts->searchableColumns(),
             UserAccountService::SORTABLE,
@@ -35,7 +47,7 @@ class ProviderController extends Controller
 
     public function show(Request $request, int $id): JsonResponse|Response
     {
-        $user = User::query()->with(['userSettings', 'services'])->where('role', 'provider')->find($id);
+        $user = $this->findProvider($id);
         if ($user === null) {
             return ApiQuery::notFound();
         }
@@ -46,13 +58,7 @@ class ProviderController extends Controller
     public function store(Request $request): JsonResponse
     {
         $data = $request->json()->all();
-        $fields = $this->accounts->decodeUserFields($data, [
-            'timezone' => 'UTC',
-            'language' => 'english',
-            'is_private' => false,
-            'role' => 'provider',
-            'password' => 'placeholder',
-        ]);
+        $fields = $this->accounts->decodeUserFields($data, self::STORE_USER_DEFAULTS);
         $fields['role'] = 'provider';
 
         $defaultPlan = Setting::query()->where('name', 'company_working_plan')->value('value');
@@ -78,14 +84,14 @@ class ProviderController extends Controller
 
         $user = User::query()->create($fields);
         $this->accounts->persistSettings($user, $settings);
-        $user->services()->sync(array_values(array_unique(array_map('intval', $services))));
+        $user->services()->sync($this->serviceIds($services));
 
-        return response()->json($this->encode($user->fresh(['userSettings', 'services'])), 201);
+        return response()->json($this->encode($user->fresh()), 201);
     }
 
     public function update(Request $request, int $id): JsonResponse|Response
     {
-        $user = User::query()->with(['userSettings', 'services'])->where('role', 'provider')->find($id);
+        $user = $this->findProvider($id);
         if ($user === null) {
             return ApiQuery::notFound();
         }
@@ -106,15 +112,15 @@ class ProviderController extends Controller
         $user->update($fields);
         $this->accounts->persistSettings($user, $settings);
         if ($services !== null) {
-            $user->services()->sync(array_values(array_unique(array_map('intval', $services))));
+            $user->services()->sync($this->serviceIds($services));
         }
 
-        return response()->json($this->encode($user->fresh(['userSettings', 'services'])));
+        return response()->json($this->encode($user->fresh()));
     }
 
     public function destroy(int $id): JsonResponse|Response
     {
-        $user = User::query()->where('role', 'provider')->find($id);
+        $user = $this->findProvider($id);
         if ($user === null) {
             return ApiQuery::notFound();
         }
@@ -124,14 +130,15 @@ class ProviderController extends Controller
         return response('', 204);
     }
 
+    private function findProvider(int $id): ?User
+    {
+        return User::query()->where('role', 'provider')->find($id);
+    }
+
     private function validateServices(mixed $services): ?string
     {
         if (! is_array($services)) {
             return 'The provided provider services are invalid.';
-        }
-
-        if ($services === []) {
-            return null;
         }
 
         foreach ($services as $sid) {
@@ -140,13 +147,24 @@ class ProviderController extends Controller
             }
         }
 
-        $ids = array_values(array_unique(array_map('intval', $services)));
+        $ids = $this->serviceIds($services);
         $count = Service::query()->whereIn('id', $ids)->count();
         if ($count !== count($ids)) {
             return 'The provided provider services were not found in the database.';
         }
 
         return null;
+    }
+
+    /**
+     * 重複を除いた整数の ID。キーは飛んでよい（sync も whereIn も値だけを見る）。
+     *
+     * @param  array<mixed>  $services
+     * @return array<int, int>
+     */
+    private function serviceIds(array $services): array
+    {
+        return array_unique(array_map('intval', $services));
     }
 
     /**

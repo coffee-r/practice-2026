@@ -120,4 +120,76 @@ class ProvidersApiTest extends TestCase
         $this->withHeaders($headers)->putJson("/api/v1/providers/{$prov['id']}", ['firstName' => 'X'])->assertStatus(404);
         $this->withHeaders($headers)->delete("/api/v1/providers/{$prov['id']}")->assertStatus(404);
     }
+
+    public function test_services_are_deduplicated_cast_and_replaced_only_when_given(): void
+    {
+        ['headers' => $headers, 'serviceId' => $sid] = $this->seedAdminAndService();
+        $sid2 = Service::query()->create(['name' => 'Second'])->id;
+
+        // 重複と数値文字列は1つの整数 ID にまとまる
+        $prov = $this->withHeaders($headers)
+            ->postJson('/api/v1/providers', [
+                'firstName' => 'Dup',
+                'lastName' => 'Prov',
+                'email' => 'dup@example.org',
+                'services' => [$sid, $sid, "{$sid}.0"],
+                'settings' => ['username' => 'dup_prov', 'password' => 'secret123'],
+            ])
+            ->assertStatus(201)
+            ->assertJsonPath('services', [$sid])
+            ->assertJsonPath('timezone', 'UTC')
+            ->assertJsonPath('language', 'english')
+            ->json();
+        $id = $prov['id'];
+
+        // services を送らない更新は割り当てを変えず、設定は保存される
+        $this->withHeaders($headers)
+            ->putJson("/api/v1/providers/{$id}", ['settings' => ['syncPastDays' => 7]])
+            ->assertOk()
+            ->assertJsonPath('services', [$sid])
+            ->assertJsonPath('settings.syncPastDays', 7);
+        $this->withHeaders($headers)->get("/api/v1/providers/{$id}")
+            ->assertOk()
+            ->assertJsonPath('settings.syncPastDays', 7)
+            ->assertJsonPath('settings.username', 'dup_prov');
+
+        // services を送る更新は置き換える（重複と数値文字列もまとまる）
+        $this->withHeaders($headers)
+            ->putJson("/api/v1/providers/{$id}", ['services' => [$sid2, (string) $sid2, "{$sid2}.0"]])
+            ->assertOk()
+            ->assertJsonPath('services', [$sid2]);
+        $this->withHeaders($headers)
+            ->putJson("/api/v1/providers/{$id}", ['services' => []])
+            ->assertOk()
+            ->assertJsonPath('services', []);
+        $this->withHeaders($headers)->get("/api/v1/providers/{$id}?fields=services")
+            ->assertOk()
+            ->assertExactJson(['services' => []]);
+
+        // 一覧にも設定とサービスが載る
+        $this->withHeaders($headers)
+            ->putJson("/api/v1/providers/{$id}", ['services' => [$sid]])
+            ->assertOk();
+        $this->withHeaders($headers)->get('/api/v1/providers?q=Dup')
+            ->assertOk()
+            ->assertJsonPath('0.services', [$sid])
+            ->assertJsonPath('0.settings.username', 'dup_prov');
+
+        // 数値でない ID と存在しない ID はメッセージが違う
+        $this->withHeaders($headers)
+            ->putJson("/api/v1/providers/{$id}", ['services' => [$sid, 'abc']])
+            ->assertStatus(400)
+            ->assertJsonPath('detail', 'The provided provider services are invalid.');
+        $this->withHeaders($headers)
+            ->putJson("/api/v1/providers/{$id}", ['services' => 'bad'])
+            ->assertStatus(400)
+            ->assertJsonPath('detail', 'The provided provider services are invalid.');
+        $this->withHeaders($headers)
+            ->putJson("/api/v1/providers/{$id}", ['services' => [$sid, 9999]])
+            ->assertStatus(400)
+            ->assertJsonPath('detail', 'The provided provider services were not found in the database.');
+        $this->withHeaders($headers)->get("/api/v1/providers/{$id}")
+            ->assertOk()
+            ->assertJsonPath('services', [$sid]);
+    }
 }
