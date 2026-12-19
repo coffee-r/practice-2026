@@ -578,7 +578,8 @@ def finish(args):
         sha = git("rev-parse", "--verify", "-q", m.group(1) + "^{commit}").stdout.strip()
         rf = shared_state_dir() / "loop" / "rescued.json"
         write_json(rf, sorted(set(load_json(rf, []) or []) | {sha or m.group(1)}))
-    release_claim(key, os.environ.get("EA_SLOT"))
+    if not os.environ.get("EA_CLAIM_PID"):  # ループの中では、ループが取り込みのあとで外す
+        release_claim(key, os.environ.get("EA_SLOT"))
     attempts_file(key).unlink(missing_ok=True)
     left = [i for i in work_items() if i["key"] != key]
     if item and any(i["key"] == key for i in work_items()):
