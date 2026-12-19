@@ -35,11 +35,13 @@
     ],
     "legacy_behavior": "メソッドが違う（get_available_hours に GET、get_unavailable_dates に POST）と method() が RuntimeException を投げ、500 {success: false, message: 'Method not allowed. Expected post, got get.'} を返す。",
     "target_behavior": "405 Method Not Allowed（Allow ヘッダー付き）。本文は DIV-S15-01 の判断に合わせる。",
-    "decision": "proposed",
+    "decision": "approved",
     "reason": "クライアントの誤りを 500 で返すのは明らかなバグに近いが、ステータスが変わるので判断に回す。判断待ちのあいだは現行と同じ出力（シナリオは strict）。",
     "target_expected": {
       "status": 405
-    }
+    },
+    "decided_at": "2026-12-19",
+    "decision_note": "メソッド違いは Laravel 標準の 405"
   },
   "DIV-S15-03": {
     "scenario": "hours_booking_disabled_forbidden",
