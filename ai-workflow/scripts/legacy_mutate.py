@@ -289,7 +289,7 @@ def full(slice_id, quiet=False):
                 killed += 1
             else:
                 surv.append(survivor(m, res))
-            if not quiet and n % 20 == 0:
+            if not quiet and (n % 10 == 0 or n == len(ms)):
                 note(f"  {n}/{len(ms)}（殺した {killed}、生き残り {len(surv)}、{int(time.time() - t0)}秒）")
     rec = {"version": VERSION, "legacy_hash": legacy_hash(tg), "scenarios_hash": scenarios_hash(meta["scenarios"]),
            "at": time.time(), "seconds": round(time.time() - t0), "total": len(ms), "killed": killed,
@@ -321,7 +321,7 @@ def recheck(slice_id):
         up()
         unstable, covered = baseline(slice_id, meta, golden)
         surv, newly = [], 0
-        for s in before:
+        for idx, s in enumerate(before, 1):
             m = by_key.get(s["key"])
             if m is None:
                 continue
@@ -330,6 +330,8 @@ def recheck(slice_id):
                 newly += 1
             else:
                 surv.append(survivor(m, res))
+            if idx % 10 == 0 or idx == len(before):
+                note(f"  recheck {idx}/{len(before)}（新しく殺した {newly}、残り {len(surv)}、{int(time.time() - t0)}秒）")
     rec.update({"scenarios_hash": scenarios_hash(meta["scenarios"]), "unstable": sorted(unstable), "survivors": surv,
                 "killed": rec["killed"] + newly, "rechecked_at": time.time()})
     write_json(record_path(slice_id), rec)

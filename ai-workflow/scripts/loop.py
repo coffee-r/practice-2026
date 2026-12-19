@@ -342,6 +342,61 @@ class Worker:
         cmd += shlex.split(os.environ.get("CLAUDE_ARGS", ""))
         return cmd
 
+    def _run_session(self, cmd, logf: Path, key: str, timeout: int) -> int:
+        """セッションを実行する。フォアグラウンド（TTY）のときは出力を端末にも流し、無言が続けば30秒ごとに経過を出す。"""
+        fg = sys.stdout.isatty()
+        started = time.time()
+        last_out = [started]
+        with open(logf, "w", encoding="utf-8") as fh:
+            if not fg:
+                self.proc = subprocess.Popen(cmd, cwd=self.proj(), env=self.env(), stdout=fh, stderr=subprocess.STDOUT,
+                                             stdin=subprocess.DEVNULL, start_new_session=True)
+                try:
+                    return self.proc.wait(timeout=timeout)
+                except subprocess.TimeoutExpired:
+                    kill_group(self.proc.pid, self.proc)
+                    rc = self.proc.wait()
+                    log(f"{timeout}秒を超えたので止めた: {key}")
+                    return rc
+                finally:
+                    self.proc = None
+            self.proc = subprocess.Popen(cmd, cwd=self.proj(), env=self.env(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                         stdin=subprocess.DEVNULL, text=True, errors="replace", bufsize=1, start_new_session=True)
+            done = threading.Event()
+
+            def pump():
+                assert self.proc and self.proc.stdout
+                for line in self.proc.stdout:
+                    fh.write(line)
+                    fh.flush()
+                    sys.stdout.write(f"  | {line}")
+                    sys.stdout.flush()
+                    last_out[0] = time.time()
+
+            def heartbeat():
+                while not done.wait(30):
+                    if time.time() - last_out[0] >= 29:
+                        sec = int(time.time() - started)
+                        m, s = divmod(sec, 60)
+                        dur = f"{m}分{s:02d}秒" if m else f"{s}秒"
+                        log(f"  実行中 {key}（経過 {dur}）")
+
+            t_pump = threading.Thread(target=pump, daemon=True)
+            t_beat = threading.Thread(target=heartbeat, daemon=True)
+            t_pump.start()
+            t_beat.start()
+            try:
+                return self.proc.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                kill_group(self.proc.pid, self.proc)
+                rc = self.proc.wait()
+                log(f"{timeout}秒を超えたので止めた: {key}")
+                return rc
+            finally:
+                done.set()
+                t_pump.join(timeout=2)
+                self.proc = None
+
     def stop(self):
         """シグナルから。動いているセッションを止める（drive は WIP を残して終わる）。"""
         self.stopping = True
@@ -371,19 +426,12 @@ class Worker:
         (LOG_DIR / "sessions").mkdir(parents=True, exist_ok=True)
         logf = LOG_DIR / "sessions" / f"{datetime.now():%Y%m%d-%H%M%S}-{key.replace('/', '__')}.log"
         log(f"着手 {key}（{self.provider}: {' '.join(shlex.quote(a) for a in cmd[3:])}）")
+        if sys.stdout.isatty():
+            log(f"  ログ: {logf.relative_to(ROOT)}")
         if on_start:
             on_start(key, logf, base)
         timeout = int(os.environ.get("EA_ITEM_TIMEOUT", "1800"))
-        with open(logf, "w") as fh:
-            self.proc = subprocess.Popen(cmd, cwd=self.proj(), env=self.env(), stdout=fh, stderr=subprocess.STDOUT,
-                                         stdin=subprocess.DEVNULL, start_new_session=True)
-            try:
-                rc = self.proc.wait(timeout=timeout)
-            except subprocess.TimeoutExpired:
-                kill_group(self.proc.pid, self.proc)
-                rc = self.proc.wait()
-                log(f"{timeout}秒を超えたので止めた: {key}")
-            self.proc = None
+        rc = self._run_session(cmd, logf, key, timeout)
         text = logf.read_text(errors="replace")
         limited = rc != 0 and LIMIT_RE.search(text[-4000:]) is not None
         if limited or self.stopping:

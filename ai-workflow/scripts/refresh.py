@@ -35,12 +35,28 @@ def note(msg):
     print(f"{datetime.now():%H:%M:%S} {msg}", flush=True)
 
 
-def run(cmd, env=None, log=None):
-    r = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True)
+def run(cmd, env=None, log=None, stream=False):
+    if not stream:
+        r = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True)
+        if log:
+            log.parent.mkdir(parents=True, exist_ok=True)
+            log.write_text(r.stdout + r.stderr, encoding="utf-8")
+        return r
+    out = []
     if log:
         log.parent.mkdir(parents=True, exist_ok=True)
-        log.write_text(r.stdout + r.stderr, encoding="utf-8")
-    return r
+    with (open(log, "w", encoding="utf-8") if log else open(os.devnull, "w")) as fh:
+        p = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             text=True, errors="replace", bufsize=1)
+        assert p.stdout
+        for line in p.stdout:
+            out.append(line)
+            fh.write(line)
+            fh.flush()
+            sys.stdout.write(line)
+            sys.stdout.flush()
+        rc = p.wait()
+    return subprocess.CompletedProcess(cmd, rc, "".join(out), "")
 
 
 def lock(name):
@@ -162,10 +178,14 @@ def mutate(args):
             break
         note(f"MUTATE: {s}（前回 {est // 60} 分）")
         write_json(state_f, {"slice": s, "since": time.time(), "pid": os.getpid()})
-        r = run([sys.executable, str(ROOT / "scripts" / "legacy_mutate.py"), "full", s], None, log_dir / f"{s}.log")
+        r = run([sys.executable, str(ROOT / "scripts" / "legacy_mutate.py"), "full", s], None, log_dir / f"{s}.log",
+                stream=sys.stdout.isatty())
         line = next((l for l in r.stdout.splitlines() if l.startswith("LEGACY_MUTATION:")), None)
         done.append(f"{s} {'✓' if line else '失敗'}")
-        note(f"  {line}" if line else f"  結果なし（{log_dir / (s + '.log')}）")
+        if not sys.stdout.isatty():
+            note(f"  {line}" if line else f"  結果なし（{log_dir / (s + '.log')}）")
+        elif not line:
+            note(f"  結果なし（{log_dir / (s + '.log')}）")
     state_f.unlink(missing_ok=True)
     summary = f"変異 {today}: {len(done)} スライス（{', '.join(done) or 'なし'}）" + (f"、次の回へ: {', '.join(left)}" if left else "")
     note(summary)
