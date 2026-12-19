@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """全スライスを順に検証し、var/reports/status.tsv に1スライス1行で集計する。
 
-使い方: verify-all.sh [--mutation off|diff|full] [--summary-only]
-  既定は --mutation full（夜間向け）。--summary-only は検証せず、前回の summary.json を集計するだけ。
+使い方: verify-all.sh [--mutation off|full] [--summary-only]
+  既定は --mutation off（照合と PHPUnit だけ）。full は全スライスの変異（長い。ふだんは scripts/migrate.sh mutate --stale が
+  結果の古いスライスだけを流す）。--summary-only は検証せず、前回の summary.json を集計するだけ。
   共通のコードの持ち主 _shared も最後に流す。変異は入力のハッシュが前回と同じなら流さない（キャッシュ）。
 """
 
@@ -15,7 +16,7 @@ from ea import ROOT, REPORTS_DIR, SHARED, all_slices, load_json
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mutation", choices=["off", "diff", "full"], default="full")
+    ap.add_argument("--mutation", choices=["off", "full"], default="off")
     ap.add_argument("--summary-only", action="store_true")
     a = ap.parse_args()
 
@@ -28,7 +29,7 @@ def main():
             rows.append([s, "MISSING", "-", "-", "-", "-", "-"])
             continue
         p, mu = d["parity"], d["mutation"]
-        msi = "-" if "skipped" in mu else f"{mu['msi']}"
+        msi = f"{mu['msi']}" if "msi" in mu else "-"
         rows.append([
             s, d["status"],
             f"{p['strict'][0]}/{p['strict'][1]}", f"{p['diverged'][0]}/{p['diverged'][1]}",

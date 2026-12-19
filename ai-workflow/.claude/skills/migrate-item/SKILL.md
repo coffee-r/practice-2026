@@ -1,11 +1,13 @@
 ---
 name: migrate-item
-description: 移行の AI の仕事を1件だけ進める（判断の反映、検証の失敗、変異の不足）。scripts/migrate.sh next で取り、finish で終える。/migrate-item と打たれたとき、またはループから起こされたときに使う。
+description: 移行の AI の仕事を1件だけ進める（シナリオ、実装、判断の反映、finalize、レビュー）。scripts/migrate.sh next で取り、finish で終える。/migrate-item と打たれたとき、またはループから起こされたときに使う。
 ---
 
 # /migrate-item: 1件を進める
 
 人間は見ていない。質問で止まらない。1件だけ処理して終わる。
+工程（1 シナリオ、2 採取、3 実装、4 変異、5 finalize、6 レビュー）のうち、AI がするのは 1、3、5、6。2 と 4 は sh がする（`docs/SCRIPTS.md` の「スライスの工程」）。
+セッションでは長い処理を流さない。使うのは数秒で終わる `check`（照合と PHPUnit）、`check --survivors`、`lint`、`golden` だけ。
 
 ## 手順
 
@@ -20,15 +22,23 @@ description: 移行の AI の仕事を1件だけ進める（判断の反映、�
      - 却下（rejected）: 記録を消し、シナリオの mode を strict にして divergence_id を消す。target を legacy と同じ出力にする。`scripts/migrate.sh golden <slice>` で採取する。
    - 検証の失敗（fail）: target を golden に合わせる。golden が誤っていそうなら直さず、`docs/handoff/` に問いを書いて終わる。
    - 問いの答え（answer-）: `docs/handoff/` の問いの「判断（人間）」に従う。終えたら `git rm` で問いを消してから finish。
-   - 変異の不足（msi）: escaped の変異体を殺すテストを足す。合格の決め方が「殺すか理由を書く」（allowlist）のときは、殺せないものだけ `scripts/migrate.sh allow <slice> <key> equivalent|unobservable "<理由>"` で許可リストに載せる。載せてよいのは、どんな入力でも応答と DB が変わらない（等価）か、契約の外で観測できない（外から見えない）ものだけ。入力の検査、境界値、絞り込み、件数のように応答が変わりうるものは載せずにテストで殺す。迷ったら殺す。
+   - 5 finalize（<slice>/finalize）: 夜間の変異で残った生き残りを1件ずつ片付ける。`scripts/migrate.sh check <slice> --survivors` が生き残りだけを流し直し、説明のないものを1件1行で出す。シナリオかテストを足して殺す。実装は変えない（変えると夜間の変異からやり直しになる。実装の誤りに気づいたら直さずに `docs/handoff/` に書く）。合格の決め方が「殺すか理由を書く」（allowlist）のときは、殺せないものだけ `scripts/migrate.sh allow <slice> <key> equivalent|unobservable "<理由>"` で許可リストに載せる。載せてよいのは、どんな入力でも応答と DB が変わらない（等価）か、契約の外で観測できない（外から見えない）ものだけ。入力の検査、境界値、絞り込み、件数のように応答が変わりうるものは載せずにテストで殺す。迷ったら殺す。
+   - 6 レビュー（<slice>/review）: 読むだけ。target は変えない（変えると finish が止まる）。`scripts/migrate.sh lint <slice>` で機械の指摘（PHPStan、grep）を見てから、mutate のファイルを docs/DEV_GUIDELINE.md と一般的なプラクティス（IDOR、N+1、一括代入、生 SQL、hidden、置き場所、型注釈、例外）に照らして読む。前のレビューがあれば、やることに出た差分から読む。結果を `contracts/slices/<slice>/review.json` に書く:
+     ```json
+     {"impl_hash": "<やることに出た値。scripts/stages.py の impl_hash>",
+      "findings": [{"id": "R1", "rule": "DEV_GUIDELINE セキュリティ: IDOR", "where": "app/...:12",
+                    "what": "何が起きるか1文", "action": "fix", "status": "open", "note": ""}]}
+     ```
+     `action` は、直せるもの `fix`（次の仕事になる）、人間の判断が要るもの `ask`（`docs/handoff/` に問いを書き、`note` にファイル名）、lint の指摘で直さなくてよいもの `none`（`note` に理由）。指摘がなければ `findings` は空。`commit` と `reviewed_at` は finish が書く。
+   - レビューの指摘を直す（<slice>/review-fix）: review.json の `action: fix`、`status: open` のものを直す。直したものは `status: fixed`、直さなかったものは `wontfix` にして `note` に理由を書く。外から見える出力が変わるなら手順5のとおり。
    - シナリオを書く（<slice>/scenario）: `slice.json` の `scenarios` に、現行のコードを読んで境界値、エラー、並べ替え、絞り込みを網羅して書く。実装はしない。`auth` は `false`（なし）、`true`（API の Basic 認証）、`"session"`（管理画面に管理者でログインしたセッション。legacy はシナリオごとに `/login` と `/login/validate` でログインし、cookie と CSRF のトークン（`X-CSRF`）を付ける。target の照合は `actingAs`。`--http` の照合で target を見るには、target にも同じパスのログインが要る）。
    - 規則の変更の洗い出し（_shared/rules-）: 人間が DEV_GUIDELINE か方針を変えた。差分（`scripts/migrate.sh rules diff <版>`）を読み、指示に出たスライスごとに影響を決めて slice.json に書く（影響なしは rules_version を上げる、影響ありは rules_impact）。コードは直さない。全部作り直させない。
    - 規則に合わせる（<slice>/rules-）: slice.json の rules_impact のとおりに直す。出力が変わるなら divergences.json に proposed で記録し、`"rule"` に規則の文を書く。終えたら rules_version を上げて rules_impact を消す。
-4. 作業中は `scripts/migrate.sh check <slice> --fast`（数秒）を回す。
+4. 作業中は `scripts/migrate.sh check <slice>`（照合と PHPUnit、数秒）を回す。変異の全体（`check --full`）は流さない（夜間の sh の工程）。
 5. 現行のバグに気づいたら、docs/DEV_GUIDELINE.md の「既存バグの扱い」に従う。
    - ガイドラインが AI に任せているもの（セキュリティの規則に反するもの、500 を 4xx で弾くか漏れを止めるもの）: 直して divergences.json に `approved` で記録し、`rule` に根拠の文を書く。
    - それ以外: divergences.json に `"decision": "proposed"` で記録し、`docs/handoff/` に `- 種類: バグ` の問いを書く（`- 影響範囲:` にスライスを書く。答えが出るまで next がそのスライスの仕事を出さない）。いまの仕事は現行と同じ出力のまま finish まで終え、そのスライスの次の工程には進まない（中断する）。
-6. `scripts/migrate.sh finish <ITEM>` を流す。検証が通ればコミットされ、印が外れる。通らなければ直して再度。3回通らなければ、変更を取り消して（`git checkout -- <触ったファイル>`）、`docs/handoff/` に何が通らないかを書いて終わる。
+6. `scripts/migrate.sh finish <ITEM>` を流す（照合と PHPUnit だけで数秒。finalize は生き残りの流し直しも、レビューは review.json の形だけを見る）。検証が通ればコミットされ、印が外れる。通らなければ直して再度。3回通らなければ、変更を取り消して（`git checkout -- <触ったファイル>`）、`docs/handoff/` に何が通らないかを書いて終わる。
 
 問い（申し送り）の書き方: `docs/handoff/TEMPLATE.md` を写して `docs/handoff/<日付>-<短い題>.md` に置く。`- 仕事: <ITEM>` の行を必ず書く（答えが出るまで同じ仕事を取らないため）。問いはコミットしなくてよい（ループがコミットして主ツリーに取り込む。手で流しているときは自分でコミットする）。
    - `- 決められなかった理由:` は「規則がない / 規則があいまい / 規則が矛盾 / 権限の外 / 確かめられない」のどれかで始め、見た規則（ファイルと項目）を続ける。

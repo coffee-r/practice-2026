@@ -4,12 +4,11 @@
 環境変数 EA_MUTATION_GATE=msi|allowlist で一時的に上書きできる（試すとき用。ループには渡さない）。
 
 - msi（"mutation_gate" がないときの既定。これまでの決め方）
-    full: MSI と CoveredMSI がどちらも EA_MIN_MSI（既定85）% 以上。
-    diff: 変えた行の変異体の MSI と CoveredMSI がどちらも同じ値以上。
+    MSI と CoveredMSI がどちらも EA_MIN_MSI（既定85）% 以上。
 - allowlist（殺すか、理由を書く）
     生き残りを1件ずつ見る。どの生き残りも、殺すか、contracts/slices/<slice>/allowed-mutants.json に
     理由付きで載っていれば合格。割合は表示だけにする。
-    full: 説明のない生き残りが0件。diff: 変えた行の生き残りのうち説明のないものが0件。
+    説明のない生き残りが0件（full と、生き残りを流し直す recheck で同じ）。
     覆われていない（uncovered）変異体は許可できない。テストで通すか、コードを消す。
     許可が変異体の総数の max_allowed_ratio（既定0.15）を超えたら、合否は変えずに status で人間に知らせる。
 
@@ -96,7 +95,7 @@ def judge(slice_id: str, mu: dict, cfg: dict) -> dict:
         return mu
     allowed, bad = load_allowed(slice_id)
     surv = mu.get("survivors", [])
-    for s in surv + mu.get("diff_survivors", []):
+    for s in surv:
         if not s.get("key"):  # この仕組みより前のキャッシュから来た生き残り
             s["method"] = enclosing_method(ROOT / "target" / s["file"], s["line"])
             s["key"] = mutant_key(s["file"], s["method"], s["mutator"], s["minus"], s["plus"])
@@ -104,10 +103,9 @@ def judge(slice_id: str, mu: dict, cfg: dict) -> dict:
     def explained(s):
         return s["kind"] == "escaped" and s.get("key") in allowed
 
-    base = [s for s in surv if not s.get("from_diff")]
     unexplained = [s for s in surv if not explained(s)]
     live = {s.get("key") for s in surv}
-    mu["allowed"] = sum(1 for s in base if explained(s))
+    mu["allowed"] = sum(1 for s in surv if explained(s))
     mu["unexplained"] = len(unexplained)
     mu["unexplained_survivors"] = unexplained
     mu["allow_stale"] = sorted(k for k in allowed if k not in live) if mu.get("mode") == "full" else []
@@ -115,14 +113,9 @@ def judge(slice_id: str, mu: dict, cfg: dict) -> dict:
     total = mu.get("total") or 0
     mu["allowed_ratio"] = round(mu["allowed"] / total, 3) if total else 0.0
     mu["allowed_too_many"] = bool(total) and mu["allowed_ratio"] > cfg["max_allowed_ratio"]
-    if "initial_tests_failed" in mu or ("msi" not in mu and "diff_total" not in mu and "rechecked" not in mu):
+    if "initial_tests_failed" in mu or "msi" not in mu:
         return mu  # Infection が結果を出さなかった。合否はそのまま（失敗）
-    if mu.get("mode") == "full":
-        mu["ok"] = bool(total) and not unexplained
-    else:
-        # diff: 変えた行から出た生き残りだけを見る（スライス全体の生き残りは夜間の full と next が拾う）
-        mu["ok"] = not [s for s in mu.get("diff_survivors", []) if not explained(s)]
-        mu["diff_unexplained"] = sum(1 for s in mu.get("diff_survivors", []) if not explained(s))
+    mu["ok"] = bool(total) and not unexplained
     return mu
 
 

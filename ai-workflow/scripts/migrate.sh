@@ -12,7 +12,9 @@ help_human() {
   start [--workers N]  AI のループを動かす（何度流しても壊れない。既定 N=2、EA_WORKERS でも指定）
   stop     AI のループを止める
   status   いまの状態（判断待ち、失敗、ループ）を短く出す
-  board    スライスごとに工程のどれが済んだかを TSV で出す（Excel に貼れる。| pbcopy でクリップボードへ）
+  board [--tsv]  スライスごとの6工程（✓ 済、再 再実行が必要、空欄 未着手）と「判断待ち」「中断」
+                 （--tsv は Excel に貼れる形。| pbcopy でクリップボードへ）
+  mutate --stale [--until HH:MM]  4 変異を、結果が古いスライスだけ1つずつ流す（長い。夜間に。いつ流すかは利用者が決める）
   show [<slice>...] [--diff]  legacy と target の応答を並べたページを開く（--diff は違うものだけ）
 判断はスキル /decide で答える。ほかのコマンドは help --all。
 EOF
@@ -24,11 +26,13 @@ help_all() {
 
 AI が使う:
   next [--peek]             次の1件を取って印を付け、指示を出す（--peek は見るだけ）
-  check <slice>|_shared [--fast|--full] [--no-cache]
-                            検証する。--fast は照合と PHPUnit だけ（数秒）、既定は変えたファイルの変異まで、--full は全部
+  check <slice>|_shared [--survivors|--full] [--no-cache]
+                            検証する。既定は照合と PHPUnit だけ（数秒）。--survivors は最後の変異の生き残りだけを
+                            流し直す（5 finalize）。--full は変異の全体（長い。ふだんは夜間の mutate --stale に任せる）
+  lint <slice>|_shared|--all  機械のレビュー（PHPStan + Larastan、grep）。6 レビューの前段。数秒
   propose                   出力の差分を提案として記録する
-  finish <item> [--peek]    検証して通ればコミットし、印を外す（自分のスライス、共通のコードを変えたら _shared、
-                            全スライスのゴールデン照合）。--peek は検証だけ
+  finish <item> [--peek]    検証して通ればコミットし、印を外す（照合と PHPUnit: 自分のスライス、共通のコードを変えたら
+                            _shared、全スライスのゴールデン照合。変異は流さない）。--peek は検証だけ
   where <slice>|<名前>      現行（legacy）の関数の場所（ファイル:開始行-終了行）、呼ぶもの、呼ばれるもの。
                             スライスなら移植に要る範囲（入口のアクションからたどれる関数）
   allow <slice> <key> <equivalent|unobservable> <理由>
@@ -38,14 +42,14 @@ AI が使う:
   golden <slice>...|--changed|--all|--check   ゴールデンを採取する
   pending                   判断待ちの詳細（/decide が読む）
   replay <slice> <scenario> legacy と target でシナリオを再生して並べる（DB を初期化する）
-  mutate <slice>            変異をすべて流す（check --full と同じ）
+  refresh [--list]          数秒の sh の工程（採取、照合、lint）を、結果が古いスライスだけ流す（ループが毎回流す）
+  mutate <slice>            1スライスの変異をすべて流す（check --full と同じ）
   verify-all [--mutation off|diff|full]       全スライスを検証して集計する
   decide <ID> <a|b> [補足]  判断を記録する（/decide が呼ぶ）。ID は DIV-S06-03、保護ファイルの提案は PROP-<sha>
   decide --policy <文>      方針を記録する（contracts/policies.json）
   integrate                 worker のコミット（loop/w*）を主ツリーのブランチへ取り込む。衝突したら捨てる。
                             保護ファイルの変更は取り込まず提案（PROP-<sha>）にする
   release <item>            印を外す（ループの後片付け）
-  night                     夜間の重い検証（採取と全スライスの full の変異。nightly.sh）
   usage [--days N] [--sessions]  1件ごとのトークンと読み込みをトランスクリプトから集計する
   rules version|diff|stale|stamp|ledger  規則の版と変わったあとに確かめていないスライス。ledger は人間の判断の一覧
   slot up|down|info         作業ツリーのスロット
@@ -79,13 +83,14 @@ case "$cmd" in
   allow)   exec python3 "$S/migrate.py" allow "$@" ;;
   release) exec python3 "$S/migrate.py" release "$@" ;;
   check)
-    [ $# -ge 1 ] || { echo "使い方: migrate.sh check <slice> [--fast|--full]" >&2; exit 2; }
+    [ $# -ge 1 ] || { echo "使い方: migrate.sh check <slice> [--survivors|--full]" >&2; exit 2; }
     slice="$1"; shift
-    mode=diff
+    mode=off
     rest=()
     for a in "$@"; do
       case "$a" in
-        --fast) mode=off ;;
+        --fast) mode=off ;;  # 既定と同じ（前の書き方）
+        --survivors) mode=recheck ;;
         --full) mode=full ;;
         *) rest+=("$a") ;;
       esac
@@ -97,8 +102,11 @@ case "$cmd" in
   pending)    exec python3 "$S/migrate.py" pending "$@" ;;
   replay)     exec python3 "$S/migrate.py" replay "$@" ;;
   mutate)
-    [ $# -ge 1 ] || { echo "使い方: migrate.sh mutate <slice>" >&2; exit 2; }
+    [ $# -ge 1 ] || { echo "使い方: migrate.sh mutate <slice> | --stale [--until HH:MM] [<slice>...]" >&2; exit 2; }
+    if [ "$1" = "--stale" ]; then shift; exec python3 "$S/refresh.py" mutate "$@"; fi
     exec "$S/verify-slice.sh" "$1" --mutation full ;;
+  refresh)    exec python3 "$S/refresh.py" "$@" ;;
+  lint)       exec python3 "$S/lint.py" "$@" ;;
   verify-all) exec "$S/verify-all.sh" "$@" ;;
   decide)
     # 移行の途中: docs/handoff の申し送りへの答えは、これまでの decide.sh に渡す
@@ -107,7 +115,6 @@ case "$cmd" in
     fi
     exec python3 "$S/migrate.py" decide "$@" ;;
   integrate)  exec python3 "$S/loop.py" integrate "$@" ;;
-  night)      exec "$S/nightly.sh" "$@" ;;
   usage)      exec python3 "$S/usage.py" "$@" ;;
   rules)      exec python3 "$S/rules.py" "$@" ;;
   slot)       exec "$S/slot.sh" "$@" ;;

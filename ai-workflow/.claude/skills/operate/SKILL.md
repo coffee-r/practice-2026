@@ -10,18 +10,18 @@ description: 人間が移行を動かす、止める、様子を見る、AI に�
 
 ## 最初に
 
-`scripts/migrate.sh status` を流し、3行にまとめて伝える: ループは動いているか、判断待ちの件数（規則が足りないための問いの件数）、検証の通過数。そのあと「何をしますか」と聞く。人間がすでに頼みを言っていれば、聞かずに下の手順へ進む。
+`scripts/migrate.sh status` を流し、3行にまとめて伝える: ループは動いているか、判断待ちの件数（規則が足りないための問いの件数）、6工程すべて ✓ のスライスの数。そのあと「何をしますか」と聞く。人間がすでに頼みを言っていれば、聞かずに下の手順へ進む。
 
 ## 手順
 
 ### 様子を見る
-- `status` の要約を返す。失敗しているスライスがあれば、`scripts/migrate.sh show <slice> --diff` を開くか聞く。
+- `status` の要約を返す。スライスごとの工程を見たいと言われたら `scripts/migrate.sh board`（Excel に貼るなら `--tsv`）。失敗しているスライスがあれば、`scripts/migrate.sh show <slice> --diff` を開くか聞く。
 - 「AI がいま何をしているか」は status のループの行（worker ごとの仕事）。ログは var/loop/。
 
 ### ループを動かす、止める
 - 動かす: `scripts/migrate.sh start --workers N`。N を聞かれなければ 2。権限の設定（`CLAUDE_SETTINGS`）がなければ、`scripts/loop-settings.example.json` を写すか聞く。何を許すかは人間が決める。写すかどうかを AI が決めない。
 - 止める: `scripts/migrate.sh stop`。作業中の変更は WIP として次に渡ると伝える。
-- 定時に動かしたい: `docs/SCRIPTS.md` の crontab の例を見せる。crontab を書き込むのは人間（その人の端末の設定なので、AI は書かない）。
+- 定時に動かしたい、夜間に変異を流したい: 流すコマンドは `scripts/migrate.sh start` と `scripts/migrate.sh mutate --stale --until HH:MM`（`docs/SCRIPTS.md` の「夜間」）。cron などへの登録は人間がする（その人の端末の設定なので、AI は書かない）。
 
 ### 判断に答える
 - `/decide` に任せる。1行で答えたいと言われたら `scripts/decide.sh <ファイル> <答え>` を流す。
@@ -51,4 +51,4 @@ description: 人間が移行を動かす、止める、様子を見る、AI に�
 - スロット0（主ツリーの DB）を初期化するコマンドを流す。確かめるときは `EA_SLOT=9`。
 - 保護ファイル（contracts/policies.json の protected）を直接書き換える。
 - 人間の端末の設定（crontab、権限の設定、インストール）を AI が決めて変える。
-- 長いフルの変異（`check --full`、`verify-all --mutation full`、`night`）を流して待つ。流すなら裏で流し、終わったら status で見ると伝える。
+- 長い変異（`mutate --stale`、`check --full`、`verify-all --mutation full`）を流して待つ。流すなら裏で流し、終わったら board で見ると伝える。

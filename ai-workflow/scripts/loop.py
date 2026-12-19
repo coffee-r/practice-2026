@@ -4,12 +4,14 @@
   loop.py start [--workers N]   ループを裏で起こす。すでに動いていれば何もしない（crontab から何度流してもよい）
   loop.py stop                  ループを止める。動いていた worker の作業は WIP として残し、印を外す
   loop.py integrate             worker のブランチ（loop/w*）のコミットを主ツリーのブランチへ取り込む。衝突したら捨てる
-  loop.py commit <msg> <path>…  主ツリーのブランチに、取り込みと同じロックの下でコミットする（nightly.sh が使う）
+  loop.py commit <msg> <path>…  主ツリーのブランチに、取り込みと同じロックの下でコミットする（refresh の採取が使う）
   loop.py run [--workers N]     ループ本体（start が裏で起こす。手で使うのは調べるときだけ）
 
 仕組み（docs/design/REDESIGN.md の案B）:
-- ループは状態を持たない。worker は毎回、主ツリーのブランチの先頭から始め、`migrate.sh next` で1件を取り、
+- ループは状態を持たない。worker は毎回、主ツリーで数秒の sh の工程（`migrate.sh refresh`: 採取、照合、lint）を
+  流してから、主ツリーのブランチの先頭から始め、`migrate.sh next` で1件を取り、
   その「実行:」の行のモデルとエフォートで `claude -p` を1件1セッションで起こす。終わったら取り込む。
+- 長い sh の工程（4 変異）はループでは流さない。夜間に `migrate.sh mutate --stale` を流す（いつ流すかは利用者が決める）。
 - worker i は固定の worktree（var/worktrees/w<i>、ブランチ loop/w<i>）とスロット i（target のコンテナと DB）を使い回す。
 - 落ちたセッションの作業（未コミットの変更）は wip/<仕事> のブランチにコミットして残し、同じ仕事を次に取った
   セッションに「前回の続き」として渡す。1日を超えた WIP は捨てる。
@@ -227,11 +229,9 @@ class Loop:
         prefix = git("rev-parse", "--show-prefix").stdout.strip().rstrip("/")
         return self.wt(i) / prefix
 
-    def env(self, i: int, base: str = ""):
+    def env(self, i: int):
         e = dict(os.environ, EA_SLOT=str(i), EA_CLAIM_PID=str(os.getpid()))
         e.pop("COMPOSE_PROJECT_NAME", None)  # lib.sh がスロットから決める
-        if base:
-            e["EA_DIFF_BASE"] = base
         return e
 
     def setup(self, i: int) -> bool:
@@ -313,6 +313,11 @@ class Loop:
 
     def take(self, i: int):
         # 仕事は主ツリーで導く（検証の結果 var/reports は主ツリーにある。worker の作業ツリーは毎回まっさらにする）
+        # その前に、数秒の sh の工程（採取、照合、lint）で結果の古いスライスを流す。ほかの worker が流していれば飛ばす
+        r = subprocess.run([str(self.main / "scripts" / "migrate.sh"), "refresh"], cwd=self.main, env=self.env(i),
+                           capture_output=True, text=True, timeout=1800)
+        if r.stdout.strip():
+            log(f"w{i}: {r.stdout.strip().splitlines()[-1]}")
         r = subprocess.run([str(self.main / "scripts" / "migrate.sh"), "next"], cwd=self.main, env=self.env(i),
                            capture_output=True, text=True)
         out = r.stdout
@@ -368,7 +373,7 @@ class Loop:
         log(f"w{i}: 着手 {key}（{' '.join(shlex.quote(a) for a in cmd[3:])}）")
         timeout = int(os.environ.get("EA_ITEM_TIMEOUT", "1800"))
         with open(logf, "w") as fh:
-            p = subprocess.Popen(cmd, cwd=self.proj(i), env=self.env(i, base), stdout=fh, stderr=subprocess.STDOUT,
+            p = subprocess.Popen(cmd, cwd=self.proj(i), env=self.env(i), stdout=fh, stderr=subprocess.STDOUT,
                                  stdin=subprocess.DEVNULL, start_new_session=True)
             with self.lock:
                 self.procs[i] = p

@@ -2,6 +2,7 @@
 """scripts/migrate.sh の Python の部品。推論は使わない。
 
   migrate.py status [--all]                 いまの状態を短く出す。--all はスライスごとの表も
+  migrate.py board [--tsv]                  スライスごとの6工程の状態。--tsv は Excel に貼れる形
   migrate.py decide <ID> <a|b> [補足...] [--no-commit]
                                             差分の判断を記録する。a=差分を採用、b=却下（現行のまま）
   migrate.py decide --policy <文> [--no-commit]
@@ -21,9 +22,9 @@
   未反映     decision が rejected（記録を消してシナリオを strict に戻す仕事が残っている）
              decided_at があり reflected_at がない（判断のあと、まだ worker が反映していない）
              decision が approved なのに、その ID を diverged で使うシナリオがない
-  失敗       var/reports/<slice>/summary.json の status が FAIL
-  変異の不足 合格の決め方（scripts/mutation_gate.py、contracts/policies.json の mutation_gate）による
-             msi: 最後の変異の MSI が 85% 未満。allowlist: 説明のない生き残りがある（殺すか許可リストに理由を書く）
+  工程       スライスの6工程の状態（scripts/stages.py。board が表にする）から、AI の仕事を導く:
+             3 実装の失敗（照合か PHPUnit）、6 レビュー（3 が ✓ になったら）とその直す指摘、
+             5 finalize（夜間の 4 変異で説明のない生き残りが出た。合格の決め方は scripts/mutation_gate.py）
   規則の変更 スライスの rules_version がいまの規則の版と違う（scripts/rules.py）
 
   migrate.py allow <slice> <key> <equivalent|unobservable> <理由...>
@@ -44,6 +45,7 @@ import handoff
 import mutation_gate
 import proposals
 import rules
+import stages
 from ea import HANDOFF_REL, LEGACY_BASE, ROOT, REPORTS_DIR, SHARED, SLICES_DIR, TARGET_BASE, all_slices, handoff_files, http_call, load_json, load_slice, scenarios_hash, write_json
 
 POLICIES = ROOT / "contracts" / "policies.json"
@@ -68,11 +70,17 @@ def ago(ts: float) -> str:
 
 
 def collect():
+    """判断待ち、未反映の判断、スライスごとの行（工程の状態 state を含む。scripts/stages.py）、答えのない問い。"""
     pending, unreflected, rows = [], [], []
-    shared = [SHARED] if (REPORTS_DIR / SHARED / "summary.json").exists() else []
-    for s in all_slices() + shared:
+    questions_all = inbox_questions()
+    answered = {}
+    for q in questions_all:
+        if q["answer"]:
+            answered.setdefault(q["slice"], []).append(q["name"])
+    for s in all_slices() + [SHARED]:
         meta, golden, divs = load_slice(s)
         used = {sc.get("divergence_id") for sc in meta["scenarios"] if sc["mode"] == "diverged"}
+        mine = []
         for did, d in divs.items():
             if d.get("decision") == "proposed":
                 pending.append((did, d.get("target_behavior", "")))
@@ -80,28 +88,22 @@ def collect():
                   or (d.get("decided_at") and not d.get("reflected_at"))
                   or (d.get("decision") == "approved" and did not in used)):
                 unreflected.append((did, d.get("decision")))
-        stale = s != SHARED and golden.get("scenarios_hash") != scenarios_hash(meta["scenarios"])
-        sp = REPORTS_DIR / s / "summary.json"
-        summ = load_json(sp)
-        if summ is None:
-            rows.append({"slice": s, "status": "未検証", "msi": None, "stale": stale, "mtime": None, "mu": {}})
-            continue
-        mu = summ.get("mutation", {})
-        msi = mu.get("msi")  # diff を流さなかった（キャッシュ）ときも、前回の full と流し直しの値が入る
-        if msi is None:
-            # 最後の検証が変異なし（--fast）なら、最後に変異を流したときの値を使う
-            msi = (load_json(REPORTS_DIR / s / "infection-summary.json", {}) or {}).get("stats", {}).get("msi")
+                mine.append(did)
+        reasons = ([f"判断の反映 {len(mine)} 件"] if mine else []) + ([f"問いの答え {len(answered[s])} 件"] if s in answered else [])
+        st = stages.slice_state(s, reasons)
+        summ = st["summary"]
+        gate = st["gate"] or {}
         rows.append({
             "slice": s,
-            "status": summ.get("status", "?"),
-            "msi": msi,
-            "stale": stale,
-            "mtime": sp.stat().st_mtime,
-            "mu": mu,
-            "only_mutation_failed": not (summ.get("parity") or {}).get("failures") and (summ.get("phpunit") or {}).get("ok")
-                                    and not mu.get("ok", True),
+            "status": summ.get("status", "?") if summ else "未検証",
+            "failed": summ is not None and stages.fast_failed(summ),
+            "msi": gate.get("msi"),
+            "stale": st["stages"][1] == stages.REDO,
+            "mtime": (REPORTS_DIR / s / "summary.json").stat().st_mtime if summ else None,
+            "mu": gate,
+            "state": st,
         })
-    questions = sorted(q["name"] for q in inbox_questions() if not q["answer"])
+    questions = sorted(q["name"] for q in questions_all if not q["answer"])
     return pending, unreflected, rows, questions
 
 
@@ -169,12 +171,11 @@ def status(args):
     if stuck:
         print(f"AI が上の段まで試して通せなかった: {', '.join(stuck)}（人間の番。やり直すなら $(git rev-parse --git-common-dir)/ai-workflow/attempts/ の該当を消す）")
 
-    ok = [r for r in rows if r["status"] in ("PASS", "PENDING_CAPTURE")]
-    times = [r["mtime"] for r in rows if r["mtime"]]
-    when = f"、最古の結果は{ago(min(times))}" if times else ""
-    msis = [r for r in rows if r["msi"] is not None]
-    low = min(msis, key=lambda r: r["msi"]) if msis else None
-    print(f"検証: {len(ok)}/{len(rows)} 通過{when}" + (f"、MSI の最低 {low['msi']}%（{low['slice']}）" if low else ""))
+    done = [r for r in rows if all(x in (stages.DONE, stages.NA) for x in r["state"]["stages"])]
+    print(f"工程: 6工程すべて ✓ のスライス {len(done)}/{len(rows)}（スライスごとは scripts/migrate.sh board）")
+    failed = [r["slice"] for r in rows if r["failed"]]
+    if failed:
+        print(f"  照合か PHPUnit が落ちている: {', '.join(failed)}")
     gate = mutation_gate.gate_config()
     if gate["mode"] == "allowlist":
         allowed = sum((r["mu"] or {}).get("allowed", 0) for r in rows)
@@ -182,12 +183,16 @@ def status(args):
         many = [r["slice"] for r in rows if (r["mu"] or {}).get("allowed_too_many")]
         print(f"変異の合格: 殺すか理由を書く（{gate['source']}）。許可 {allowed} 件、説明のない生き残り {unexp} 件"
               + (f"。許可が多い（{gate['max_allowed_ratio']:.0%} 超、人間が見る）: {', '.join(many)}" if many else ""))
-    for r in rows:
-        if r not in ok:
-            print(f"  {r['slice']}: {r['status']}")
-    stale = [r["slice"] for r in rows if r["stale"]]
-    if stale:
-        print(f"ゴールデンの採取待ち: {', '.join(stale)}")
+    shq = sh_queue(rows)
+    if shq:
+        print("sh の工程の待ち: " + "、".join(f"{k} {len(v)}" for k, v in shq.items())
+              + "（数秒のものはループが流す。手で流すなら scripts/migrate.sh refresh。変異は夜間に scripts/migrate.sh mutate --stale）")
+    try:
+        mj = json.loads((state / "mutate.json").read_text())
+        if pid_alive(mj.get("pid")):
+            print(f"変異: {mj['slice']} を流している（{ago(mj['since'])}から）")
+    except (OSError, ValueError):
+        pass
 
     claims = sorted(p.name for p in (state / "claims").glob("*")) if (state / "claims").exists() else []
     if claims:
@@ -325,40 +330,14 @@ def work_items():
                                   "照合の失敗を数えず、PHPUnit とほかのスライスを壊していないことだけを見る）。"})
     gate = mutation_gate.gate_config()
     for r in rows:
-        # 照合と PHPUnit が通り変異だけが足りないものは、下で「変異の不足」として渡す
-        r["as_mutation_item"] = bool(r.get("only_mutation_failed")) and (
-            gate["mode"] == "allowlist" or (r["msi"] is not None and r["msi"] < MIN_MSI))
-    for r in rows:
-        if r["status"] == "FAIL" and not r["as_mutation_item"]:
-            summ = load_json(REPORTS_DIR / r["slice"] / "summary.json", {}) or {}
+        if r["failed"]:
+            summ = r["state"]["summary"] or {}
             fails = [f["scenario"] for f in summ.get("parity", {}).get("failures", [])][:5]
-            why = f"検証が FAIL。照合の失敗: {', '.join(fails)}" if fails else "検証が FAIL（PHPUnit か変異）"
-            items.append({"key": f"{r['slice']}/fail", "slice": r["slice"], "kind": "global" if r["slice"] == SHARED else "fail", "title": f"{r['slice']} の検証の失敗を直す",
-                          "why": why,
+            why = f"照合の失敗: {', '.join(fails)}" if fails else "PHPUnit が落ちている"
+            items.append({"key": f"{r['slice']}/fail", "slice": r["slice"], "kind": "global" if r["slice"] == SHARED else "fail",
+                          "title": f"{r['slice']} の検証の失敗を直す", "why": why,
                           "todo": "照合の失敗は target を golden に合わせる。golden が誤っていそうなら直さずに docs/handoff に問いを書く。"
                                   "詳細は var/reports/<slice>/summary.json の failures。"})
-    for r in rows:
-        # 照合と PHPUnit が通り、変異だけが足りないもの（FAIL でも、変異の不足として渡す）
-        if r["status"] == "FAIL" and not r["as_mutation_item"]:
-            continue
-        kind = "global" if r["slice"] == SHARED else "msi"
-        if gate["mode"] == "allowlist":
-            n = (r["mu"] or {}).get("unexplained")
-            if n is None and r.get("only_mutation_failed"):
-                n = "?"
-            if n:
-                items.append({"key": f"{r['slice']}/msi", "slice": r["slice"], "kind": kind,
-                              "title": f"{r['slice']} の生き残った変異体を殺すか、理由を書く",
-                              "why": f"説明のない生き残りが {n} 件（合格は0件。MSI は参考で {r['msi']}%）",
-                              "todo": "scripts/migrate.sh check <slice> が説明のない生き残りを1件1行で出す（infection.log は読まない）。"
-                                      "1件ずつ、テストを足して殺す。殺せないものだけ、等価（どの入力でも振る舞いが同じ）か"
-                                      "外から見えない（HTTP の応答、DB、外部への呼び出しに出ない）ことを確かめ、"
-                                      "scripts/migrate.sh allow <slice> <key> <equivalent|unobservable> <理由> で許可リストに載せる。"
-                                      "出力が変わるのにテストで捕まえられないなら、それはシナリオかテストの穴なので許可しない。"})
-        elif r["msi"] is not None and r["msi"] < MIN_MSI:
-            items.append({"key": f"{r['slice']}/msi", "slice": r["slice"], "kind": kind, "title": f"{r['slice']} の生き残った変異体を殺す",
-                          "why": f"MSI {r['msi']}% が {MIN_MSI:g}% 未満",
-                          "todo": "scripts/migrate.sh check <slice> が生き残りを1件1行で出す。テストを足して殺す（infection.log は読まない）。"})
     for q in inbox_questions():
         if q["answer"]:
             items.append({"key": f"{q['slice']}/answer-{Path(q['name']).stem}", "slice": q["slice"], "kind": "answer",
@@ -369,6 +348,53 @@ def work_items():
                                   f"答えに合わせて直し、入れる先（docs/DEV_GUIDELINE.md か contracts/policies.json）の変更だけを"
                                   f"`git commit -m \"提案: ...\" -- <ファイル>` でコミットする（保護ファイルなので提案になり、人間が /decide で通す）。"
                                   f"終えたら `git rm {HANDOFF_REL}/{q['name']}` で問いを消す（finish がいっしょにコミットする）。"})
+    # 6 レビューの指摘のうち直すもの（3 実装の再）。直したら実装が変わり、レビューがもう一度出る
+    for r in rows:
+        st = r["state"]
+        if st["fixes"] and not r["failed"]:
+            items.append({"key": f"{r['slice']}/review-fix", "slice": r["slice"], "kind": "review-fix",
+                          "title": f"{r['slice']} のレビューの指摘を直す",
+                          "why": f"レビューの直す指摘 {len(st['fixes'])} 件: " + "／".join(f.get("what", "")[:40] for f in st["fixes"][:3]),
+                          "todo": f"{stages.review_path(r['slice']).relative_to(ROOT)} の findings のうち action が fix で status が open の"
+                                  "ものを直す。外から見える出力（HTTP の応答、DB）を変えるなら、DEV_GUIDELINE が AI に任せているもの"
+                                  "（既存バグの扱い）だけ直して divergences.json に approved で記録し、それ以外は proposed で記録して"
+                                  "現行と同じ出力のまま残す。直したものは status を fixed、直さなかったものは wontfix にして note に理由を書く。"
+                                  "review.json のほかの項目（impl_hash など）は変えない。"})
+    # 6 レビュー: 3 実装が ✓ になったら出す（変異の前に。レビューで実装を直すと夜間の変異をやり直すことになるので）
+    for r in rows:
+        st = r["state"]
+        meta = load_slice(r["slice"])[0]
+        if (meta.get("mutate") and st["stages"][2] == stages.DONE and "verify" not in st["sh"]
+                and st["stages"][5] != stages.DONE and not st["fixes"]):
+            prev = st["review"] or {}
+            since = (f"前のレビュー（{prev['commit'][:7]}）からの差分（git diff {prev['commit']} -- <mutate のファイル>）を中心に"
+                     if prev.get("commit") else "")
+            items.append({"key": f"{r['slice']}/review", "slice": r["slice"], "kind": "review",
+                          "title": f"{r['slice']} をレビューする",
+                          "why": "レビューがまだない" if not prev else "前のレビューから実装が変わった",
+                          "todo": f"読むだけでコードは変えない。scripts/migrate.sh lint {r['slice']} を流して機械の指摘を見たうえで、"
+                                  f"{since}slice.json の mutate のファイルを docs/DEV_GUIDELINE.md と一般的なプラクティス"
+                                  "（IDOR、N+1、一括代入、生 SQL、hidden、置き場所、型注釈、例外の扱い、Laravel の標準の書き方）に照らして読む。"
+                                  f"結果を {stages.review_path(r['slice']).relative_to(ROOT)} に書く（形は /migrate-item の手順。"
+                                  f"impl_hash は {st['impl_hash']}）。"
+                                  "直せるものは action: fix（次の仕事になる）、判断が要るものは action: ask にして docs/handoff に問いを書く、"
+                                  "lint の指摘で直さなくてよいものは action: none と理由。指摘がなければ findings は空。"})
+    # 5 finalize: 夜間の 4 変異で生き残りが出た
+    for r in rows:
+        st = r["state"]
+        if r["failed"] or st["stages"][3] != stages.DONE or st["stages"][4] != stages.REDO:
+            continue
+        kind = "global" if r["slice"] == SHARED else "finalize"
+        items.append({"key": f"{r['slice']}/finalize", "slice": r["slice"], "kind": kind,
+                      "title": f"{r['slice']} の生き残った変異体を殺すか、理由を書く",
+                      "why": st["why"][4] + (f"（MSI は参考で {r['msi']}%）" if r["msi"] is not None else ""),
+                      "todo": "scripts/migrate.sh check <slice> --survivors が生き残りを流し直し、説明のないものを1件1行で出す"
+                              "（infection.log は読まない。実装は変えない。変えると夜間の変異からやり直しになる）。"
+                              "1件ずつ、シナリオかテストを足して殺す。" + (
+                                  "殺せないものだけ、等価（どの入力でも振る舞いが同じ）か外から見えない（HTTP の応答、DB、"
+                                  "外部への呼び出しに出ない）ことを確かめ、scripts/migrate.sh allow <slice> <key> "
+                                  "<equivalent|unobservable> <理由> で許可リストに載せる。出力が変わるのにテストで捕まえられないなら、"
+                                  "それはシナリオかテストの穴なので許可しない。" if gate["mode"] == "allowlist" else "")})
     # 取り込みで衝突して捨てられたコミットは、仕事がまだ残っていれば「付け直す」仕事にする。
     # 一から作り直すより、捨てられたコミットを主ツリーの先頭に cherry-pick して衝突を解くほうが安い。
     open_keys = {i["key"] for i in items}
@@ -431,7 +457,7 @@ def work_items():
         items[at + 1:at + 1] = conform
     # まだ実装のないスライス（照合で現行にある URL が target では 404）は、判断の反映より先に実装（fail）をする。
     # 判断の反映は小さな変更の段から始まるが、実装がなければ finish が通らず、試行と段を使い切るだけなので。
-    unbuilt = {r["slice"] for r in rows if r["status"] == "FAIL" and route_missing(r["slice"])}
+    unbuilt = {r["slice"] for r in rows if r["failed"] and route_missing(r["slice"])}
     decides = [i for i in items if i["kind"].startswith("decide-") and i["slice"] in unbuilt]
     items = [i for i in items if i not in decides]
     fail_at = max((n for n, i in enumerate(items) if i["kind"] == "fail"), default=len(items) - 1)
@@ -453,12 +479,14 @@ LADDER = [("sonnet", "medium"), ("opus", "high"), ("fable", "xhigh")]
 # 仕事の種類ごとの最初の段。手順が決まっていて機械的なものは下から、legacy を読んで考えるものは中から。
 START_RUNG = {
     "decide-approved": 0,  # target_expected を締める、小さな変更
-    "msi": 0,              # 生き残りの一覧に対してテストを足す
+    "finalize": 0,         # 生き残りの一覧に対してテストを足す
+    "review": 1,           # DEV_GUIDELINE に照らして読む（Opus）。読むだけ
+    "review-fix": 1,       # レビューの指摘を直す
     "decide-rejected": 1,  # legacy の挙動を読んで実装し直す
     "answer": 1,           # 問いへの人間の答えに従う
     "fail": 1,             # golden との違いの原因を legacy から探す
     "scenario": 1,         # シナリオを書いて採取する。後の全部の質を決める
-    "global": 2,           # （まだない）共通コードの作業。影響が広い
+    "global": 2,           # 共通コード（_shared）の失敗と finalize。影響が広い
     "rescue": 0,           # 捨てられたコミットを付け直して衝突を解く
     "rules": 1,            # 規則の変更の影響を全スライスで洗い出す。読むだけで直さない
     "rules-conform": 1,    # 変わった規則にスライスを合わせる
@@ -571,6 +599,10 @@ def next_item(args):
     halted = halted_slices()
     if not items:
         print("NEXT: なし（AI が進められる仕事はない。判断待ちや、AI が通せなかった仕事は status に出る）")
+        shq = sh_queue()
+        if shq:
+            print("sh の工程の待ち: " + "、".join(f"{k} {len(v)}" for k, v in shq.items())
+                  + "（数秒のものは scripts/migrate.sh refresh、変異は夜間に scripts/migrate.sh mutate --stale）")
     for slc, name in sorted(halted.items()):
         print(f"中断: {slc}（バグの問い {HANDOFF_REL}/{name} の答え待ち）")
     if not items:
@@ -590,14 +622,22 @@ def next_item(args):
     print(f"やること: {item['todo']}")
     if item["kind"] == "rules":
         print("ファイル: 各スライスの contracts/slices/<slice>/slice.json（mutate に target のファイル）、docs/DEV_GUIDELINE.md、contracts/policies.json")
+    elif item["kind"] in ("review", "review-fix"):
+        print(f"ファイル: {stages.review_path(item['slice']).relative_to(ROOT)}、docs/DEV_GUIDELINE.md、"
+              + "、".join(f"target/{f}" for f in meta["mutate"]))
     else:
         print(f"ファイル: contracts/slices/{item['slice']}/、" + "、".join(f"target/{f}" for f in meta["mutate"] + meta["tests"]))
-    legacy = legacy_brief(item["slice"], meta) if item["kind"] != "rules" else []
+    legacy = legacy_brief(item["slice"], meta) if item["kind"] not in ("rules", "review") else []
     if legacy:
         print("\n".join(legacy))
     elif meta.get("legacy_files"):
         print(f"現行: legacy/application/ の " + "、".join(meta["legacy_files"]))
-    print(f"確かめる: scripts/migrate.sh check {item['slice']} --fast（作業中）")
+    if item["kind"] == "review":
+        print(f"確かめる: scripts/migrate.sh lint {item['slice']}（機械の指摘）")
+    elif item["key"].endswith("/finalize"):
+        print(f"確かめる: scripts/migrate.sh check {item['slice']} --survivors（生き残りを流し直す）")
+    else:
+        print(f"確かめる: scripts/migrate.sh check {item['slice']}（照合と PHPUnit、数秒）")
     print(f"終える: scripts/migrate.sh finish {item['key']}")
     fb = f" --fallback-model {spec['fallback']}" if spec["fallback"] else ""
     print(f"実行: claude -p --model {spec['model']} --effort {spec['effort']}{fb} "
@@ -607,22 +647,23 @@ def next_item(args):
 
 
 def allow(args):
-    """生き残りを許可リストに載せる。key は check の出力の key=。生き残りの一覧は var/reports/<slice>/mutants.json。"""
+    """生き残りを許可リストに載せる。key は check の出力の key=。生き残りの一覧は工程の記録（scripts/stages.py の mutation_record）。"""
     if len(args) < 4:
         sys.exit("使い方: migrate.sh allow <slice> <key> <equivalent|unobservable> <理由...>\n"
                  + "\n".join(f"  {k}: {v}" for k, v in mutation_gate.REASONS.items()))
     slc, key, reason, why = args[0], args[1], args[2], " ".join(args[3:])
     load_slice(slc)
-    state = load_json(REPORTS_DIR / slc / "mutants.json", {}) or {}
+    state = stages.mutation_record(slc) or {}
     surv = [x for x in state.get("survivors", []) if x.get("key") == key]
     if not surv:
-        sys.exit(f"ALLOW: {slc} の生き残りに key={key} がない（scripts/migrate.sh check {slc} の出力の key= を使う）")
+        sys.exit(f"ALLOW: {slc} の生き残りに key={key} がない（scripts/migrate.sh check {slc} --survivors の出力の key= を使う）")
     path = mutation_gate.add_allowed(slc, surv[0], reason, why, datetime.now().strftime("%Y-%m-%d"))
     x = surv[0]
     print(f"ALLOWED: {key} {x['file']}:{x['line']} {x['mutator']}（{reason}）→ {path.relative_to(ROOT)}")
 
 
 def verify(*args):
+    """verify-slice.sh を流す。変異は渡したときだけ（既定は照合と PHPUnit だけ）。"""
     r = subprocess.run([str(ROOT / "scripts" / "verify-slice.sh"), *args], cwd=ROOT, capture_output=True, text=True)
     status = next((l.split(":", 1)[1].strip() for l in r.stdout.splitlines() if l.startswith("STATUS:")), "FAIL")
     return r, status
@@ -677,11 +718,14 @@ def shared_changed(base="HEAD"):
 
 
 def finish(args):
-    """検証して通ればコミットし、印を外す。検証は 1) 自分のスライス（既定の diff） 2) 共通のコードを変えていれば
-    _shared（diff） 3) 全スライスのゴールデン照合（HEAD のときから落ちていたものは数えない）。
-    シナリオを書く仕事（<slice>/scenario）は実装を禁じているので、採取すると自分のスライスの照合は必ず落ちる。
-    そのため自分のスライスの照合の失敗（と全スライスの照合の自分のスライスの分）は数えず、PHPUnit と
-    ほかのスライスを壊していないことだけを見る（問い 2026-12-19-シナリオの仕事のfinishが通らない の答え A）。"""
+    """検証して通ればコミットし、印を外す。長い処理は流さない（照合と PHPUnit だけ。変異は sh の工程）。
+    検証は 1) 自分のスライスの照合と PHPUnit 2) 共通のコードを変えていれば _shared の照合と PHPUnit
+    3) 全スライスのゴールデン照合（HEAD のときから落ちていたものは数えない）。仕事の種類で足すもの、減らすもの:
+    - <slice>/finalize: 生き残りの流し直し（check --survivors）で、説明のない生き残りが0件。実装は変えない
+    - <slice>/review: 読むだけなので target を変えていないこと、review.json がいまの実装のものであること。検証は流さない
+    - <slice>/scenario: 実装を禁じているので、採取すると自分のスライスの照合は必ず落ちる。そのため自分のスライスの
+      照合の失敗（と全スライスの照合の自分のスライスの分）は数えず、PHPUnit とほかのスライスを壊していないことだけを見る
+      （問い 2026-12-19-シナリオの仕事のfinishが通らない の答え A）"""
     peek = "--peek" in args
     args = [a for a in args if a != "--peek"]
     if not args:
@@ -690,30 +734,61 @@ def finish(args):
     slc = key.split("/")[0]
     # シナリオを書いたあとは work_items から消えるので、種類は key から見る
     scenario_item = slc != SHARED and key == f"{slc}/scenario"
+    review_item = key == f"{slc}/review"
+    finalize_item = key == f"{slc}/finalize"
     item = next((i for i in work_items() if i["key"] == key), None)
     title = item["title"] if item else key
-    r, status = verify(slc)
-    print(r.stdout.strip())
-    if status not in ("PASS", "PENDING_CAPTURE"):
-        summ = load_json(REPORTS_DIR / slc / "summary.json", {}) or {}
-        if not (scenario_item and (summ.get("phpunit") or {}).get("ok")):
-            sys.exit(f"FINISH: 検証が通らないのでコミットしない（{status}）。印は残す")
-        print("FINISH: シナリオの仕事なので、自分のスライスの照合の失敗は数えない（PHPUnit は通った）")
-    if slc != SHARED and shared_changed():
-        r, st2 = verify(SHARED)
-        print("\n".join(l for l in r.stdout.splitlines() if l.startswith(("MUTATION", "  ESCAPED", "  UNCOVERED", "STATUS", "  照合"))).replace("STATUS:", "STATUS(_shared):"))
-        if st2 not in ("PASS", "PENDING_CAPTURE"):
-            sys.exit(f"FINISH: 共通のコード（_shared）の検証が通らないのでコミットしない（{st2}）。印は残す")
-    now_all = golden_all()
-    # コミットのあとの基準（HEAD で落ちている照合）には自分のスライスの分も含めるので、now_all は残す
-    now = {f for f in now_all if not f.startswith(f"{slc}/")} if scenario_item else now_all
-    base = golden_baseline() if now else set()
-    new = sorted(now - base)
-    print(f"GOLDEN_ALL: 落ちたシナリオ {len(now)} 件（前から {len(now & base)} 件、新しく {len(new)} 件）")
-    for f in new[:10]:
-        print(f"  NEW_FAIL: {f}")
-    if new:
-        sys.exit("FINISH: ほかのスライスの照合を新しく壊したのでコミットしない。印は残す")
+    now_all = set()
+    if review_item:
+        meta = load_slice(slc)[0]
+        files = [f"target/{f}" for f in meta["mutate"]]
+        touched = (git("diff", "--name-only", "HEAD", "--", "target").stdout.strip()
+                   or git("ls-files", "--others", "--exclude-standard", "--", "target").stdout.strip())
+        if touched:
+            sys.exit(f"FINISH: レビューは読むだけ。target を変えている（{touched.splitlines()[0]} など）のでコミットしない。"
+                     f"git checkout -- target で戻す。直すことは review.json の findings に action: fix で書く。印は残す")
+        rv = stages.review(slc)
+        bad = []
+        if not rv:
+            bad.append(f"{stages.review_path(slc).relative_to(ROOT)} がない")
+        else:
+            if rv.get("impl_hash") != stages.impl_hash(slc, meta):
+                bad.append(f"impl_hash がいまの実装（{stages.impl_hash(slc, meta)}）と違う")
+            for n, f in enumerate(rv.get("findings", [])):
+                miss = [k for k in ("rule", "where", "what", "action") if not f.get(k)]
+                if miss or f.get("action") not in ("fix", "ask", "none"):
+                    bad.append(f"findings[{n}] に {', '.join(miss) or 'action（fix / ask / none）'} がない")
+        if bad:
+            sys.exit("FINISH: review.json の形が合わないのでコミットしない（" + "。".join(bad[:5]) + "）。印は残す")
+        print(f"FINISH: レビュー {len(rv.get('findings', []))} 件（直す {len(stages.open_fixes(rv))} 件）")
+    else:
+        r, status = verify(slc)
+        print(r.stdout.strip())
+        if status not in ("PASS", "PENDING_CAPTURE"):
+            summ = load_json(REPORTS_DIR / slc / "summary.json", {}) or {}
+            if not (scenario_item and (summ.get("phpunit") or {}).get("ok")):
+                sys.exit(f"FINISH: 検証が通らないのでコミットしない（{status}）。印は残す")
+            print("FINISH: シナリオの仕事なので、自分のスライスの照合の失敗は数えない（PHPUnit は通った）")
+        if finalize_item:
+            r, st3 = verify(slc, "--mutation", "recheck")
+            print("\n".join(l for l in r.stdout.splitlines() if l.startswith(("MUTATION", "GATE", "  ESCAPED", "  UNCOVERED", "  注意"))))
+            if st3 not in ("PASS", "PENDING_CAPTURE"):
+                sys.exit("FINISH: 説明のない生き残りが残っている（上の行）のでコミットしない。印は残す")
+        if slc != SHARED and shared_changed():
+            r, st2 = verify(SHARED)
+            print("\n".join(l for l in r.stdout.splitlines() if l.startswith(("STATUS", "  照合", "PHPUNIT"))).replace("STATUS:", "STATUS(_shared):"))
+            if st2 not in ("PASS", "PENDING_CAPTURE"):
+                sys.exit(f"FINISH: 共通のコード（_shared）の検証が通らないのでコミットしない（{st2}）。印は残す")
+        now_all = golden_all()
+        # コミットのあとの基準（HEAD で落ちている照合）には自分のスライスの分も含めるので、now_all は残す
+        now = {f for f in now_all if not f.startswith(f"{slc}/")} if scenario_item else now_all
+        base = golden_baseline() if now else set()
+        new = sorted(now - base)
+        print(f"GOLDEN_ALL: 落ちたシナリオ {len(now)} 件（前から {len(now & base)} 件、新しく {len(new)} 件）")
+        for f in new[:10]:
+            print(f"  NEW_FAIL: {f}")
+        if new:
+            sys.exit("FINISH: ほかのスライスの照合を新しく壊したのでコミットしない。印は残す")
     changed_q = (git("diff", "--name-only", "--relative", "-z", "HEAD", "--", HANDOFF_REL).stdout.split("\0")
                  + git("ls-files", "--others", "--exclude-standard", "-z", "--", HANDOFF_REL).stdout.split("\0"))
     changed_q = [ROOT / f for f in changed_q if f]
@@ -725,6 +800,12 @@ def finish(args):
     paths = [f"contracts/slices/{slc}", "target", HANDOFF_REL]
     if slc == SHARED:
         paths = ["contracts/slices", "target", HANDOFF_REL]
+    if review_item:
+        rv = stages.review(slc)
+        rv["commit"] = git("rev-parse", "HEAD").stdout.strip()  # 読んだ版。次のレビューが差分を読む起点
+        rv.setdefault("reviewed_at", datetime.now().strftime("%Y-%m-%d"))
+        write_json(stages.review_path(slc), rv)
+        paths = [str(stages.review_path(slc).relative_to(ROOT)), HANDOFF_REL]
     if slc != SHARED and not rules.slice_meta(slc).get("rules_version"):
         rules.stamp([slc])  # 初めての finish: いまの規則で作ったスライスとして印を付ける
     git("add", "-A", "--", *paths, check=True)
@@ -733,7 +814,8 @@ def finish(args):
     else:
         git("commit", "-q", "-m", f"ai-workflow: {title}\n\nItem: {key}", check=True)
         sha = git("rev-parse", "HEAD").stdout.strip()
-        write_json(baseline_path(sha), {"failures": sorted(now_all), "at": time.time()})
+        if not review_item:
+            write_json(baseline_path(sha), {"failures": sorted(now_all), "at": time.time()})
         print(f"FINISH: コミットした {sha[:7]}")
     m = re.search(r"/rescue-([0-9a-f]{7,})$", key)
     if m:  # 付け直しで直ると rescue の仕事は work_items から消えるので、item ではなく key から記録する
@@ -823,61 +905,47 @@ def replay(args):
     print(f"=== {'同じ' if same else '違う'}（mode={sc['mode']}{', ' + sc['divergence_id'] if sc.get('divergence_id') else ''}）")
 
 
-BOARD_KIND = {"scenario": "シナリオを書く", "fail": "実装", "decide-approved": "判断の反映", "decide-rejected": "判断の反映",
-              "answer": "答えの反映", "msi": "変異を殺す", "rules": "規則の洗い出し", "rules-conform": "規則に合わせる",
-              "rescue": "付け直し"}
+def sh_queue(rows=None) -> dict:
+    """いま流せる sh の工程 {工程: [スライス]}（scripts/stages.py の sh）。"""
+    rows = rows if rows is not None else collect()[2]
+    out = {}
+    for r in rows:
+        for step in r["state"]["sh"]:
+            out.setdefault(SH_STEP[step], []).append(r["slice"])
+    return out
+
+
+SH_STEP = {"golden": "採取", "verify": "照合", "lint": "lint", "mutate": "変異"}
+
+
+def display_width(text: str) -> int:
+    import unicodedata
+    return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in text)
 
 
 def board(args):
-    """スライスごとに、進め方の工程のどれが済んだかを TSV で出す（Excel にそのまま貼れる）。"""
+    """スライスごとの6工程の状態（✓ 済、再 再実行が必要、空欄 未着手）と、右端に「判断待ち」か「中断」。
+    既定は端末で揃えて見る形、--tsv は Excel に貼れる形。"""
     pending_, unreflected, rows, _ = collect()
-    rows = {r["slice"]: r for r in rows}
-    items = work_items()
     halted = halted_slices()
-    rcur, runchecked, rimpacted = rules.stale()
-    head = ["スライス", "1 シナリオ", "2 採取", "3 実装", "4 人間の判断", "5 反映", "6 変異", "7 規則の版", "完了",
-            "照合", "MSI", "次の AI の仕事", "止まっている理由"]
-    print("\t".join(head))
-    for s in all_slices():
-        meta, golden, divs = load_slice(s)
-        r = rows.get(s, {})
-        mine = [i for i in items if i["slice"] == s]
-        kinds = {i["kind"] for i in mine}
-        proposed = sum(1 for d in divs.values() if d.get("decision") == "proposed")
-        unref = [did for did, _ in unreflected if did.startswith(f"DIV-{s[:3]}-")]
-        msi = r.get("msi")
-        if r.get("status") == "未検証":
-            impl = mut = "未検証"
-        else:
-            impl = "済" if r.get("status") == "PASS" else "未"
-            mut = "未検証" if msi is None else ("未" if "msi" in kinds else "済")
-        rv = meta.get("rules_version")
-        rule = "-" if not rv else "済" if rv == rcur else "未（直す）" if s in rimpacted else "未（洗い出し）"
-        cols = ["済" if meta["scenarios"] and "scenario" not in kinds else "未",
-                "未" if r.get("stale") or not golden else "済",
-                impl,
-                f"待ち {proposed}件" if proposed else "済",
-                "未" if unref or kinds & {"decide-approved", "decide-rejected", "answer"} else "済",
-                mut, rule]
-        done = all(c in ("済", "-") for c in cols)
-        why = []
-        if s in halted:
-            why.append(f"中断: バグの問い {halted[s]} の答え待ち")
-        if proposed:
-            why.append("人間の判断待ち（/decide）")
-        if "未検証" in cols and not mine:
-            why.append("検証の結果がない（check か夜間の検証が要る）")
-        if rule.startswith("未（洗い出し"):
-            why.append("全体の仕事「規則の洗い出し」待ち")
-        elif not done and not mine and not proposed and s not in halted and "未検証" not in cols:
-            why.append("仕事が出ていない")
-        print("\t".join([s] + cols + ["済" if done else "未", f"{r.get('status', '未検証')}",
-                                       "-" if msi is None else f"{msi:g}",
-                                       "、".join(BOARD_KIND.get(i["kind"], i["kind"]) for i in mine) or "-",
-                                       "。".join(why) or "-"]))
-    shared = [i for i in items if i["slice"] == SHARED]
-    if shared:
-        print("\t".join(["全体"] + ["-"] * 10 + ["、".join(BOARD_KIND.get(i["kind"], i["kind"]) for i in shared), "-"]))
+    waiting = {s for s in all_slices() + [SHARED]
+               if any(d.get("decision") == "proposed" for d in load_slice(s)[2].values())}
+    for q in inbox_questions():
+        if not q["answer"]:
+            waiting.add(q["slice"])
+    head = ["スライス"] + stages.STAGES + ["状態"]
+    table = [head]
+    for r in rows:
+        s = r["slice"]
+        flag = "中断" if s in halted else "判断待ち" if s in waiting else ""
+        table.append([s] + r["state"]["stages"] + [flag])
+    if "--tsv" in args:
+        for row in table:
+            print("\t".join(row))
+        return
+    widths = [max(display_width(row[i]) for row in table) for i in range(len(head))]
+    for row in table:
+        print("  ".join(c + " " * (widths[i] - display_width(c)) for i, c in enumerate(row)).rstrip())
 
 
 def main():

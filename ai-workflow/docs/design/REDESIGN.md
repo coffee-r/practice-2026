@@ -411,3 +411,24 @@ fsync、synchronous_commit、full_page_writes をすべて off にして比べ�
   - 確かめたこと（スロット9、`EA_MUTATION_GATE=allowlist`）: 全スライスの full で、生き残りのない S06、S08、S15 だけが通り、ほかは説明のない生き残りで落ちる（S02 は q=%25 で落ちたまま）。ServiceCategory の等価の行を書き換えた diff は、割合では 66.67% で落ち、allowlist では書き換えた行の新しい鍵が説明なしで落ちる（2回目のキャッシュでも同じ）。上に1行足しても許可の鍵は変わらない（Infection の ID は変わった）。不正な reason、空の理由、ない鍵、覆われていない変異体は allow が断る。手で入れた形の合わない許可と古い許可は数えずに注意を出す。next --peek と status --all に「殺すか理由を書く」の仕事が14件と列が出る。既定（msi）に戻すと全部これまでどおり通る。
   - 未確認: 本物のループで AI が「殺すか理由を書く」を進めたときに、穴を等価と書いて逃げないか（理由の質）。夜間の verify-all を allowlist で通しで流すこと。
   - 人間が決めること: 切り替えるか（`提案:` のコミットで AGENTS.md の完了の条件と policies.json の `mutation_gate`）。許可の多さの目安 15% でよいか。
+
+## 工程の作り直し（2026-12-19）
+
+困っていたこと: スライスがどの工程にいるか分かりにくい（board の列が13）。finish の中で diff の変異を流し、セッションが待つ（5分を超えるとプロンプトキャッシュが切れる）。ガイドライン違反（request->all()、生 SQL、hidden、IDOR、N+1、置き場所、型注釈）はゴールデンと変異では見つからない。nightly.sh の名前が「いつ」で「何を」になっていない。検証の結果がないスライス（S14〜S16）は next が仕事を出さず、放置される。
+
+工程（合意済み。表は docs/SCRIPTS.md の「スライスの工程」）: 1 シナリオ（AI）、2 採取（sh）、3 実装（AI）、4 変異（sh）、5 finalize（AI）、6 レビュー（AI、Opus）。状態は ✓ / 再 / 空欄。
+
+決めたこと:
+- AI のセッションでは推論と長い処理を混ぜない。finish は照合と PHPUnit だけ（数秒）。diff の変異（変えた行だけ、`--git-diff-lines` とコンテナの git の差し替え）はやめた。代わりに 5 finalize で生き残りだけを `--id` で流し直す（`check --survivors`、recheck）。実装が同じなら Infection の ID も同じなので、流し直しで足りる。
+- 変異の全体は夜間に sh で流す（`scripts/migrate.sh mutate --stale --until HH:MM`）。会社のコードでは1コントローラーで1時間かかることもあるので、1スライスずつ流して結果をすぐ保存し、前回かかった時間で `--until` までに終わらないものには入らない。いつ流すかは利用者が cron などで決める（このプロジェクトに定時の設定は置かない）。nightly.sh は消した。
+- 数秒で終わる sh の工程（採取、照合、lint）は夜を待たない。`scripts/migrate.sh refresh` が結果の古いものだけを流し、ループは仕事を取る前に毎回流す。これで検証の結果がないスライスも放置されない（S14〜S16 は照合が通り、3 が ✓ になった）。主ツリーのスロット0で流す（worker のスロットのコンテナは worker の作業ツリーを見ているため）。DB は初期化しない。
+- 結果の新しさはハッシュで見る。4 と 6 は実装のハッシュ（`slice.json` の mutate のファイル。`stages.impl_hash`）、照合は入力のハッシュ（`ea.input_hash`、summary.json に書く）。テストを足しても 4 は再にならない（5 で足したテストのたびに全体をやり直さないため）。代わりにテストを消して殺せなくなった変異体は、次に実装が変わるまで見つからない。
+- 4 と 5 の結果は `$GIT_COMMON_DIR/ai-workflow/stages/<slice>/mutation.json`（作業ツリーをまたいで共有）。この仕組みより前の結果（var/reports/<slice>/mutants.json）は実装が同じか分からないので 4 を再として読む。夜間の変異は主ツリーで流し、流しているあいだに入力が変わったら結果を捨てる（取り込みが入っても誤った結果を残さない）。
+- 6 レビュー: まず `scripts/migrate.sh lint`（PHPStan + Larastan level 6 と grep）が機械で拾い、Opus が残りを DEV_GUIDELINE と一般的なプラクティスに照らして読む。読むだけで、結果は `contracts/slices/<slice>/review.json`（impl_hash、findings。commit は finish が書き、次のレビューは前のレビューからの差分を読む）。直すものは `review-fix` の仕事、判断が要るものは申し送り。finish は target を変えていないことと review.json の形だけを見る。
+- レビューは 3 が ✓ になったら出す（4 の前）。レビューで実装を直すと夜間の変異をやり直すことになるので。夜間の変異も、レビューが済んで直す指摘のないスライスから流す。
+- 仕事の順: 規則の洗い出し → 判断の反映 → 3 の失敗 → 答えの反映 → レビューの直し → レビュー → finalize。人間の答えをレビューより先に反映する。
+- lint の置き場所の検査: どのスライスの mutate にもない app/ のファイル（User、UserSetting などのモデル）は _shared の lint で見る。最初の lint で、UserSetting のパスワード系カラム（password、google_token、caldav_password）に hidden がないこと、app/Services と app/Support が置き場所の規則の外にあることが見つかった（レビューの仕事で扱う）。
+- PHPStan と Larastan は DEV_GUIDELINE の選定基準（スター1.0k以上、1年以内のリリース、クールダウン7日）で入れた: larastan/larastan v3.16.0（2026-12-04）、phpstan/phpstan 2.4.0（2026-12-04）。target/composer.json に `config.policy.cooldown.period: "7 days"`（Composer 2.11）を入れた。N+1 をテストで捕まえる（`Model::preventLazyLoading()`）のは入れない（人間の判断）。
+- board は6工程と右端（判断待ち / 中断）だけにした。既定は端末で揃えて見る形、`--tsv` で Excel に貼れる形。
+
+実測（このリポジトリ）: refresh の初回（照合17、lint 14）43秒。lint 1スライス約2秒。S08 の変異の全体 11秒（48変異体）。S11 の生き残り6件の流し直し 7秒。

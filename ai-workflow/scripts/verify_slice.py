@@ -1,21 +1,19 @@
 #!/usr/bin/env python3
 """スライスの検証: ゴールデンとの一致、PHPUnit、ミューテーションテスト。
 
-使い方: verify-slice.sh <slice>|_shared [--mutation off|diff|full] [--base <ref>] [--http] [--no-cache]
+使い方: verify-slice.sh <slice>|_shared [--mutation off|full|recheck] [--http] [--no-cache]
        verify-slice.sh --golden-all   全スライスのゴールデン照合だけ（約1秒。finish が使う）
-  --mutation diff（既定）  1) base から変えた行（mutate のファイルの中）だけを変異させる。
-                           2) 前回の生き残り（var/reports/<slice>/mutants.json）を Infection の --id で流し直す。
-                           テストだけを変えたときは 2) だけになる（全部の変異には倒れない）。
-  --mutation full          mutate の全ファイル。結果は生き残りの一覧の基準になる（夜間と、入力が変わったとき）
-  --mutation off           一致確認と PHPUnit だけ（数秒）
-  --base                   diff の基準。既定は環境変数 EA_DIFF_BASE、なければ HEAD（未コミットの変更が対象）
+  --mutation off（既定）   一致確認と PHPUnit だけ（数秒）。AI のセッションと finish はこれだけを使う
+  --mutation full          mutate の全ファイルを変異させる（4 の工程。sh が夜間に流す: scripts/migrate.sh mutate --stale）。
+                           結果は工程の記録（scripts/stages.py の mutation.json）になり、実装のハッシュに結び付く
+  --mutation recheck       最後の full の生き残りだけを Infection の --id で流し直す（5 finalize。生き残りの数だけ時間がかかる）。
+                           実装が full のときから変わっていれば失敗にする（full からやり直す）
   --http                   一致確認を、PHPUnit の中（tests/Golden）でなく HTTP で target のサーバーに対して行う。
                            スロットの DB を初期化する。PHPUnit の照合を疑うときだけ使う
-  --no-cache               入力のハッシュが前回と同じでも変異を流す
+  --no-cache               入力のハッシュが前回と同じでも full を流す
 
-キャッシュ: 変異の結果は入力（mutate のファイル、テスト、slice.json、golden.json、divergences.json。ea.input_hash）の
-ハッシュに結び付ける。full は $GIT_COMMON_DIR/ai-workflow/cache/mutation/ に置き、作業ツリーをまたいで使い回す。
-diff は前回と入力が同じなら流さない。
+キャッシュ: full の結果は入力（mutate のファイル、テスト、slice.json、golden.json、divergences.json。ea.input_hash）の
+ハッシュに結び付け、$GIT_COMMON_DIR/ai-workflow/cache/mutation/ に置いて作業ツリーをまたいで使い回す。
 
 _shared: 共通のコード（contracts/slices/_shared/slice.json の mutate）の持ち主。スライスの変異には入れない。
 全テストと全スライスのゴールデン照合で殺す。照合が落ちているスライスは、初回のテスト実行が止まるので殺すのに使わない
@@ -25,7 +23,8 @@ _shared: 共通のコード（contracts/slices/_shared/slice.json の mutate）�
 13スライスで同じ結果になることを確かめてから置き換えた（docs/design/REDESIGN.md の進み具合）。
 
 標準出力は10〜20行。生き残った変異体は1件1行で出す（infection.log は読まなくてよい）。
-詳細は var/reports/<slice>/ にあり、失敗したときだけ読む。
+詳細は var/reports/<slice>/ にあり、失敗したときだけ読む。summary.json には入力と実装のハッシュを書く
+（scripts/stages.py が結果の新しさを見る）。
 STATUS は PASS / FAIL / PENDING_CAPTURE（ゴールデン未採取のシナリオがあり、ほかは通った）。
 """
 
@@ -41,6 +40,7 @@ import xml.etree.ElementTree as ET
 from ea import (ROOT, REPORTS_DIR, SHARED, TARGET_BASE, all_slices, http_call, input_hash, load_json, load_slice,
                 scenarios_hash, sh, shared_state_dir, write_json)
 from mutation_gate import enclosing_method, gate_config, judge, mutant_key
+from stages import impl_hash, mutation_record, write_mutation_record
 
 MIN_MSI = float(os.environ.get("EA_MIN_MSI", "85"))
 THREADS = os.environ.get("EA_TEST_THREADS", "8")
@@ -159,62 +159,18 @@ def run_phpunit(slices, tests, report_dir, tag="phpunit", extra_env=None):
     return golden, {"ok": ok, "passed": passed, "failed": len(failed), "failed_tests": failed[:10]}
 
 
-def changed_files(base: str):
-    """base からの変更（未コミットと未追跡を含む）。target/ からの相対パス。"""
-    out = set()
-    for cmd in (["git", "diff", "--name-only", "--relative", base, "--", "."], ["git", "ls-files", "--others", "--exclude-standard", "."]):
-        r = subprocess.run(cmd, cwd=ROOT / "target", capture_output=True, text=True, check=True)
-        out.update(line.strip() for line in r.stdout.splitlines() if line.strip())
-    return out
-
-
-def line_diff(base: str, files):
-    """files の base からの変更を unified=0 の diff で返す（target/ からの相対パス。未追跡は全行が追加）。"""
-    tracked = set(subprocess.run(["git", "ls-files", "--", *files], cwd=ROOT / "target", capture_output=True, text=True).stdout.split())
-    parts = []
-    if tracked:
-        parts.append(subprocess.run(["git", "diff", "--no-color", "--no-ext-diff", "--unified=0", "--relative", base, "--", *sorted(tracked)],
-                                    cwd=ROOT / "target", capture_output=True, text=True).stdout)
-    for f in sorted(set(files) - tracked):
-        parts.append(subprocess.run(["git", "diff", "--no-index", "--no-color", "--unified=0", "/dev/null", f],
-                                    cwd=ROOT / "target", capture_output=True, text=True).stdout)
-    text = "".join(parts)
-    added = sum(int(m.group(2) or 1) for m in re.finditer(r"^@@ [^+]*\+(\d+)(?:,(\d+))? @@", text, re.M))
-    return text, added
-
-
-# コンテナには .git が見えないので、Infection の --git-diff-lines が呼ぶ git を差し替える。
-# ホストで作った diff（stdin で渡す）を返すだけ。Infection が使うのは rev-parse、merge-base、diff の3つ。
-GIT_SHIM = r"""#!/bin/sh
-case "$*" in
-  *rev-parse*) echo /var/www/html ;;
-  *merge-base*) exit 1 ;;
-  *--name-only*) sed -n 's#^+++ b/##p' "$EA_DIFF_FILE" ;;
-  *" diff "*) cat "$EA_DIFF_FILE" ;;
-  *) exit 1 ;;
-esac
-"""
-
-
-def infection(files, report_dir, tag, golden_slices, extra="", diff_text=None):
+def infection(files, report_dir, tag, golden_slices, extra=""):
     """Infection を流し、JSON の結果を返す。ログは report_dir/infection-<tag>.{json,log}。
     golden_slices: 初回のテスト実行と変異体を殺すのに使うゴールデン照合のスライス。ほかのスライスの照合が
     落ちていても（判断待ちや、直している最中）、このスライスの変異を止めないように絞る。"""
     tmp = f"/tmp/ea-inf-{tag}-{os.getpid()}"
-    prep = ""
-    if diff_text is not None:
-        prep = (f"mkdir -p {tmp}.bin && cat > {tmp}.diff && "
-                f"printf '%s' '{GIT_SHIM.replace(chr(39), chr(39) + chr(92) + chr(39) + chr(39))}' > {tmp}.bin/git && chmod +x {tmp}.bin/git && "
-                f"export PATH={tmp}.bin:$PATH EA_DIFF_FILE={tmp}.diff && ")
-        extra += " --git-diff-lines --git-diff-base=HEAD"
-        files = []  # 位置引数とは併用できない。diff に mutate のファイルだけを入れて絞る
     cmd = (
-        f"{prep}php -d pcov.enabled=1 ./vendor/bin/infection {' '.join(files)} "
+        f"php -d pcov.enabled=1 ./vendor/bin/infection {' '.join(files)} "
         f"--threads={THREADS} --only-covering-test-cases --no-progress --show-mutations "
         f"--logger-json={tmp}.json --logger-text={tmp}.log --min-msi=0 --min-covered-msi=0 {extra}; "
-        f"rc=$?; echo '@@JSON@@'; cat {tmp}.json 2>/dev/null; rm -rf {tmp}.json {tmp}.log {tmp}.diff {tmp}.bin; exit $rc"
+        f"rc=$?; echo '@@JSON@@'; cat {tmp}.json 2>/dev/null; rm -rf {tmp}.json {tmp}.log; exit $rc"
     )
-    r = dc_exec(cmd, env={"EA_GOLDEN_SLICES": ",".join(golden_slices)}, input_text=diff_text)
+    r = dc_exec(cmd, env={"EA_GOLDEN_SLICES": ",".join(golden_slices)})
     out, _, js = r.stdout.partition("@@JSON@@")
     (report_dir / f"infection-{tag}.log").write_text(out + r.stderr, encoding="utf-8")
     try:
@@ -270,121 +226,64 @@ def full_result(state, mutate, cached=False):
             "total": state["total"], "survivors": surv, "cached": cached}
 
 
-def mutation(meta, mode, base, report_dir, golden_slices, slice_id, use_cache=True):
+def mutation(meta, mode, report_dir, golden_slices, slice_id, use_cache=True):
     # テストは絞らない。テストのパスを Infection に渡すと、そのテストが通らない行の変異体が黙って除かれる。
     # 速さは --only-covering-test-cases（変異した行を通るテストだけを流す）で確保する。
     if mode == "off":
         return {"ok": True, "mode": "off", "skipped": "off"}
-    state_path = report_dir / "mutants.json"
-    state = load_json(state_path, {}) or {}
     mutate = list(meta["mutate"])
-    h = input_hash(slice_id, meta)
     if not mutate:
         return {"ok": True, "mode": mode, "skipped": "mutate が空", "survivors": []}
-    if state.get("files") is not None and sorted(state["files"]) != sorted(mutate):
-        # mutate が変わった（共通のコードを _shared に移した等）。前回の full の数は使えない
-        state = {"survivors": [s for s in state.get("survivors", []) if s["file"] in mutate]}
+    h, imp = input_hash(slice_id, meta), impl_hash(slice_id, meta)
 
     if mode == "full":
         cp = cache_path(slice_id, h)
         cached = load_json(cp) if use_cache else None
         if cached:
-            state = {**cached, "checked_hash": h}
-            write_json(state_path, state)
+            state = {**cached, "impl_hash": imp}
+            write_mutation_record(slice_id, state)
+            write_json(report_dir / "mutants.json", state)
             return full_result(state, mutate, cached=True)
+        t0 = time.time()
         data, initial_failed = infection(mutate, report_dir, "full", golden_slices)
         if data is None:
             return {"ok": False, "mode": "full", "initial_tests_failed": initial_failed, "survivors": [], "notes": ["Infection が結果を出さなかった"]}
         st = data["stats"]
-        state = {"at": time.time(), "files": mutate, "total": st["totalMutantsCount"],
-                 "uncovered": st["notCoveredCount"], "survivors": survivors_of(data), "input_hash": h}
+        state = {"at": time.time(), "seconds": round(time.time() - t0), "files": mutate, "total": st["totalMutantsCount"],
+                 "uncovered": st["notCoveredCount"], "survivors": survivors_of(data), "input_hash": h, "impl_hash": imp}
+        if impl_hash(slice_id, meta) != imp or input_hash(slice_id, meta) != h:
+            # 流しているあいだに実装かテストが変わった（取り込みが入った）。この結果はどの版のものとも言えない
+            return {"ok": False, "mode": "full", "survivors": [], "notes": ["流しているあいだに入力が変わったので結果を捨てた"]}
         write_json(cp, state)
-        state["checked_hash"] = h
-        write_json(state_path, state)
-        # これまでの読み手（status）のために、同じ名前でも置く
+        write_mutation_record(slice_id, state)
+        write_json(report_dir / "mutants.json", state)
         write_json(report_dir / "infection-summary.json", data)
         return full_result(state, mutate)
 
-    # diff: 1) 前回の生き残りを --id で流し直す 2) 変えた行だけを変異
-    result = {"ok": True, "mode": "diff", "survivors": [], "rechecked": 0, "newly_killed": 0}
-    notes = []
-    if use_cache and state.get("total") and state.get("checked_hash") == h:
-        base_surv = [s for s in state["survivors"] if not s.get("from_diff")]
-        msi, cov = msi_of(state["total"], len(base_surv), sum(1 for s in base_surv if s["kind"] == "uncovered"))
-        result.update({"skipped": "入力が前回の変異のときと同じ（キャッシュ）", "msi": msi, "covered_msi": cov,
-                       "total": state["total"], "survivors": [s for s in state["survivors"] if s["file"] in mutate],
-                       "ok": True})
-        # 前回の diff の結果をそのまま返す（同じ入力を2回流すと変えた行の判定が消えて通っていたのを防ぐ）
-        last = state.get("last_diff")
-        if last:
-            result.update(last)
-            if last["diff_total"] and (last["diff_msi"] < MIN_MSI or last["diff_covered_msi"] < MIN_MSI):
-                result["ok"] = False
-        return result
-    old = [s for s in state.get("survivors", []) if s["file"] in mutate]
+    # recheck: 最後の全体の結果の生き残りだけを --id で流し直す（5 finalize で足したテストが殺したかを見る）。
+    # 実装が同じなら Infection の ID も同じ。実装が変わっていれば全体からやり直す（4 の工程、夜間）
+    rec = mutation_record(slice_id)
+    if not rec or rec.get("impl_hash") != imp:
+        return {"ok": False, "mode": "recheck", "survivors": [],
+                "notes": ["変異の全体の結果がいまの実装のものでない（4 の工程。scripts/migrate.sh mutate --stale か check --full）"]}
+    old = [s for s in rec.get("survivors", []) if s["file"] in mutate]
+    killed = 0
     if old:
         ids = " ".join(f"--id={s['id']}" for s in old)
-        files = sorted({s["file"] for s in old})
-        data, initial_failed = infection(files, report_dir, "recheck", golden_slices, extra=ids)
+        data, initial_failed = infection(sorted({s["file"] for s in old}), report_dir, "recheck", golden_slices, extra=ids)
         if data is None:
-            return {"ok": False, "mode": "diff", "initial_tests_failed": initial_failed, "survivors": old, "notes": ["Infection が結果を出さなかった"]}
+            return {"ok": False, "mode": "recheck", "initial_tests_failed": initial_failed, "survivors": old, "notes": ["Infection が結果を出さなかった"]}
         detected = {m["id"] for k in DETECTED for m in data.get(k, [])}
-        still = {m["id"]: k for k in ("escaped", "uncovered") for m in data.get(k, [])}
-        keep = []
-        for s in old:
-            if s["id"] in detected:
-                result["newly_killed"] += 1
-            elif s["id"] in still:
-                s["kind"] = still[s["id"]]
-                s.pop("stale", None)
-                keep.append(s)
-            elif not s.get("from_diff"):
-                # ファイルが変わって ID が消えた（ID は行の位置で決まる）。数からは外さず、次も流し直す。
-                # 元に戻れば見つかる。戻らなければ夜間の full で数え直す
-                s["stale"] = True
-                keep.append(s)
-            # 変えた行から出た生き残りの ID が消えたら、その行はもうない。捨てる
-        result["rechecked"] = len(old)
-        state["survivors"] = keep + [s for s in state.get("survivors", []) if s not in old]
-        state["uncovered"] = sum(1 for s in state["survivors"] if s["kind"] == "uncovered")
-        write_json(state_path, state)
-
-    changed = [f for f in mutate if f in changed_files(base)]
-    diff_text, added = line_diff(base, changed) if changed else ("", 0)
-    if added:
-        data, initial_failed = infection(changed, report_dir, "diff", golden_slices, diff_text=diff_text)
-        if data is None:
-            return {"ok": False, "mode": "diff", "initial_tests_failed": initial_failed, "survivors": [], "notes": ["Infection が結果を出さなかった"]}
-        st = data["stats"]
-        new = survivors_of(data)
-        dmsi, dcov = msi_of(st["totalMutantsCount"], len(new), st["notCoveredCount"])
-        result.update({"lines": added, "files": changed, "diff_total": st["totalMutantsCount"], "diff_msi": dmsi,
-                       "diff_covered_msi": dcov, "diff_survivors": new})
-        state["last_diff"] = {k: result[k] for k in ("lines", "files", "diff_total", "diff_msi", "diff_covered_msi", "diff_survivors")}
-        # 変えた行の生き残りは、次の --id の流し直しの対象にする（数は夜間の full で数え直す）
-        known = {s["id"] for s in state.get("survivors", [])}
-        state.setdefault("survivors", []).extend({**s, "from_diff": True} for s in new if s["id"] not in known)
-        if state.get("total"):
-            write_json(state_path, state)
-        if st["totalMutantsCount"] and (dmsi < MIN_MSI or dcov < MIN_MSI):
-            result["ok"] = False
-    else:
-        state.pop("last_diff", None)
-        notes.append(f"変えた行なし（{base} から）" if not changed else "変えた行は削除だけ")
-
-    if state.get("total"):
-        state["checked_hash"] = h
-        write_json(state_path, state)
-        base_surv = [s for s in state["survivors"] if not s.get("from_diff")]
-        msi, cov = msi_of(state["total"], len(base_surv), sum(1 for s in base_surv if s["kind"] == "uncovered"))
-        result.update({"msi": msi, "covered_msi": cov, "total": state["total"]})
-    else:
-        notes.append("基準の full がまだない（夜間か check --full で作られる）")
-    result["survivors"] = [s for s in state.get("survivors", []) if s["file"] in mutate]
-    result["notes"] = notes
-    if not old and not added:
-        result["skipped"] = "; ".join(notes) or "nothing to mutate"
-    return result
+        keep = [s for s in old if s["id"] not in detected]
+        killed = len(old) - len(keep)
+        rec["survivors"] = keep
+        rec["uncovered"] = sum(1 for s in keep if s["kind"] == "uncovered")
+        rec["rechecked_at"] = time.time()
+        write_mutation_record(slice_id, rec)
+        write_json(report_dir / "mutants.json", rec)
+    res = full_result(rec, mutate)
+    res.update({"mode": "recheck", "rechecked": len(old), "newly_killed": killed})
+    return res
 
 
 def survivor_line(s):
@@ -414,8 +313,7 @@ def main():
         return golden_all()
     ap = argparse.ArgumentParser(add_help=True)
     ap.add_argument("slice")
-    ap.add_argument("--mutation", choices=["off", "diff", "full"], default="diff")
-    ap.add_argument("--base", default=os.environ.get("EA_DIFF_BASE", "HEAD"))
+    ap.add_argument("--mutation", choices=["off", "full", "recheck"], default="off")
     ap.add_argument("--http", action="store_true")
     ap.add_argument("--no-cache", action="store_true")
     a = ap.parse_args()
@@ -446,14 +344,16 @@ def main():
     elif not shared:
         p = gold.get(a.slice) or {"strict": [0, 0], "diverged": [0, 0], "pending": 0, "proposed": 0,
                                   "failures": [{"scenario": "(GoldenScenarioTest)", "mode": "error", "reason": "照合のテストが結果を出さなかった（var/reports/<slice>/phpunit.log）"}]}
-    mu = mutation(meta, a.mutation, a.base, report_dir, golden_slices, a.slice, use_cache=not a.no_cache)
+    mu = mutation(meta, a.mutation, report_dir, golden_slices, a.slice, use_cache=not a.no_cache)
     cfg = gate_config()
     mu = judge(a.slice, mu, cfg)
 
     parity_ok = not p["failures"]
     ok = parity_ok and pu["ok"] and mu["ok"]
     status = "FAIL" if not ok else ("PENDING_CAPTURE" if p["pending"] or stale else "PASS")
-    write_json(report_dir / "summary.json", {"slice": a.slice, "status": status, "golden_stale": stale, "parity": p, "phpunit": pu, "mutation": mu})
+    write_json(report_dir / "summary.json", {"slice": a.slice, "status": status, "golden_stale": stale, "parity": p, "phpunit": pu,
+                                             "mutation": mu, "input_hash": input_hash(a.slice, meta),
+                                             "impl_hash": impl_hash(a.slice, meta), "at": time.time()})
 
     s, d = p["strict"], p["diverged"]
     print(f"SLICE: {a.slice}")
@@ -466,32 +366,22 @@ def main():
     for t in pu["failed_tests"][:3]:
         print(f"  FAILED: {t}")
     if "skipped" in mu:
-        msi = f"（MSI {mu['msi']}% covered {mu['covered_msi']}%、前回の full と流し直しから）" if "msi" in mu else ""
-        last = (f"、前回の変えた {mu['lines']} 行の変異体 {mu['diff_total']} 件で MSI {mu['diff_msi']}%"
-                if "diff_total" in mu else "")
-        print(f"MUTATION: SKIP ({mu['skipped']}){msi}{last}{'' if mu['ok'] else ' FAIL'}")
+        if mu["skipped"] != "off":
+            print(f"MUTATION: SKIP ({mu['skipped']})")
     else:
         if mu.get("initial_tests_failed"):
             print("  MUTATION_ERROR: Infection の初回のテスト実行が失敗した（どこかのテストが落ちている）。var/reports/<slice>/infection-*.log")
-        if "msi" not in mu and "rechecked" not in mu:
+        if "msi" not in mu:
             print(f"MUTATION({mu['mode']}): {'、'.join(mu.get('notes', []))} FAIL")
-        elif mu["mode"] == "full":
-            cached = "、キャッシュ（入力が同じ）" if mu.get("cached") else ""
-            print(f"MUTATION(full): MSI {mu['msi']}% covered {mu['covered_msi']}% (survivors={len(mu['survivors'])}, total={mu['total']}, {'割合は参考' if mu.get('gate') == 'allowlist' else f'min={MIN_MSI:g}%'}{cached}) {'PASS' if mu['ok'] else 'FAIL'}")
         else:
-            parts = []
-            if mu.get("rechecked"):
-                parts.append(f"生き残り {mu['rechecked']} 件を流し直して {mu['newly_killed']} 件を殺した")
-            if "diff_total" in mu:
-                parts.append(f"変えた {mu['lines']} 行の変異体 {mu['diff_total']} 件で MSI {mu['diff_msi']}% covered {mu['diff_covered_msi']}%")
-            parts += mu.get("notes", [])
-            msi = f"、スライスの MSI {mu['msi']}% covered {mu['covered_msi']}%" if "msi" in mu else ""
-            print(f"MUTATION(diff): {'、'.join(parts)}{msi} {'PASS' if mu['ok'] else 'FAIL'}")
+            cached = "、キャッシュ（入力が同じ）" if mu.get("cached") else ""
+            again = (f"生き残り {mu['rechecked']} 件を流し直して {mu['newly_killed']} 件を殺した。"
+                     if mu["mode"] == "recheck" else "")
+            print(f"MUTATION({mu['mode']}): {again}MSI {mu['msi']}% covered {mu['covered_msi']}% (survivors={len(mu['survivors'])}, total={mu['total']}, {'割合は参考' if mu.get('gate') == 'allowlist' else f'min={MIN_MSI:g}%'}{cached}) {'PASS' if mu['ok'] else 'FAIL'}")
     surv = mu.get("survivors", [])
     if "unexplained" in mu:
         # 殺すか理由を書く（allowlist）: 説明のない生き残りだけを出す
         print(f"GATE(allowlist、{cfg['source']}): 生き残り {len(surv)} 件のうち 許可 {mu['allowed']} 件、説明なし {mu['unexplained']} 件"
-              + (f"（変えた行で説明なし {mu['diff_unexplained']} 件）" if "diff_unexplained" in mu else "")
               + f" {'PASS' if mu['ok'] else 'FAIL'}")
         if mu["allowed_too_many"]:
             print(f"  注意: 許可が変異体の {mu['allowed_ratio']:.0%}（上限の目安 {cfg['max_allowed_ratio']:.0%}）。人間が見る（status に出る）")
