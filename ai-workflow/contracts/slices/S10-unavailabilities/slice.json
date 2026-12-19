@@ -112,5 +112,6 @@
       "mode": "diverged",
       "divergence_id": "DIV-S10-04"
     }
-  ]
+  ],
+  "rules_version": "7b526c7ea11f"
 }

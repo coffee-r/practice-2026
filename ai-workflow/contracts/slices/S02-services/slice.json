@@ -204,5 +204,6 @@
       "body": null,
       "mode": "strict"
     }
-  ]
+  ],
+  "rules_version": "7b526c7ea11f"
 }

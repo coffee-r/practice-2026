@@ -157,5 +157,6 @@
       "mode": "diverged",
       "divergence_id": "DIV-S01-01"
     }
-  ]
+  ],
+  "rules_version": "7b526c7ea11f"
 }

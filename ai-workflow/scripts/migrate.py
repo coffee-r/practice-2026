@@ -13,6 +13,7 @@
   migrate.py replay <slice> <scenario>      legacy と target を初期化し、シナリオを先頭から再生して応答を並べる
   migrate.py next [--peek]                  次の1件を選んで印を付け、指示を出す。--peek は印を付けない
   migrate.py finish <item> [--peek]         検証して通ればコミットし、印を外す。--peek は検証だけ
+                                            （そのスライスに rules_version がなければ、いまの規則の版を付ける）
 
 仕事の状態は契約と git から導く（保存しない）:
   判断待ち   divergences.json の decision が proposed、答えのない docs/handoff の申し送り、
@@ -22,6 +23,7 @@
              decision が approved なのに、その ID を diverged で使うシナリオがない
   失敗       var/reports/<slice>/summary.json の status が FAIL
   MSI 不足   最後の変異の MSI が 85% 未満
+  規則の変更 スライスの rules_version がいまの規則の版と違う（scripts/rules.py）
 """
 
 from datetime import datetime
@@ -36,6 +38,7 @@ import time
 
 import handoff
 import proposals
+import rules
 from ea import HANDOFF_REL, LEGACY_BASE, ROOT, REPORTS_DIR, SHARED, SLICES_DIR, TARGET_BASE, all_slices, handoff_files, http_call, load_json, load_slice, scenarios_hash, write_json
 
 POLICIES = ROOT / "contracts" / "policies.json"
@@ -150,6 +153,9 @@ def status(args):
         print(f"  {pr['id']}: {', '.join(pr['files'])[:40]}（{pr['subject'][:40]}）")
     if unreflected:
         print(f"未反映の判断: {len(unreflected)}件（AI の仕事）")
+    rcur, runchecked, rimpacted = rules.stale()
+    if runchecked or rimpacted:
+        print(f"規則の変更（版 {rcur[:8]}）: 洗い出しがまだ {len(runchecked)}件、影響ありで直す {len(rimpacted)}件（AI の仕事。scripts/migrate.sh rules stale）")
     stuck = [i["key"] for i in work_items() if run_spec(i, attempts(i["key"]) + 1) is None]
     if stuck:
         print(f"AI が上の段まで試して通せなかった: {', '.join(stuck)}（人間の番。やり直すなら $(git rev-parse --git-common-dir)/ai-workflow/attempts/ の該当を消す）")
@@ -345,6 +351,35 @@ def work_items():
     if rescues:
         origs = {r["orig"] for r in rescues}
         items = rescues + [i for i in items if i["key"] not in origs]
+    # 規則（DEV_GUIDELINE、policies.json の方針）が変わったら、既存のスライスに当てる（scripts/rules.py）。
+    # まず1セッションで全スライスの影響を洗い出し、影響のあるスライスだけを直す。全部を作り直さない。
+    cur, unchecked, impacted = rules.stale()
+    if unchecked:
+        b = rules.oldest_base(unchecked)
+        diff = f"`scripts/migrate.sh rules diff`（{b[:7]} から）" if b else "（変わる前が見つからないので全文）"
+        items.insert(0, {"key": f"{SHARED}/rules-{cur[:8]}", "slice": SHARED, "kind": "rules",
+                         "title": f"規則の変更の影響を洗い出す（版 {cur[:8]}）",
+                         "why": f"人間が規則を変えた。まだ確かめていないスライス: {', '.join(unchecked)}",
+                         "todo": f"規則の差分 {diff} を読み、確かめていないスライスごとに target のコード（slice.json の mutate）"
+                                 "と契約（scenarios、divergences.json）が変わった規則に沿っているかを見る。"
+                                 "検査にできる規則（禁止の関数やクラスなど）は grep で全スライスを一度に見る。"
+                                 f"影響なし: slice.json の rules_version を {cur} にする。"
+                                 f"影響あり: slice.json に rules_impact を書く（{{\"version\": \"{cur}\", \"rule\": 変わった規則の文, "
+                                 "\"todo\": 直すこと1〜3行, \"where\": ファイル:行}）。rules_version は変えない。"
+                                 "コードは直さない（直すのはスライスごとの次の仕事）。規則があいまいで影響を決められなければ、"
+                                 "docs/handoff に問いを書く（理由は「規則があいまい」）。どう調べたか（grep の式）はコミットの本文に書く。"})
+    conform = []
+    for s in impacted:
+        imp = rules.slice_meta(s).get("rules_impact") or {}
+        conform.append({"key": f"{s}/rules-{cur[:8]}", "slice": s, "kind": "rules-conform",
+                        "title": f"{s} を変わった規則に合わせる",
+                        "why": f"規則の変更: {imp.get('rule', '')[:80]}",
+                        "todo": f"{imp.get('todo', '')}（{imp.get('where', '')}）。外から見える出力が変わるなら、"
+                                "divergences.json に proposed で記録し、rule に規則の文を書く（/decide で規則ごとにまとめて聞く）。"
+                                f"終えたら slice.json の rules_version を {cur} にし、rules_impact を消す。"})
+    if conform:
+        at = max((n for n, i in enumerate(items) if i["kind"].startswith("decide-") or i["kind"] == "rules"), default=-1)
+        items[at + 1:at + 1] = conform
     # まだ実装のないスライス（照合で現行にある URL が target では 404）は、判断の反映より先に実装（fail）をする。
     # 判断の反映は小さな変更の段から始まるが、実装がなければ finish が通らず、試行と段を使い切るだけなので。
     unbuilt = {r["slice"] for r in rows if r["status"] == "FAIL" and route_missing(r["slice"])}
@@ -369,6 +404,8 @@ START_RUNG = {
     "scenario": 1,         # シナリオを書いて採取する。後の全部の質を決める
     "global": 2,           # （まだない）共通コードの作業。影響が広い
     "rescue": 0,           # 捨てられたコミットを付け直して衝突を解く
+    "rules": 1,            # 規則の変更の影響を全スライスで洗い出す。読むだけで直さない
+    "rules-conform": 1,    # 変わった規則にスライスを合わせる
 }
 BUDGET_USD = {"sonnet": 3, "opus": 10, "fable": 20}  # 1試行の上限。超えたら失敗として次の段へ
 
@@ -609,6 +646,8 @@ def finish(args):
     paths = [f"contracts/slices/{slc}", "target", HANDOFF_REL]
     if slc == SHARED:
         paths = ["contracts/slices", "target", HANDOFF_REL]
+    if slc != SHARED and not rules.slice_meta(slc).get("rules_version"):
+        rules.stamp([slc])  # 初めての finish: いまの規則で作ったスライスとして印を付ける
     git("add", "-A", "--", *paths, check=True)
     if git("diff", "--cached", "--quiet").returncode == 0:
         print("FINISH: 変更なし（コミットしない）")

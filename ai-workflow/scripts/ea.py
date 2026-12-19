@@ -71,7 +71,14 @@ def input_hash(slice_id: str, meta) -> str:
     h = hashlib.sha256()
     for f in files:
         h.update(str(f.relative_to(ROOT)).encode() + b"\0")
-        h.update(f.read_bytes() if f.exists() else b"<missing>")
+        data = f.read_bytes() if f.exists() else b"<missing>"
+        if f.name == "slice.json" and b'"rules_' in data:
+            # 規則の版の印（scripts/rules.py）は変異の結果を変えないので、鍵に入れない
+            m = json.loads(data)
+            for k in ("rules_version", "rules_impact"):
+                m.pop(k, None)
+            data = (json.dumps(m, indent=2, ensure_ascii=False) + "\n").encode()
+        h.update(data)
         h.update(b"\0")
     return h.hexdigest()[:16]
 
