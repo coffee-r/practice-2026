@@ -9,5 +9,118 @@
   ],
   "tests": [],
   "mutate": [],
-  "scenarios": []
+  "scenarios": [
+    {
+      "name": "change_to_english",
+      "method": "POST",
+      "path": "/localization/change_language",
+      "auth": false,
+      "body": {"language": "english"},
+      "mode": "strict"
+    },
+    {
+      "name": "change_to_japanese",
+      "method": "POST",
+      "path": "/localization/change_language",
+      "auth": false,
+      "body": {"language": "japanese"},
+      "mode": "strict"
+    },
+    {
+      "name": "change_to_hyphenated_portuguese_br",
+      "method": "POST",
+      "path": "/localization/change_language",
+      "auth": false,
+      "body": {"language": "portuguese-br"},
+      "mode": "strict"
+    },
+    {
+      "name": "change_language_from_query_string",
+      "method": "POST",
+      "path": "/localization/change_language?language=french",
+      "auth": false,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "change_with_admin_auth_same_as_public",
+      "method": "POST",
+      "path": "/localization/change_language",
+      "auth": true,
+      "body": {"language": "german"},
+      "mode": "strict"
+    },
+    {
+      "name": "sanitized_path_traversal_becomes_valid",
+      "method": "POST",
+      "path": "/localization/change_language",
+      "auth": false,
+      "body": {"language": "../english"},
+      "mode": "strict"
+    },
+    {
+      "name": "sanitized_symbols_only_unknown",
+      "method": "POST",
+      "path": "/localization/change_language",
+      "auth": false,
+      "body": {"language": "!!!"},
+      "mode": "strict"
+    },
+    {
+      "name": "unknown_language",
+      "method": "POST",
+      "path": "/localization/change_language",
+      "auth": false,
+      "body": {"language": "klingon"},
+      "mode": "strict"
+    },
+    {
+      "name": "case_sensitive_capitalized_unknown",
+      "method": "POST",
+      "path": "/localization/change_language",
+      "auth": false,
+      "body": {"language": "English"},
+      "mode": "strict"
+    },
+    {
+      "name": "missing_language",
+      "method": "POST",
+      "path": "/localization/change_language",
+      "auth": false,
+      "body": {},
+      "mode": "strict"
+    },
+    {
+      "name": "empty_language",
+      "method": "POST",
+      "path": "/localization/change_language",
+      "auth": false,
+      "body": {"language": ""},
+      "mode": "strict"
+    },
+    {
+      "name": "non_string_language_number",
+      "method": "POST",
+      "path": "/localization/change_language",
+      "auth": false,
+      "body": {"language": 123},
+      "mode": "strict"
+    },
+    {
+      "name": "non_string_language_array",
+      "method": "POST",
+      "path": "/localization/change_language",
+      "auth": false,
+      "body": {"language": ["english"]},
+      "mode": "strict"
+    },
+    {
+      "name": "get_method_not_allowed",
+      "method": "GET",
+      "path": "/localization/change_language?language=english",
+      "auth": false,
+      "body": null,
+      "mode": "strict"
+    }
+  ]
 }
