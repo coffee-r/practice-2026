@@ -21,8 +21,7 @@
       "AGENTS.md": "AI が決めてよい範囲を決めている。AI が自分の権限を広げられないように",
       "contracts/policies.json": "人間の方針の判断と、この保護の一覧そのもの",
       "contracts/clock.env": "採取とテストの「今」。変えると全スライスのゴールデンが変わる",
-      ".claude/settings.json": "AI のセッションの権限",
-      "scripts/loop-settings.example.json": "ループの claude -p の権限の例"
+      ".claude/settings.json": "AI のセッションの権限"
     }
   }
 }
