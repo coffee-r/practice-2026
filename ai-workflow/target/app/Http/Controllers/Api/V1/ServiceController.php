@@ -176,8 +176,7 @@ class ServiceController extends Controller
             return 'The provided service color is invalid: ' . $color;
         }
 
-        // 現行 Services_model::validate は !empty($service['duration']) のため duration=0 を通す（DIV-S02-01 で人間の判断待ち）。
-        if (! empty($payload['duration']) && (int) $payload['duration'] < self::MINIMUM_DURATION) {
+        if ((int) $payload['duration'] < self::MINIMUM_DURATION) {
             return 'The service duration cannot be less than ' . self::MINIMUM_DURATION . ' minutes long.';
         }
 

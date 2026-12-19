@@ -176,7 +176,8 @@
         "duration": 0,
         "attendantsNumber": 1
       },
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S02-01"
     },
     {
       "name": "delete_service",

@@ -127,6 +127,7 @@ class ServicesApiTest extends TestCase
         $cases = [
             [['duration' => 30, 'attendantsNumber' => 1], 'missing name'],
             [['name' => '   ', 'duration' => 30, 'attendantsNumber' => 1], 'blank name'],
+            [['name' => 'S', 'duration' => 0, 'attendantsNumber' => 1], 'duration is 0'],
             [['name' => 'S', 'duration' => 4, 'attendantsNumber' => 1], 'duration below 5'],
             [['name' => 'S', 'duration' => 30, 'price' => -0.01, 'attendantsNumber' => 1], 'negative price'],
             [['name' => 'S', 'duration' => 30, 'slotInterval' => 0, 'attendantsNumber' => 1], 'slotInterval < 1'],
@@ -144,16 +145,15 @@ class ServicesApiTest extends TestCase
                 ->assertJsonStructure(['message']);
         }
 
-        // DIV-S02-01 判断待ちの間は現行の !empty(0) 挙動に合わせて 201 を返す。
-        $this->withHeaders($headers)
-            ->postJson('/api/v1/services', ['name' => 'Zero Duration', 'duration' => 0, 'attendantsNumber' => 1])
-            ->assertStatus(201)
-            ->assertJson(['duration' => 0]);
-
         $svc = $this->withHeaders($headers)
             ->postJson('/api/v1/services', ['name' => 'Valid', 'duration' => 30, 'attendantsNumber' => 1])
             ->assertStatus(201)
             ->json();
+
+        $this->withHeaders($headers)
+            ->putJson("/api/v1/services/{$svc['id']}", ['duration' => 0])
+            ->assertStatus(400)
+            ->assertJsonStructure(['message']);
 
         $this->withHeaders($headers)
             ->putJson("/api/v1/services/{$svc['id']}", ['duration' => 4])
@@ -272,6 +272,7 @@ class ServicesApiTest extends TestCase
             [['name' => 'S', 'attendantsNumber' => 1, 'color' => 'red'], 'The provided service color is invalid: red'],
             [['name' => 'S', 'attendantsNumber' => 1, 'color' => 'x#112233'], 'The provided service color is invalid: x#112233'],
             [['name' => 'S', 'attendantsNumber' => 1, 'color' => '#1122334'], 'The provided service color is invalid: #1122334'],
+            [['name' => 'S', 'attendantsNumber' => 1, 'duration' => 0], 'The service duration cannot be less than 5 minutes long.'],
             [['name' => 'S', 'attendantsNumber' => 1, 'duration' => 4], 'The service duration cannot be less than 5 minutes long.'],
             [['name' => 'S', 'attendantsNumber' => 1, 'duration' => 'abc'], 'The service duration cannot be less than 5 minutes long.'],
             [['name' => 'S', 'attendantsNumber' => 1, 'price' => -5], 'The service price cannot be negative: -5'],
