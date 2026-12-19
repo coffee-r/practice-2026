@@ -30,6 +30,8 @@ AI が使う:
                             全スライスのゴールデン照合）。--peek は検証だけ
   where <slice>|<名前>      現行（legacy）の関数の場所（ファイル:開始行-終了行）、呼ぶもの、呼ばれるもの。
                             スライスなら移植に要る範囲（入口のアクションからたどれる関数）
+  allow <slice> <key> <equivalent|unobservable> <理由>
+                            殺せない生き残りを理由付きで許可リストに載せる（変異の合格が allowlist のとき）
 
 内部（ループやスキルが呼ぶ。調べるときだけ手で使う）:
   golden <slice>...|--changed|--all|--check   ゴールデンを採取する
@@ -72,6 +74,7 @@ case "$cmd" in
   next)    exec python3 "$S/migrate.py" next "$@" ;;
   propose) todo propose 2 ;;
   finish)  exec python3 "$S/migrate.py" finish "$@" ;;
+  allow)   exec python3 "$S/migrate.py" allow "$@" ;;
   release) exec python3 "$S/migrate.py" release "$@" ;;
   check)
     [ $# -ge 1 ] || { echo "使い方: migrate.sh check <slice> [--fast|--full]" >&2; exit 2; }

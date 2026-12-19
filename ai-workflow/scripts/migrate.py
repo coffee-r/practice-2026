@@ -22,8 +22,12 @@
              decided_at があり reflected_at がない（判断のあと、まだ worker が反映していない）
              decision が approved なのに、その ID を diverged で使うシナリオがない
   失敗       var/reports/<slice>/summary.json の status が FAIL
-  MSI 不足   最後の変異の MSI が 85% 未満
+  変異の不足 合格の決め方（scripts/mutation_gate.py、contracts/policies.json の mutation_gate）による
+             msi: 最後の変異の MSI が 85% 未満。allowlist: 説明のない生き残りがある（殺すか許可リストに理由を書く）
   規則の変更 スライスの rules_version がいまの規則の版と違う（scripts/rules.py）
+
+  migrate.py allow <slice> <key> <equivalent|unobservable> <理由...>
+                                            生き残りを許可リスト（contracts/slices/<slice>/allowed-mutants.json）に載せる
 """
 
 from datetime import datetime
@@ -37,6 +41,7 @@ import sys
 import time
 
 import handoff
+import mutation_gate
 import proposals
 import rules
 from ea import HANDOFF_REL, LEGACY_BASE, ROOT, REPORTS_DIR, SHARED, SLICES_DIR, TARGET_BASE, all_slices, handoff_files, http_call, load_json, load_slice, scenarios_hash, write_json
@@ -79,7 +84,7 @@ def collect():
         sp = REPORTS_DIR / s / "summary.json"
         summ = load_json(sp)
         if summ is None:
-            rows.append({"slice": s, "status": "未検証", "msi": None, "stale": stale, "mtime": None})
+            rows.append({"slice": s, "status": "未検証", "msi": None, "stale": stale, "mtime": None, "mu": {}})
             continue
         mu = summ.get("mutation", {})
         msi = mu.get("msi")  # diff を流さなかった（キャッシュ）ときも、前回の full と流し直しの値が入る
@@ -92,6 +97,9 @@ def collect():
             "msi": msi,
             "stale": stale,
             "mtime": sp.stat().st_mtime,
+            "mu": mu,
+            "only_mutation_failed": not (summ.get("parity") or {}).get("failures") and (summ.get("phpunit") or {}).get("ok")
+                                    and not mu.get("ok", True),
         })
     questions = sorted(q["name"] for q in inbox_questions() if not q["answer"])
     return pending, unreflected, rows, questions
@@ -166,6 +174,13 @@ def status(args):
     msis = [r for r in rows if r["msi"] is not None]
     low = min(msis, key=lambda r: r["msi"]) if msis else None
     print(f"検証: {len(ok)}/{len(rows)} 通過{when}" + (f"、MSI の最低 {low['msi']}%（{low['slice']}）" if low else ""))
+    gate = mutation_gate.gate_config()
+    if gate["mode"] == "allowlist":
+        allowed = sum((r["mu"] or {}).get("allowed", 0) for r in rows)
+        unexp = sum((r["mu"] or {}).get("unexplained", 0) for r in rows)
+        many = [r["slice"] for r in rows if (r["mu"] or {}).get("allowed_too_many")]
+        print(f"変異の合格: 殺すか理由を書く（{gate['source']}）。許可 {allowed} 件、説明のない生き残り {unexp} 件"
+              + (f"。許可が多い（{gate['max_allowed_ratio']:.0%} 超、人間が見る）: {', '.join(many)}" if many else ""))
     for r in rows:
         if r not in ok:
             print(f"  {r['slice']}: {r['status']}")
@@ -182,10 +197,12 @@ def status(args):
 
     if "--all" in args:
         print()
-        print(f"{'slice':30s} {'status':16s} {'msi':>7s} golden")
+        print(f"{'slice':30s} {'status':16s} {'msi':>7s} {'許可':>4s} {'説明なし':>4s} golden")
         for r in rows:
             msi = "-" if r["msi"] is None else f"{r['msi']}"
-            print(f"{r['slice']:30s} {r['status']:16s} {msi:>7s} {'採取待ち' if r['stale'] else 'ok'}")
+            mu = r["mu"] or {}
+            al, un = mu.get("allowed", "-"), mu.get("unexplained", "-")
+            print(f"{r['slice']:30s} {r['status']:16s} {msi:>7s} {al!s:>4s} {un!s:>4s} {'採取待ち' if r['stale'] else 'ok'}")
 
 
 def commit(path, message, enabled):
@@ -305,8 +322,13 @@ def work_items():
                                   "scripts/migrate.sh golden <slice> で採取してから finish する。実装はしない"
                                   "（採取のあと照合の失敗として次の仕事に導かれる。finish はこの仕事では自分のスライスの"
                                   "照合の失敗を数えず、PHPUnit とほかのスライスを壊していないことだけを見る）。"})
+    gate = mutation_gate.gate_config()
     for r in rows:
-        if r["status"] == "FAIL":
+        # 照合と PHPUnit が通り変異だけが足りないものは、下で「変異の不足」として渡す
+        r["as_mutation_item"] = bool(r.get("only_mutation_failed")) and (
+            gate["mode"] == "allowlist" or (r["msi"] is not None and r["msi"] < MIN_MSI))
+    for r in rows:
+        if r["status"] == "FAIL" and not r["as_mutation_item"]:
             summ = load_json(REPORTS_DIR / r["slice"] / "summary.json", {}) or {}
             fails = [f["scenario"] for f in summ.get("parity", {}).get("failures", [])][:5]
             why = f"検証が FAIL。照合の失敗: {', '.join(fails)}" if fails else "検証が FAIL（PHPUnit か変異）"
@@ -315,8 +337,25 @@ def work_items():
                           "todo": "照合の失敗は target を golden に合わせる。golden が誤っていそうなら直さずに docs/handoff に問いを書く。"
                                   "詳細は var/reports/<slice>/summary.json の failures。"})
     for r in rows:
-        if r["status"] != "FAIL" and r["msi"] is not None and r["msi"] < MIN_MSI:
-            items.append({"key": f"{r['slice']}/msi", "slice": r["slice"], "kind": "global" if r["slice"] == SHARED else "msi", "title": f"{r['slice']} の生き残った変異体を殺す",
+        # 照合と PHPUnit が通り、変異だけが足りないもの（FAIL でも、変異の不足として渡す）
+        if r["status"] == "FAIL" and not r["as_mutation_item"]:
+            continue
+        kind = "global" if r["slice"] == SHARED else "msi"
+        if gate["mode"] == "allowlist":
+            n = (r["mu"] or {}).get("unexplained")
+            if n is None and r.get("only_mutation_failed"):
+                n = "?"
+            if n:
+                items.append({"key": f"{r['slice']}/msi", "slice": r["slice"], "kind": kind,
+                              "title": f"{r['slice']} の生き残った変異体を殺すか、理由を書く",
+                              "why": f"説明のない生き残りが {n} 件（合格は0件。MSI は参考で {r['msi']}%）",
+                              "todo": "scripts/migrate.sh check <slice> が説明のない生き残りを1件1行で出す（infection.log は読まない）。"
+                                      "1件ずつ、テストを足して殺す。殺せないものだけ、等価（どの入力でも振る舞いが同じ）か"
+                                      "外から見えない（HTTP の応答、DB、外部への呼び出しに出ない）ことを確かめ、"
+                                      "scripts/migrate.sh allow <slice> <key> <equivalent|unobservable> <理由> で許可リストに載せる。"
+                                      "出力が変わるのにテストで捕まえられないなら、それはシナリオかテストの穴なので許可しない。"})
+        elif r["msi"] is not None and r["msi"] < MIN_MSI:
+            items.append({"key": f"{r['slice']}/msi", "slice": r["slice"], "kind": kind, "title": f"{r['slice']} の生き残った変異体を殺す",
                           "why": f"MSI {r['msi']}% が {MIN_MSI:g}% 未満",
                           "todo": "scripts/migrate.sh check <slice> が生き残りを1件1行で出す。テストを足して殺す（infection.log は読まない）。"})
     for q in inbox_questions():
@@ -555,6 +594,22 @@ def next_item(args):
         print(f"残り: {len(items) - 1}件")
 
 
+def allow(args):
+    """生き残りを許可リストに載せる。key は check の出力の key=。生き残りの一覧は var/reports/<slice>/mutants.json。"""
+    if len(args) < 4:
+        sys.exit("使い方: migrate.sh allow <slice> <key> <equivalent|unobservable> <理由...>\n"
+                 + "\n".join(f"  {k}: {v}" for k, v in mutation_gate.REASONS.items()))
+    slc, key, reason, why = args[0], args[1], args[2], " ".join(args[3:])
+    load_slice(slc)
+    state = load_json(REPORTS_DIR / slc / "mutants.json", {}) or {}
+    surv = [x for x in state.get("survivors", []) if x.get("key") == key]
+    if not surv:
+        sys.exit(f"ALLOW: {slc} の生き残りに key={key} がない（scripts/migrate.sh check {slc} の出力の key= を使う）")
+    path = mutation_gate.add_allowed(slc, surv[0], reason, why, datetime.now().strftime("%Y-%m-%d"))
+    x = surv[0]
+    print(f"ALLOWED: {key} {x['file']}:{x['line']} {x['mutator']}（{reason}）→ {path.relative_to(ROOT)}")
+
+
 def verify(*args):
     r = subprocess.run([str(ROOT / "scripts" / "verify-slice.sh"), *args], cwd=ROOT, capture_output=True, text=True)
     status = next((l.split(":", 1)[1].strip() for l in r.stdout.splitlines() if l.startswith("STATUS:")), "FAIL")
@@ -772,6 +827,8 @@ def main():
         next_item(args)
     elif cmd == "finish":
         finish(args)
+    elif cmd == "allow":
+        allow(args)
     elif cmd == "release":
         # 印を外す（ループが止めたセッションの後片付け。試行の数はそのまま）
         for key in args:

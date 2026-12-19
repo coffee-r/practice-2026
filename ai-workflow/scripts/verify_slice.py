@@ -40,6 +40,7 @@ import xml.etree.ElementTree as ET
 
 from ea import (ROOT, REPORTS_DIR, SHARED, TARGET_BASE, all_slices, http_call, input_hash, load_json, load_slice,
                 scenarios_hash, sh, shared_state_dir, write_json)
+from mutation_gate import enclosing_method, gate_config, judge, mutant_key
 
 MIN_MSI = float(os.environ.get("EA_MIN_MSI", "85"))
 THREADS = os.environ.get("EA_TEST_THREADS", "8")
@@ -227,13 +228,15 @@ def infection(files, report_dir, tag, golden_slices, extra="", diff_text=None):
 
 
 def survivor(m, kind):
-    """変異体を1行で表せる形にする。"""
+    """変異体を1行で表せる形にする。key は許可リスト（mutation_gate）と突き合わせる、行番号によらない名前。"""
     mut = m["mutator"]
     path = mut["originalFilePath"].replace("/var/www/html/", "")
     minus = next((l[1:].strip() for l in m.get("diff", "").splitlines() if l.startswith("-") and not l.startswith("---")), "")
     plus = next((l[1:].strip() for l in m.get("diff", "").splitlines() if l.startswith("+") and not l.startswith("+++")), "")
-    return {"id": m["id"], "kind": kind, "file": path, "line": mut["originalStartLine"], "mutator": mut["mutatorName"],
-            "minus": minus[:100], "plus": plus[:100]}
+    line = mut["originalStartLine"]
+    method = enclosing_method(ROOT / "target" / path, line)
+    return {"id": m["id"], "kind": kind, "file": path, "line": line, "mutator": mut["mutatorName"], "method": method,
+            "key": mutant_key(path, method, mut["mutatorName"], minus, plus), "minus": minus[:300], "plus": plus[:300]}
 
 
 def survivors_of(data):
@@ -378,7 +381,8 @@ def mutation(meta, mode, base, report_dir, golden_slices, slice_id, use_cache=Tr
 
 def survivor_line(s):
     tag = {"escaped": "ESCAPED", "uncovered": "UNCOVERED"}[s["kind"]] + ("?" if s.get("stale") else "")
-    return f"  {tag}: {s['file']}:{s['line']} {s['mutator']}  - {s['minus']}  + {s['plus']}  [--id={s['id']}]"
+    key = f" key={s['key']}" if s.get("key") else ""
+    return f"  {tag}: {s['file']}:{s['line']} {s['mutator']}  - {s['minus'][:100]}  + {s['plus'][:100]}  [--id={s['id']}{key}]"
 
 
 def golden_all():
@@ -435,6 +439,8 @@ def main():
         p = gold.get(a.slice) or {"strict": [0, 0], "diverged": [0, 0], "pending": 0, "proposed": 0,
                                   "failures": [{"scenario": "(GoldenScenarioTest)", "mode": "error", "reason": "照合のテストが結果を出さなかった（var/reports/<slice>/phpunit.log）"}]}
     mu = mutation(meta, a.mutation, a.base, report_dir, golden_slices, a.slice, use_cache=not a.no_cache)
+    cfg = gate_config()
+    mu = judge(a.slice, mu, cfg)
 
     parity_ok = not p["failures"]
     ok = parity_ok and pu["ok"] and mu["ok"]
@@ -461,7 +467,7 @@ def main():
             print(f"MUTATION({mu['mode']}): {'、'.join(mu.get('notes', []))} FAIL")
         elif mu["mode"] == "full":
             cached = "、キャッシュ（入力が同じ）" if mu.get("cached") else ""
-            print(f"MUTATION(full): MSI {mu['msi']}% covered {mu['covered_msi']}% (survivors={len(mu['survivors'])}, total={mu['total']}, min={MIN_MSI:g}%{cached}) {'PASS' if mu['ok'] else 'FAIL'}")
+            print(f"MUTATION(full): MSI {mu['msi']}% covered {mu['covered_msi']}% (survivors={len(mu['survivors'])}, total={mu['total']}, {'割合は参考' if mu.get('gate') == 'allowlist' else f'min={MIN_MSI:g}%'}{cached}) {'PASS' if mu['ok'] else 'FAIL'}")
         else:
             parts = []
             if mu.get("rechecked"):
@@ -472,6 +478,20 @@ def main():
             msi = f"、スライスの MSI {mu['msi']}% covered {mu['covered_msi']}%" if "msi" in mu else ""
             print(f"MUTATION(diff): {'、'.join(parts)}{msi} {'PASS' if mu['ok'] else 'FAIL'}")
     surv = mu.get("survivors", [])
+    if "unexplained" in mu:
+        # 殺すか理由を書く（allowlist）: 説明のない生き残りだけを出す
+        print(f"GATE(allowlist、{cfg['source']}): 生き残り {len(surv)} 件のうち 許可 {mu['allowed']} 件、説明なし {mu['unexplained']} 件"
+              + (f"（変えた行で説明なし {mu['diff_unexplained']} 件）" if "diff_unexplained" in mu else "")
+              + f" {'PASS' if mu['ok'] else 'FAIL'}")
+        if mu["allowed_too_many"]:
+            print(f"  注意: 許可が変異体の {mu['allowed_ratio']:.0%}（上限の目安 {cfg['max_allowed_ratio']:.0%}）。人間が見る（status に出る）")
+        if mu["allow_stale"]:
+            print(f"  古い許可 {len(mu['allow_stale'])} 件（もう生き残っていない。allowed-mutants.json から消す）: {', '.join(mu['allow_stale'][:5])}")
+        if mu["allow_invalid"]:
+            print(f"  形の合わない許可 {len(mu['allow_invalid'])} 件（reason か why がない。数えていない）: {', '.join(mu['allow_invalid'][:5])}")
+        if mu["unexplained"]:
+            print("  殺すテストを足すか、等価・外から見えないなら scripts/migrate.sh allow <slice> <key> <reason> <理由> で許可する")
+        surv = mu["unexplained_survivors"]
     for x in surv[:MAX_SURVIVOR_LINES]:
         print(survivor_line(x))
     if len(surv) > MAX_SURVIVOR_LINES:
