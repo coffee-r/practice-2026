@@ -133,5 +133,11 @@
       "mode": "strict"
     }
   ],
-  "rules_version": "7b526c7ea11f"
+  "rules_version": "7b526c7ea11f",
+  "rules_impact": {
+    "version": "983312971d52",
+    "rule": "その他 > 「WebAPIのエラーレスポンスは、RFC 9457に従う」の削除 / ゴールデンマスターテスト > 「今」の固定と期間・時間帯の境界テスト",
+    "todo": "ApiQuery::error の RFC 9457 とテストの detail 検証を Laravel 既定のエラー形式へ合わせる。date 省略時の date('Y-m-d') を Carbon に変え、slice.json の time_logic 記載と freezeClock() による境界前後のテストを確認・補完する。",
+    "where": "target/app/Http/Controllers/Api/V1/AvailabilityController.php:21,25,30; target/app/Services/AvailabilityService.php:58,318,340; target/tests/Feature/AvailabilitiesApiTest.php:283"
+  }
 }

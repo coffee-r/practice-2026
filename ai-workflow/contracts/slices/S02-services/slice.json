@@ -205,5 +205,11 @@
       "mode": "strict"
     }
   ],
-  "rules_version": "7b526c7ea11f"
+  "rules_version": "7b526c7ea11f",
+  "rules_impact": {
+    "version": "983312971d52",
+    "rule": "その他 > 「WebAPIのエラーレスポンスは、RFC 9457に従う」の削除 / 既存バグの扱い（セキュリティ違反または現行500の4xx化・漏れ止め以外は申し送り）",
+    "todo": "ApiQuery::error/notFound の RFC 9457 と divergences.json（DIV-S02-01〜06）・テストの期待を Laravel 既定のエラー形式へ合わせる。また DIV-S02-01（duration=0: 201→400、人間承認記録なし）を新しい既存バグの扱いに照らして見直す。",
+    "where": "target/app/Http/Controllers/Api/V1/ServiceController.php:52,75,87,106,118; contracts/slices/S02-services/divergences.json:2; target/tests/Feature/ServicesApiTest.php:118,283"
+  }
 }

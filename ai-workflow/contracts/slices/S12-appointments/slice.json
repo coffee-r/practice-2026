@@ -110,5 +110,11 @@
       "divergence_id": "DIV-S12-02"
     }
   ],
-  "rules_version": "7b526c7ea11f"
+  "rules_version": "7b526c7ea11f",
+  "rules_impact": {
+    "version": "983312971d52",
+    "rule": "その他 > 「WebAPIのエラーレスポンスは、RFC 9457に従う」の削除",
+    "todo": "ApiQuery::error/notFound の RFC 9457（application/problem+json）と divergences.json（DIV-S12-01〜02）・テストの detail 検証を Laravel 既定のエラー形式へ合わせる。あわせて book_datetime の date() を Carbon に寄せる。",
+    "where": "target/app/Http/Controllers/Api/V1/AppointmentController.php:93,114,132,144,165,177; contracts/slices/S12-appointments/divergences.json:2; target/tests/Feature/AppointmentsApiTest.php:256"
+  }
 }

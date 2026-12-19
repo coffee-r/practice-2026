@@ -114,5 +114,11 @@
       "divergence_id": "DIV-S07-03"
     }
   ],
-  "rules_version": "7b526c7ea11f"
+  "rules_version": "7b526c7ea11f",
+  "rules_impact": {
+    "version": "983312971d52",
+    "rule": "その他 > 「WebAPIのエラーレスポンスは、RFC 9457に従う」の削除",
+    "todo": "ApiQuery::error/notFound の RFC 9457（application/problem+json）と divergences.json（DIV-S07-01〜03）の期待を Laravel 既定のエラー形式へ合わせる。",
+    "where": "target/app/Http/Controllers/Api/V1/AdminController.php:38,60,73,81,94,98; contracts/slices/S07-admins/divergences.json:2"
+  }
 }

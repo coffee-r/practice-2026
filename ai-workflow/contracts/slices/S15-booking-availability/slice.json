@@ -412,5 +412,11 @@
       "divergence_id": "DIV-S15-03"
     }
   ],
-  "rules_version": "7b526c7ea11f"
+  "rules_version": "7b526c7ea11f",
+  "rules_impact": {
+    "version": "983312971d52",
+    "rule": "ゴールデンマスターテスト > 「今」の固定と期間・時間帯で変わる機能の境界前後 PHPUnit テスト",
+    "todo": "BookingAvailability::unavailableDates の過去日判定（$date < $today）など時刻依存の条件を slice.json の time_logic に書き、BookingAvailabilityTest の実時刻依存（markTestSkipped）をやめて freezeClock() で日付変わり目・月末・境界前後の PHPUnit テストを追加する（DIV-S15-03 の古い RFC 9457 記述も整理）。",
+    "where": "target/app/UseCases/Booking/BookingAvailability.php:57,66; target/tests/Feature/BookingAvailabilityTest.php:35,323,340; contracts/slices/S15-booking-availability/divergences.json:29"
+  }
 }
