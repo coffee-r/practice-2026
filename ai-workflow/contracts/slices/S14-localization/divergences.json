@@ -13,7 +13,8 @@
       }
     },
     "decided_at": "2026-12-19",
-    "decision_note": "対応していない言語は 400。本文は {success, message} のまま"
+    "decision_note": "対応していない言語は 400。本文は {success, message} のまま",
+    "reflected_at": "2026-12-19"
   },
   "DIV-S14-02": {
     "scenario": "get_method_not_allowed",

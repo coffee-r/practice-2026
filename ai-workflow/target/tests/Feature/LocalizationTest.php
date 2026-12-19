@@ -44,11 +44,11 @@ class LocalizationTest extends TestCase
         }
     }
 
-    public function test_unknown_language_is_500_like_legacy(): void
+    public function test_unknown_language_is_400(): void
     {
         foreach (['klingon', 'English', '!!!'] as $language) {
             $this->postJson('/localization/change_language', ['language' => $language])
-                ->assertStatus(500)
+                ->assertStatus(400)
                 ->assertExactJson(['success' => false, 'message' => 'Translations for the given language does not exist.'])
                 ->assertSessionMissing('language');
         }

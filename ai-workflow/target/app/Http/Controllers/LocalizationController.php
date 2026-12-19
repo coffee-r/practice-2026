@@ -5,12 +5,12 @@ namespace App\Http\Controllers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use InvalidArgumentException;
-use RuntimeException;
 
 /**
  * 予約画面の言語の切り替え（legacy の Localization::change_language）。
  *
  * POST 以外は Laravel のルーティングが 405 を返す（DIV-S14-02）。
+ * 対応していない言語は 400 を返す（DIV-S14-01）。
  * エラーは bootstrap/app.php で {success: false, message} の JSON にする（POL-002）。
  */
 class LocalizationController extends Controller
@@ -39,7 +39,8 @@ class LocalizationController extends Controller
         $available = config('localization.available_languages');
 
         if (! in_array($language, $available, true)) {
-            throw new RuntimeException('Translations for the given language does not exist.');
+            // 対応していない言語は入力の誤りとして 400（DIV-S14-01、legacy は 500）。
+            throw new InvalidArgumentException('Translations for the given language does not exist.');
         }
 
         $request->session()->put('language', $language);
