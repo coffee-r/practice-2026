@@ -13,6 +13,7 @@
     "require-dev": {
         "fakerphp/faker": "^1.23",
         "infection/infection": "^0.35.16",
+        "larastan/larastan": "^3.16",
         "laravel/pail": "^1.2.5",
         "laravel/pao": "^1.0.6",
         "laravel/pint": "^1.27",
@@ -81,6 +82,11 @@
             "pestphp/pest-plugin": true,
             "php-http/discovery": true,
             "infection/extension-installer": true
+        },
+        "policy": {
+            "cooldown": {
+                "period": "7 days"
+            }
         }
     },
     "minimum-stability": "stable",
