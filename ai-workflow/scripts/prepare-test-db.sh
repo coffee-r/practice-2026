@@ -8,7 +8,7 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-THREADS="${EA_TEST_THREADS:-4}"
+THREADS="${EA_TEST_THREADS:-8}"
 BASE=ea_target_test
 MARK="$SLOT_STATE_DIR/testdb-$COMPOSE_PROJECT_NAME.hash"
 HASH="$(cat "$ROOT_DIR"/target/database/migrations/*.php | shasum | cut -c1-16)-$THREADS"
@@ -22,7 +22,7 @@ fi
 
 dc exec -T -e DB_DATABASE="$BASE" target-app php artisan migrate:fresh --force >/dev/null
 for i in $(seq 1 "$THREADS"); do
-  psql "drop database if exists ${BASE}_$i with (force)" >/dev/null
+  psql "drop database if exists ${BASE}_$i with (force)" >/dev/null 2>&1
   psql "create database ${BASE}_$i template $BASE" >/dev/null
 done
 echo "$HASH" > "$MARK"

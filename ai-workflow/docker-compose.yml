@@ -51,6 +51,8 @@ services:
       # worktree には vendor/ と .env がないので、メインの作業ツリーのものを借りる（scripts/lib.sh が設定）
       - ${EA_VENDOR_DIR:-./target/vendor}:/var/www/html/vendor
       - ${EA_TARGET_ENV:-./target/.env}:/var/www/html/.env
+      # 契約。PHPUnit のゴールデン照合（target/tests/Golden）が読む。書き手は sh と AI のホスト側だけ
+      - ./contracts:/var/www/contracts:ro
     working_dir: /var/www/html
     command: sh -c "if [ -f artisan ]; then php artisan serve --host=0.0.0.0 --port=8000; else tail -f /dev/null; fi"
     depends_on:

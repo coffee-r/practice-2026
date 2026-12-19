@@ -240,3 +240,10 @@ fsync、synchronous_commit、full_page_writes をすべて off にして比べ�
 - 守り: `--max-budget-usd` で1試行の上限（sonnet 3、opus 10、fable 20 ドル）。超えたら失敗として次の段へ。`--fallback-model` は1段下のモデル（混んでいるとき）。
 - 人間が自分のセッションで /migrate-item を流すときは、そのセッションのモデルで動く（`実行:` の行は使わない）。
 - 見直し: `migrate.sh usage`（未実装）で、種類 × モデルごとの通過率とトークンを集計し、週1で表を直す。下の段で通る率が高い種類は下げ、上げてばかりの種類は最初の段を上げる。
+- 2026-12-19 段1（速さ）の途中:
+  - できた: contracts を target-app に読み取り専用でマウント（/var/www/contracts）。GoldenScenarioTest を testsuite Golden に入れた。HTTP の照合と全13スライスで結果が一致（件数、未採取、提案中、失敗のシナリオ名）したので、check の照合を PHPUnit に置き換えた（`--http` で旧方式）。`check --fast` は約0.8秒で、スロットの DB を初期化しない。
+  - 変異: diff は「前回の生き残りを --id で流し直す」+「変えた行だけ（--git-diff-lines。コンテナの git を差し替えて、ホストで作った diff を返す）」。テストを変えても全部には倒れない。S01 で、1行の変更は変異体3件（full は162件）、流し直しは約6秒。生き残りは var/reports/<slice>/mutants.json に持ち、check が1件1行で出す。
+  - 変異の初回のテスト実行に入れる Golden はそのスライスだけ（ほかのスライスの照合の失敗、例えば S02 の q=%25 で全スライスの変異が止まるため）。
+  - スレッド8（verify_slice.py と prepare-test-db.sh）。
+  - 確かめていないこと: 流し直しで殺せた変異体を数えること（S01 の生き残り7件は等価で、テストでは殺せなかった。殺される ID を一覧に混ぜて確かめる途中で止めた）。
+  - 残り: 段1の確認とコミットのあと、段2（_shared、キャッシュ、finish で全スライスの Golden）、段3（start/stop/integrate）、段4。

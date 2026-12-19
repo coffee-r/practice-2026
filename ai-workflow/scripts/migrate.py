@@ -351,8 +351,7 @@ def finish(args):
     status = next((l.split(":", 1)[1].strip() for l in r.stdout.splitlines() if l.startswith("STATUS:")), "FAIL")
     if status not in ("PASS", "PENDING_CAPTURE"):
         sys.exit(f"FINISH: 検証が通らないのでコミットしない（{status}）。印は残す")
-    # 試作のテスト（target/tests/Golden）はまだ取り込まないので含めない
-    paths = [f"contracts/slices/{slc}", "target", ":(exclude)target/tests/Golden"]
+    paths = [f"contracts/slices/{slc}", "target"]
     git("add", "-A", "--", *paths, check=True)
     if git("diff", "--cached", "--quiet").returncode == 0:
         print("FINISH: 変更なし（コミットしない）")
