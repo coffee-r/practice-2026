@@ -11,8 +11,8 @@
     "Providers_model.php",
     "Services_model.php"
   ],
-  "tests": [],
-  "mutate": [],
+  "tests": ["tests/Feature/BookingAvailabilityTest.php"],
+  "mutate": ["app/Http/Controllers/BookingController.php", "app/UseCases/Booking/BookingAvailability.php"],
   "volatile_fields": [
     "book",
     "hash"
@@ -184,7 +184,8 @@
         "service_id": 1,
         "selected_date": "2027-02-15"
       },
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S15-04"
     },
     {
       "name": "hours_wrong_method_get",
@@ -192,7 +193,8 @@
       "path": "/booking/get_available_hours?provider_id=2&service_id=1&selected_date=2027-02-15",
       "auth": false,
       "body": null,
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S15-02"
     },
     {
       "name": "unavailable_dates_february_all_available",
@@ -268,7 +270,8 @@
         "service_id": 1,
         "selected_date": "2027-02-01"
       },
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S15-02"
     },
     {
       "name": "setup_appointment_monday_10",
@@ -396,7 +399,8 @@
         "service_id": 1,
         "selected_date": "2027-02-15"
       },
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S15-03"
     },
     {
       "name": "unavailable_dates_booking_disabled_forbidden",
@@ -404,7 +408,8 @@
       "path": "/booking/get_unavailable_dates?provider_id=2&service_id=1&selected_date=2027-02-01",
       "auth": false,
       "body": null,
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S15-03"
     }
   ]
 }

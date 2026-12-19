@@ -40,7 +40,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // 画面の JS が呼ぶ /api/v1 以外のエンドポイントは {success: false, message} で返す（POL-002）。
         $exceptions->render(function (Throwable $e, Request $request) {
-            if (! $request->is('localization/*', 'service_categories/*')) {
+            if (! $request->is('localization/*', 'service_categories/*', 'booking/*')) {
                 return null;
             }
             if ($e instanceof HttpExceptionInterface) {

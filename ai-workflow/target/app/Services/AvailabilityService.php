@@ -17,9 +17,10 @@ use DateTimeZone;
 class AvailabilityService
 {
     /**
+     * @param  int|null  $excludeAppointmentId  予約の変更（manage mode）で、変更する予約そのものを空きの計算から外す。
      * @return array<int, string>
      */
-    public function getAvailableHours(string $date, Service $service, User $provider, ?DateTime $now = null): array
+    public function getAvailableHours(string $date, Service $service, User $provider, ?DateTime $now = null, ?int $excludeAppointmentId = null): array
     {
         $isEntireBlocked = BlockedPeriod::query()
             ->where('start_datetime', '<=', $date . ' 00:00:00')
@@ -45,9 +46,9 @@ class AvailabilityService
             ->all();
 
         if ($service->attendants_number > 1) {
-            $hours = $this->computeMultiAttendantHours($date, $service, $provider, $datePlan, $blockedPeriods);
+            $hours = $this->computeMultiAttendantHours($date, $service, $provider, $datePlan, $blockedPeriods, $excludeAppointmentId);
         } else {
-            $periods = $this->computeSingleAttendantPeriods($date, $provider, $datePlan, $blockedPeriods);
+            $periods = $this->computeSingleAttendantPeriods($date, $provider, $datePlan, $blockedPeriods, $excludeAppointmentId);
             $hours = $this->generateHoursFromPeriods($date, $service, $periods);
         }
 
@@ -121,7 +122,7 @@ class AvailabilityService
      * @param  array<int, array<string, string>>  $blockedPeriods
      * @return array<int, array{start: string, end: string}>
      */
-    private function computeSingleAttendantPeriods(string $date, User $provider, array $datePlan, array $blockedPeriods): array
+    private function computeSingleAttendantPeriods(string $date, User $provider, array $datePlan, array $blockedPeriods, ?int $excludeAppointmentId): array
     {
         $periods = [['start' => $datePlan['start'], 'end' => $datePlan['end']]];
         $dayStart = new DateTime($datePlan['start']);
@@ -140,6 +141,7 @@ class AvailabilityService
             ->where('provider_id', $provider->id)
             ->whereRaw('DATE(start_datetime) <= ?', [$date])
             ->whereRaw('DATE(end_datetime) >= ?', [$date])
+            ->when($excludeAppointmentId, fn ($q) => $q->where('id', '!=', $excludeAppointmentId))
             ->get()
             ->map(fn (Appointment $a) => ['start_datetime' => $a->start_datetime, 'end_datetime' => $a->end_datetime])
             ->all();
@@ -240,7 +242,7 @@ class AvailabilityService
      * @param  array<int, array<string, string>>  $blockedPeriods
      * @return array<int, string>
      */
-    private function computeMultiAttendantHours(string $date, Service $service, User $provider, array $datePlan, array $blockedPeriods): array
+    private function computeMultiAttendantHours(string $date, Service $service, User $provider, array $datePlan, array $blockedPeriods, ?int $excludeAppointmentId): array
     {
         $periods = [['start' => $datePlan['start'], 'end' => $datePlan['end']]];
         foreach ($datePlan['breaks'] ?? [] as $break) {
@@ -282,6 +284,7 @@ class AvailabilityService
                     ->where('service_id', '!=', $service->id)
                     ->where('start_datetime', '<', $eStr)
                     ->where('end_datetime', '>', $sStr)
+                    ->when($excludeAppointmentId, fn ($q) => $q->where('id', '!=', $excludeAppointmentId))
                     ->count();
 
                 if ($otherCount === 0) {
@@ -291,6 +294,7 @@ class AvailabilityService
                         ->where('service_id', $service->id)
                         ->where('start_datetime', '<', $eStr)
                         ->where('end_datetime', '>', $sStr)
+                        ->when($excludeAppointmentId, fn ($q) => $q->where('id', '!=', $excludeAppointmentId))
                         ->count();
 
                     if ($sameCount < $service->attendants_number) {
