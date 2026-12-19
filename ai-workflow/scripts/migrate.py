@@ -489,15 +489,24 @@ def golden_baseline():
     bp = baseline_path(sha)
     if bp.exists():
         return set(load_json(bp, {}).get("failures", []))
-    before = len(git("stash", "list").stdout.splitlines())
-    git("stash", "push", "-u", "-q", "-m", "migrate.sh finish: HEAD の照合を数える", "--", "contracts", "target")
-    stashed = len(git("stash", "list").stdout.splitlines()) > before
-    try:
-        fails = golden_all()
-    finally:
-        if stashed:
-            git("stash", "pop", "-q", check=True)
-    write_json(bp, {"failures": sorted(fails), "at": time.time()})
+    # refs/stash は全部の作業ツリーで1つなので、ほかの worker の finish と同時に stash すると pop で取り違える
+    # （実験で、2つの worker の変更が入れ替わってコミットされた）。作業ツリーをまたぐロックを取って順に流す。
+    import fcntl
+    lockf = shared_state_dir() / "stash.lock"
+    lockf.parent.mkdir(parents=True, exist_ok=True)
+    with open(lockf, "w") as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        if bp.exists():  # 待っているあいだにほかの worker が数えた
+            return set(load_json(bp, {}).get("failures", []))
+        before = len(git("stash", "list").stdout.splitlines())
+        git("stash", "push", "-u", "-q", "-m", "migrate.sh finish: HEAD の照合を数える", "--", "contracts", "target")
+        stashed = len(git("stash", "list").stdout.splitlines()) > before
+        try:
+            fails = golden_all()
+        finally:
+            if stashed:
+                git("stash", "pop", "-q", check=True)
+        write_json(bp, {"failures": sorted(fails), "at": time.time()})
     return fails
 
 
