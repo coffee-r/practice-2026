@@ -35,6 +35,7 @@
 | 1スライスを検証する | `scripts/migrate.sh check <slice> [--fast\|--full]` | --fast は照合と PHPUnit だけ（数秒）、既定は変えたファイルの変異まで、--full は全部 |
 | 全スライスを検証する | `scripts/migrate.sh verify-all [--mutation off\|diff\|full]` | 結果は var/reports/status.tsv |
 | ゴールデンを採取する | `scripts/migrate.sh golden <slice>...\|--changed\|--all\|--check` | legacy は1つを共有し、ロックで直列 |
+| 現行の関数の場所 | `scripts/migrate.sh where <slice>\|<名前>` | スライスなら入口からたどれる関数をファイルごとの行の範囲で、名前なら場所と呼ぶもの、呼ばれるもの。地図は `scan-legacy` で作り直す |
 | 次の仕事を見るだけ | `scripts/migrate.sh next --peek` | 印を付けない |
 | トークンの使い方 | `scripts/migrate.sh usage [--days N] [--sessions]` | 1件ごとの読み込みとトークン |
 | 夜間の検証を手で | `scripts/migrate.sh night` | 採取と全スライスの full の変異（scripts/nightly.sh） |
