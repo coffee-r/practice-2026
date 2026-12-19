@@ -465,7 +465,7 @@ def brief_lines(data, slice_meta, max_names=4) -> list:
     for f in own:
         parts = []
         for rg in f["ranges"]:
-            names = [n for n in rg["names"] if not n.startswith("（")]
+            names = [n for n in rg["names"] if not n.startswith("（")] or ["プロパティ"]
             label = ", ".join(names[:max_names]) + (f" ほか{len(names) - max_names}" if len(names) > max_names else "")
             parts.append(f"{rg['start']}-{rg['end']}" + (f" {label}" if label else ""))
         out.append(f"  {f['file']}: " + "; ".join(parts))

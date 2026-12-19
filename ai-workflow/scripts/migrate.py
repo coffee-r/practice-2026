@@ -288,7 +288,8 @@ def work_items():
             items.append({"key": f"{s}/scenario", "slice": s, "kind": "scenario",
                           "title": f"{s} のシナリオを書いて採取する",
                           "why": f"slice.json にシナリオがない（現行: {', '.join(meta.get('legacy_files', []))}）",
-                          "todo": "現行のコードを読み、slice.json の scenarios を書く（正常、境界値、エラー、権限）。"
+                          "todo": "現行のコードを読み（「現行」の行の範囲。入口がずれていれば slice.json に legacy_entries を書く）、"
+                                  "slice.json の scenarios を書く（正常、境界値、エラー、権限）。"
                                   "scripts/migrate.sh golden <slice> で採取してから finish する。実装はしない"
                                   "（採取のあと照合の失敗として次の仕事に導かれる。finish はこの仕事では自分のスライスの"
                                   "照合の失敗を数えず、PHPUnit とほかのスライスを壊していないことだけを見る）。"})
@@ -444,6 +445,20 @@ def release_claim(key: str, slot=None):
         d.rmdir()
 
 
+def legacy_brief(slice_id: str, meta: dict) -> list:
+    """現行のうち、このスライスの移植に要る関数の行の範囲（scripts/scan_legacy.py の関数単位の地図）。
+    地図を作れなければ空（next は従来どおりファイル名だけを出す）。"""
+    try:
+        import scan_legacy
+        data = scan_legacy.load_map()
+        if data is None:
+            return []
+        return scan_legacy.brief_lines(data, dict(meta, slice=slice_id))
+    except Exception as e:  # 地図は補助。壊れていても仕事は配る
+        print(f"注意: 現行の範囲を出せなかった: {e}", file=sys.stderr)
+        return []
+
+
 def next_item(args):
     peek = "--peek" in args
     # 同じスライスの仕事は同時に配らない（slice.json、divergences.json、同じコントローラを触るので、取り込みで衝突する）
@@ -468,7 +483,10 @@ def next_item(args):
     print(f"理由: {item['why']}")
     print(f"やること: {item['todo']}")
     print(f"ファイル: contracts/slices/{item['slice']}/、" + "、".join(f"target/{f}" for f in meta["mutate"] + meta["tests"]))
-    if meta.get("legacy_files"):
+    legacy = legacy_brief(item["slice"], meta)
+    if legacy:
+        print("\n".join(legacy))
+    elif meta.get("legacy_files"):
         print(f"現行: legacy/application/ の " + "、".join(meta["legacy_files"]))
     print(f"確かめる: scripts/migrate.sh check {item['slice']} --fast（作業中）")
     print(f"終える: scripts/migrate.sh finish {item['key']}")

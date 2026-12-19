@@ -14,6 +14,7 @@ description: 移行の AI の仕事を1件だけ進める（判断の反映、�
    ループから起こされたときは、仕事はすでに取ってあり、ITEM と指示がプロンプトにある。next は流さない。
    「前回の続き」とあれば、前のセッションの変更が作業ツリーに未コミットで残っている（`git status`、`git diff`）。
 3. 出た ITEM の「やること」に従う。読むのは「ファイル」に出たものから。大きなログ（infection.log など）は丸ごと読まない。
+   現行（legacy）は「現行」の行に出た行の範囲だけを読む（Read の offset と limit で。ファイルを丸ごと読まない）。範囲の外の関数が要るときは `scripts/migrate.sh where <名前>` で場所を出してから読む。「共通」の分は target の共通コード（`contracts/slices/_shared/slice.json` の mutate など）にあればそれを使う。「たどれなかった呼び出し」があれば、その行だけ見て要るか確かめる。
    - 判断の反映（decide-）: `contracts/slices/<slice>/divergences.json` の記録を見る。
      - 採用（approved）: target を target_behavior のとおりにし、target_expected を実際の応答に合わせて締める（status と主なキー）。記録に `"reflected_at": "<今日の日付>"` を足す。
      - 却下（rejected）: 記録を消し、シナリオの mode を strict にして divergence_id を消す。target を legacy と同じ出力にする。`scripts/migrate.sh golden <slice>` で採取する。
