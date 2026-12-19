@@ -1,5 +1,8 @@
 # Ephemeral outputs
 var/
+# 人間が渡す DB の dump（個人情報をマスクしてから置く。git には入れない）
+inputs/dumps/*
+!inputs/dumps/.gitkeep
 /legacy
 target/vendor/
 target/.env

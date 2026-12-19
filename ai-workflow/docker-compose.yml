@@ -6,6 +6,9 @@ services:
       MARIADB_DATABASE: easyappointments
     tmpfs:
       - /var/lib/mysql
+    volumes:
+      # 人間が渡す DB の dump（inputs/README.md）。自動では読み込まない
+      - ./inputs/dumps:/dumps:ro
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 5s

@@ -5,6 +5,7 @@
 - `docs/standards/`: 基準。コーディングと移行のルールは `docs/standards/DEV_GUIDELINE.md`。
 - `docs/design/`: 設計と運用の記録（全体の流れ、設計の検討、Oracle への持ち込み）。AI が書く。英語でもよい。
 - `AGENTS.md`: AI と人間が編集する。日本語で書く。
+- `docs/reference/`: 人間が渡す参照資料（テーブル定義一覧など）。DB の dump のように機械が読み込むデータは `inputs/` に置く（`inputs/dumps/` は git に入らない。個人情報をマスクしてから置く）。
 
 ## 保護ファイル（変えるには人間の承認が要る）
 - 一覧と理由は `contracts/policies.json` の `protected`（docs/standards、AGENTS.md、policies.json、clock.env、権限の設定など）。
