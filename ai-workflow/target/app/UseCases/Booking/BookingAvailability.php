@@ -5,6 +5,7 @@ namespace App\UseCases\Booking;
 use App\Models\Service;
 use App\Models\User;
 use App\Services\AvailabilityService;
+use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
@@ -53,7 +54,7 @@ class BookingAvailability
     {
         $month = new DateTimeImmutable($selectedDate);
         $days = (int) $month->format('t');
-        $today = new DateTimeImmutable('today');
+        $today = CarbonImmutable::today(); // Carbon で読む（テストで固定できるように）
 
         $service = $this->findService($serviceId);
 

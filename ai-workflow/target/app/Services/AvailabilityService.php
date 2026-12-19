@@ -13,6 +13,7 @@ use DatePeriod;
 use DateTime;
 use DateTimeImmutable;
 use DateTimeZone;
+use Illuminate\Support\Carbon;
 
 class AvailabilityService
 {
@@ -53,7 +54,8 @@ class AvailabilityService
         }
 
         $tz = new DateTimeZone($provider->timezone ?: 'UTC');
-        $refNow = DateTimeImmutable::createFromInterface($now ?? new DateTime('now', $tz));
+        // 今は Carbon で読む（テストと採取で固定できるように。tests/TestCase.php の freezeClock）
+        $refNow = DateTimeImmutable::createFromInterface($now ?? Carbon::now($tz));
 
         $hours = $this->applyAdvanceTimeout($date, $hours, $tz, $refNow);
 

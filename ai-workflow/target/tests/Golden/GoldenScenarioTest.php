@@ -16,6 +16,7 @@ use Tests\TestCase;
  * EA_GOLDEN_ACTUALS=1 なら、全シナリオの target の応答も書く（migrate.sh show）。
  * シナリオの auth: false（なし）、true（API の Basic 認証）、"session"（管理画面にログインした管理者。scripts/ea.py の http_call と同じ）。
  * session はシナリオごとにセッションを空にしてログインし直す（legacy の採取もシナリオごとにログインする）。
+ * 「今」は contracts/clock.env の日時に固定する（Carbon::setTestNow。legacy の採取は同じ日時を libfaketime で固定する）。
  * 単体テストの実行中は Laravel が CSRF の検査を飛ばすので、CSRF の拒否はここでは見えない（verify --http でだけ見える）。
  */
 class GoldenScenarioTest extends TestCase
@@ -48,6 +49,9 @@ class GoldenScenarioTest extends TestCase
         $golden = json_decode(@file_get_contents($sliceDir.'/golden.json') ?: '{}', true)['snapshots'] ?? [];
         $divergences = json_decode(@file_get_contents($sliceDir.'/divergences.json') ?: '{}', true) ?? [];
         $volatile = $meta['volatile_fields'] ?? [];
+
+        // 「今」を採取（legacy-app の FAKETIME）と同じにする。空き時間のように今に依存する応答が日付とともに古くならない
+        $this->freezeClock();
 
         // ID をゴールデンと揃える（target の bootstrap は migrate:fresh で採番が 1 から始まる）
         foreach (DB::select("select sequencename from pg_sequences where schemaname = 'public'") as $row) {
