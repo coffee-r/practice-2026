@@ -15,7 +15,7 @@
   migrate.py finish <item> [--peek]         検証して通ればコミットし、印を外す。--peek は検証だけ
 
 仕事の状態は契約と git から導く（保存しない）:
-  判断待ち   divergences.json の decision が proposed、答えのない tasks/inbox の問い、
+  判断待ち   divergences.json の decision が proposed、答えのない docs/handoff の申し送り、
              保護ファイルの提案（refs/heads/proposal/*。scripts/proposals.py）
   未反映     decision が rejected（記録を消してシナリオを strict に戻す仕事が残っている）
              decided_at があり reflected_at がない（判断のあと、まだ worker が反映していない）
@@ -35,7 +35,7 @@ import sys
 import time
 
 import proposals
-from ea import LEGACY_BASE, ROOT, REPORTS_DIR, SHARED, SLICES_DIR, TARGET_BASE, all_slices, http_call, load_json, load_slice, scenarios_hash, write_json
+from ea import HANDOFF_REL, LEGACY_BASE, ROOT, REPORTS_DIR, SHARED, SLICES_DIR, TARGET_BASE, all_slices, handoff_files, http_call, load_json, load_slice, scenarios_hash, write_json
 
 POLICIES = ROOT / "contracts" / "policies.json"
 ANSWERS = {
@@ -94,9 +94,9 @@ def collect():
 
 
 def inbox_questions():
-    """tasks/inbox/ の問い（AI が書き、人間が decide.sh か /decide で答える）。答えのついた問いは AI の仕事になる。"""
+    """docs/handoff/ の申し送り（AI が書き、人間が decide.sh か /decide で答える）。答えのついた問いは AI の仕事になる。"""
     out = []
-    for p in sorted((ROOT / "tasks" / "inbox").glob("*.md")):
+    for p in handoff_files():
         text = p.read_text(encoding="utf-8")
         m = re.search(r"^## 判断（人間）[^\n]*\n(.*?)(?=^## |^---$|\Z)", text, re.M | re.S)
         answer = re.sub(r"<!--.*?-->", "", m.group(1), flags=re.S).strip() if m else ""
@@ -139,7 +139,7 @@ def status(args):
     for did, what in pending[:5]:
         print(f"  {did}: {what[:60]}")
     for q in questions[:5]:
-        print(f"  tasks/inbox/{q}")
+        print(f"  {HANDOFF_REL}/{q}")
     for pr in props[:5]:
         print(f"  {pr['id']}: {', '.join(pr['files'])[:40]}（{pr['subject'][:40]}）")
     if unreflected:
@@ -299,7 +299,7 @@ def work_items():
             why = f"検証が FAIL。照合の失敗: {', '.join(fails)}" if fails else "検証が FAIL（PHPUnit か変異）"
             items.append({"key": f"{r['slice']}/fail", "slice": r["slice"], "kind": "global" if r["slice"] == SHARED else "fail", "title": f"{r['slice']} の検証の失敗を直す",
                           "why": why,
-                          "todo": "照合の失敗は target を golden に合わせる。golden が誤っていそうなら直さずに tasks/inbox に問いを書く。"
+                          "todo": "照合の失敗は target を golden に合わせる。golden が誤っていそうなら直さずに docs/handoff に問いを書く。"
                                   "詳細は var/reports/<slice>/summary.json の failures。"})
     for r in rows:
         if r["status"] != "FAIL" and r["msi"] is not None and r["msi"] < MIN_MSI:
@@ -310,9 +310,9 @@ def work_items():
         if q["answer"]:
             items.append({"key": f"{q['slice']}/answer-{Path(q['name']).stem}", "slice": q["slice"], "kind": "answer",
                           "title": f"問いの答えを反映する: {q['title']}",
-                          "why": f"人間が tasks/inbox/{q['name']} に答えた: {q['answer'][:80]}",
-                          "todo": f"tasks/inbox/{q['name']} の問いと答え（判断の欄）に従って作業する。終えたら "
-                                  f"`git rm tasks/inbox/{q['name']}` で問いを消す（finish がいっしょにコミットする）。"})
+                          "why": f"人間が {HANDOFF_REL}/{q['name']} に答えた: {q['answer'][:80]}",
+                          "todo": f"{HANDOFF_REL}/{q['name']} の問いと答え（判断の欄）に従って作業する。終えたら "
+                                  f"`git rm {HANDOFF_REL}/{q['name']}` で問いを消す（finish がいっしょにコミットする）。"})
     # 取り込みで衝突して捨てられたコミットは、仕事がまだ残っていれば「付け直す」仕事にする。
     # 一から作り直すより、捨てられたコミットを主ツリーの先頭に cherry-pick して衝突を解くほうが安い。
     open_keys = {i["key"] for i in items}
@@ -574,9 +574,9 @@ def finish(args):
     if peek:
         print("FINISH(--peek): 検証は通った。コミットも印の解除もしていない")
         return
-    paths = [f"contracts/slices/{slc}", "target", "tasks/inbox"]
+    paths = [f"contracts/slices/{slc}", "target", HANDOFF_REL]
     if slc == SHARED:
-        paths = ["contracts/slices", "target", "tasks/inbox"]
+        paths = ["contracts/slices", "target", HANDOFF_REL]
     git("add", "-A", "--", *paths, check=True)
     if git("diff", "--cached", "--quiet").returncode == 0:
         print("FINISH: 変更なし（コミットしない）")
@@ -625,7 +625,7 @@ def pending(args):
         print(f"  理由: {d.get('reason')}")
         print(f"  確かめる: scripts/migrate.sh replay {s} {d.get('scenario')}")
     for q in questions:
-        print(f"\n[問い] tasks/inbox/{q}")
+        print(f"\n[問い] {HANDOFF_REL}/{q}")
     prot = proposals.protected()
     for pr in props:
         why = "、".join(sorted({prot[k] for k in prot for f in pr["files"] if proposals.is_protected(f, {k: 1})}))

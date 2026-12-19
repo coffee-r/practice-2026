@@ -93,8 +93,8 @@ case "$cmd" in
     exec "$S/verify-slice.sh" "$1" --mutation full ;;
   verify-all) exec "$S/verify-all.sh" "$@" ;;
   decide)
-    # 移行の途中: tasks/inbox のチケットへの答えは、これまでの decide.sh に渡す
-    if [ $# -ge 1 ] && { [ -f "$1" ] || [ -f "$ROOT_DIR/tasks/inbox/$(basename -- "$1")" ]; }; then
+    # 移行の途中: docs/handoff の申し送りへの答えは、これまでの decide.sh に渡す
+    if [ $# -ge 1 ] && { [ -f "$1" ] || [ -f "$ROOT_DIR/docs/handoff/$(basename -- "$1")" ]; }; then
       exec "$S/decide.sh" "$@"
     fi
     exec python3 "$S/migrate.py" decide "$@" ;;

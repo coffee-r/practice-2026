@@ -42,7 +42,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import proposals
-from ea import ROOT
+from ea import HANDOFF_REL, ROOT
 
 STATE = None  # shared_state_dir() の結果（main で決める）
 LOG_DIR = ROOT / "var" / "loop"
@@ -255,11 +255,11 @@ class Loop:
         return True
 
     def commit_questions(self, i: int, key: str):
-        """セッションが tasks/inbox/ に書いた問いは、仕事が終わっていなくてもコミットして取り込む（人間に届くように）。"""
+        """セッションが docs/handoff/ に書いた問い（申し送り）は、仕事が終わっていなくてもコミットして取り込む（人間に届くように）。"""
         proj = self.proj(i)
-        if git("status", "--porcelain", "--", "tasks/inbox", cwd=proj).stdout.strip():
-            git("add", "-A", "--", "tasks/inbox", cwd=proj)
-            git("commit", "-q", "--no-verify", "-m", f"ai-workflow: 問い（{key}）", "--", "tasks/inbox", cwd=proj)
+        if git("status", "--porcelain", "--", HANDOFF_REL, cwd=proj).stdout.strip():
+            git("add", "-A", "--", HANDOFF_REL, cwd=proj)
+            git("commit", "-q", "--no-verify", "-m", f"ai-workflow: 問い（{key}）", "--", HANDOFF_REL, cwd=proj)
 
     def save_wip(self, i: int, release=True):
         """worker の作業ツリーに変更が残っていれば、wip/<仕事> のブランチにコミットして残す。

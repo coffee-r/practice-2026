@@ -74,7 +74,7 @@ Infection 0.35 には `--git-diff-lines`（変えた行だけ）と `--id`（指
 | git の履歴 | AI、sh | 終わった仕事。コミットの末尾に `Item: S06/msi` |
 | `var/state/`（再生成できる） | sh | status.tsv、待ち行列、変異の結果のキャッシュ（入力のハッシュごと）、生き残りの ID |
 | `$GIT_COMMON_DIR/ai-workflow/` | sh | 印、ロック、スロット（一時的） |
-| `tasks/inbox/` | AI | 導出できない自由記述の問いだけ（まれ） |
+| `docs/handoff/`（もとは tasks/inbox/） | AI | 申し送り。導出できない自由記述の問いだけ（まれ） |
 | `tasks/orders/`（新） | 人間 | 人間から AI への自由記述の依頼 |
 | `refs/heads/proposal/<sha>` | sh（integrate） | 保護ファイルへの AI の変更の提案。/decide で取り込むか捨てる |
 

@@ -298,7 +298,7 @@ def mutation(meta, mode, base, report_dir, golden_slices, slice_id, use_cache=Tr
         write_json(cp, state)
         state["checked_hash"] = h
         write_json(state_path, state)
-        # これまでの読み手（status、tasks.py）のために、同じ名前でも置く
+        # これまでの読み手（status）のために、同じ名前でも置く
         write_json(report_dir / "infection-summary.json", data)
         return full_result(state, mutate)
 

@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import http.cookiejar
 import subprocess
 import urllib.error
@@ -24,6 +25,15 @@ TARGET_BASE = f"http://localhost:{os.environ.get('TARGET_PORT', '18081')}"
 # 共通のコードの持ち主。シナリオもゴールデンも持たない（contracts/slices/_shared/slice.json）。
 # 名前が _ で始まるものはスライスでなく、all_slices() には入らない
 SHARED = "_shared"
+
+
+# 申し送り（AI から人間への問い）の置き場。1件1ファイルで YYYY-MM-DD-題名.md。TEMPLATE.md は問いでない
+HANDOFF_REL = "docs/handoff"
+HANDOFF_DIR = ROOT / HANDOFF_REL
+
+
+def handoff_files():
+    return sorted(p for p in HANDOFF_DIR.glob("*.md") if re.match(r"\d{4}-\d{2}-\d{2}-", p.name))
 
 
 def all_slices():

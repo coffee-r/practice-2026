@@ -17,14 +17,14 @@ description: 移行の AI の仕事を1件だけ進める（判断の反映、�
    - 判断の反映（decide-）: `contracts/slices/<slice>/divergences.json` の記録を見る。
      - 採用（approved）: target を target_behavior のとおりにし、target_expected を実際の応答に合わせて締める（status と主なキー）。記録に `"reflected_at": "<今日の日付>"` を足す。
      - 却下（rejected）: 記録を消し、シナリオの mode を strict にして divergence_id を消す。target を legacy と同じ出力にする。`scripts/migrate.sh golden <slice>` で採取する。
-   - 検証の失敗（fail）: target を golden に合わせる。golden が誤っていそうなら直さず、`tasks/inbox/` に問いを書いて終わる。
-   - 問いの答え（answer-）: `tasks/inbox/` の問いの「判断（人間）」に従う。終えたら `git rm` で問いを消してから finish。
+   - 検証の失敗（fail）: target を golden に合わせる。golden が誤っていそうなら直さず、`docs/handoff/` に問いを書いて終わる。
+   - 問いの答え（answer-）: `docs/handoff/` の問いの「判断（人間）」に従う。終えたら `git rm` で問いを消してから finish。
    - MSI 不足（msi）: escaped の変異体を殺すテストを足す。
 4. 作業中は `scripts/migrate.sh check <slice> --fast`（数秒）を回す。
 5. 出力を変えるか迷うことを新しく見つけたら、divergences.json に `"decision": "proposed"` で記録し、いまの出力のまま進める（判断を待たない）。
-6. `scripts/migrate.sh finish <ITEM>` を流す。検証が通ればコミットされ、印が外れる。通らなければ直して再度。3回通らなければ、変更を取り消して（`git checkout -- <触ったファイル>`）、`tasks/inbox/` に何が通らないかを書いて終わる。
+6. `scripts/migrate.sh finish <ITEM>` を流す。検証が通ればコミットされ、印が外れる。通らなければ直して再度。3回通らなければ、変更を取り消して（`git checkout -- <触ったファイル>`）、`docs/handoff/` に何が通らないかを書いて終わる。
 
-問いの書き方: `tasks/TEMPLATE.md` を写して `tasks/inbox/<日付>-<短い題>.md` に置く。`- 仕事: <ITEM>` の行を必ず書く（答えが出るまで同じ仕事を取らないため）。問いはコミットしなくてよい（ループがコミットして主ツリーに取り込む。手で流しているときは自分でコミットする）。
+問い（申し送り）の書き方: `docs/handoff/TEMPLATE.md` を写して `docs/handoff/<日付>-<短い題>.md` に置く。`- 仕事: <ITEM>` の行を必ず書く（答えが出るまで同じ仕事を取らないため）。問いはコミットしなくてよい（ループがコミットして主ツリーに取り込む。手で流しているときは自分でコミットする）。
 7. 終わったら、やったことを3行以内で伝える。
 
 ## しないこと

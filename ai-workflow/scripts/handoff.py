@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""tasks/ のチケットを読み書きする。推論は使わない。
+"""申し送り（docs/handoff/ の問い）を読み書きする。推論は使わない。
 
-  tasks.py inbox                     人間向けに inbox/ の問いを短く一覧する（scripts/inbox.sh）
-  tasks.py decide <file> <text>      判断欄に日時と text を書く（scripts/decide.sh）
+  handoff.py inbox                   人間向けに申し送りの問いを短く一覧する（scripts/inbox.sh）
+  handoff.py decide <file> <text>    判断欄に日時と text を書く（scripts/decide.sh）
 
-tasks/inbox/ には AI が書いた問いだけを置く。答えると AI の仕事として導かれ（migrate.py の work_items）、
+docs/handoff/ には AI が書いた問いだけを置く（形は docs/handoff/TEMPLATE.md）。答えると AI の仕事として導かれ（migrate.py の work_items）、
 反映した AI が問いを消す。
 """
 
@@ -13,9 +13,8 @@ from pathlib import Path
 import re
 import sys
 
-from ea import ROOT
+from ea import HANDOFF_REL, handoff_files
 
-TASKS = ROOT / "tasks"
 HUMAN_END = "\n---\n"  # これより上が人間向けの欄
 
 
@@ -38,9 +37,9 @@ def section(text: str, name: str) -> str:
 
 
 def inbox():
-    files = sorted(p for p in (TASKS / "inbox").glob("*.md"))
+    files = handoff_files()
     if not files:
-        print("inbox は空")
+        print("申し送りは空")
         return
     for p in files:
         text = p.read_text(encoding="utf-8")
@@ -49,7 +48,7 @@ def inbox():
         if not q:
             asks = section(text, "問い返し").splitlines()
             q = asks[0] if asks else ""
-        print(f"[{kind or '?'}] tasks/inbox/{p.name}")
+        print(f"[{kind or '?'}] {HANDOFF_REL}/{p.name}")
         print(f"  {title(text)}")
         if q:
             print(f"  問い: {q}")
