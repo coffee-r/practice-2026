@@ -970,12 +970,25 @@ def board(args, rows=None):
     nxt = next_steps(rows)
     state = shared_state_dir()
     running_drive = {}
+    queued_drive = {}
     for d in active_drives(state):
-        if d.get("item"):
-            slc = str(d["item"]).split("/")[0]
-            running_drive[slc] = (item_stage_index(str(d["item"])), d.get("worker", 1))
+        wid = d.get("worker", 1)
+        cur_slc = str(d["item"]).split("/")[0] if d.get("item") else None
+        if cur_slc:
+            running_drive[cur_slc] = (item_stage_index(str(d["item"])), wid)
+        pending_s = d.get("pending_slices")
+        if pending_s is None:
+            slcs = list(d.get("slices") or [])
+            if cur_slc in slcs:
+                pending_s = slcs[slcs.index(cur_slc) + 1:]
+            else:
+                pending_s = slcs
+        for s in pending_s:
+            if s != cur_slc:
+                queued_drive.setdefault(s, wid)
     mj = active_mutate(state)
     running_mutate = mj.get("slice") if mj else None
+    queued_mutate = set(mj.get("pending_slices") or []) if mj else set()
     halted_stage = {}
     for q in inbox_questions():
         if not q["answer"] and q["kind"].startswith("バグ"):
@@ -998,6 +1011,14 @@ def board(args, rows=None):
             flags.append("mutate")
         if flags:
             next_col = f"実行中({', '.join(flags)})"
+        else:
+            q_flags = []
+            if slc in queued_drive and next_col == "z-drive":
+                q_flags.append(f"drive w{queued_drive[slc]}")
+            if slc in queued_mutate and next_col in ("z-golden-mutate", "z-drive"):
+                q_flags.append("mutate")
+            if q_flags:
+                next_col = f"実行予定({', '.join(q_flags)})"
         table.append([slc] + cells + [next_col])
     if "--tsv" in args:
         for row in table:

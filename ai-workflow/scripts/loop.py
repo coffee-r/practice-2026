@@ -773,7 +773,9 @@ def cmd_drive(args):
             sys.exit("DRIVE: worktree かスロットを起こせない")
         integrate(quiet=True)  # 前の drive が取り込めずに残したもの
         queue = [SHARED] + [s for s in slices if s != SHARED]
-        for s in queue:
+        for qi, s in enumerate(queue):
+            state.update(pending_slices=[x for x in queue[qi + 1:] if x != SHARED])
+            write_json(state_f, state)
             taken = {}
             sessions = 0
             while True:

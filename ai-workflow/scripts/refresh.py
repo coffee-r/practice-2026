@@ -186,7 +186,8 @@ def mutate(args):
         eta_ts = time.time() + est_s
         prev_label = f"前回 {est // 60} 分" if est else f"初回・目安 約{max(1, int(round(avg_sec / 60)))} 分"
         note(f"MUTATE: [{n + 1}/{len(jobs)}] {s}（{prev_label}・終了予測 {datetime.fromtimestamp(eta_ts):%H:%M}）")
-        write_json(state_f, {"slice": s, "since": time.time(), "pid": os.getpid(), "eta": eta_ts})
+        write_json(state_f, {"slice": s, "since": time.time(), "pid": os.getpid(), "eta": eta_ts,
+                             "pending_slices": [j["slice"] for j in jobs[n + 1:]]})
         r = run([sys.executable, str(ROOT / "scripts" / "legacy_mutate.py"), "full", s], None, log_dir / f"{s}.log",
                 stream=sys.stdout.isatty())
         line = next((l for l in r.stdout.splitlines() if l.startswith("LEGACY_MUTATION:")), None)
