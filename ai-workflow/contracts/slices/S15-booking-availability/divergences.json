@@ -51,14 +51,16 @@
     ],
     "legacy_behavior": "設定 disable_booking が真のとき abort(403) が HTML のエラーページ（<!doctype html>...）を返す。本文に legacy の URL（localhost:18080 の favicon とキャッシュ用の値）が入る。",
     "target_behavior": "403 の JSON（RFC 9457 problem details、title Forbidden）。",
-    "decision": "proposed",
+    "decision": "approved",
     "reason": "JSON を返すエンドポイントが HTML を返している（/api/v1 の同じ件 DIV-S03-01 は採用済み）。HTML には環境ごとの URL が入るので、strict のままでは target が golden と一致できない。判断待ちのあいだは現行と同じ出力（シナリオは strict）。",
     "target_expected": {
       "status": 403,
       "body_contains": {
         "status": 403
       }
-    }
+    },
+    "decided_at": "2026-12-19",
+    "decision_note": "403 は JSON に。本文は画面用の {success: false, message} の形で"
   },
   "DIV-S15-04": {
     "scenario": "hours_user_id_of_admin_as_provider",
