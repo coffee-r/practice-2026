@@ -1,0 +1,10 @@
+{
+  "slice": "S18-account",
+  "endpoints": [],
+  "legacy_files": [
+    "Account.php"
+  ],
+  "tests": [],
+  "mutate": [],
+  "scenarios": []
+}
