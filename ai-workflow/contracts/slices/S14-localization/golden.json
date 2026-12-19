@@ -1,0 +1,97 @@
+{
+  "scenarios_hash": "8beb22d595c5d1df",
+  "snapshots": {
+    "change_to_english": {
+      "status": 200,
+      "body": {
+        "success": true
+      }
+    },
+    "change_to_japanese": {
+      "status": 200,
+      "body": {
+        "success": true
+      }
+    },
+    "change_to_hyphenated_portuguese_br": {
+      "status": 200,
+      "body": {
+        "success": true
+      }
+    },
+    "change_language_from_query_string": {
+      "status": 200,
+      "body": {
+        "success": true
+      }
+    },
+    "change_with_admin_auth_same_as_public": {
+      "status": 200,
+      "body": {
+        "success": true
+      }
+    },
+    "sanitized_path_traversal_becomes_valid": {
+      "status": 200,
+      "body": {
+        "success": true
+      }
+    },
+    "sanitized_symbols_only_unknown": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "Translations for the given language does not exist."
+      }
+    },
+    "unknown_language": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "Translations for the given language does not exist."
+      }
+    },
+    "case_sensitive_capitalized_unknown": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "Translations for the given language does not exist."
+      }
+    },
+    "missing_language": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "Request parameter 'language' is required and cannot be empty."
+      }
+    },
+    "empty_language": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "Request parameter 'language' is required and cannot be empty."
+      }
+    },
+    "non_string_language_number": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "Request parameter 'language' must be of type string."
+      }
+    },
+    "non_string_language_array": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "Request parameter 'language' must be of type string."
+      }
+    },
+    "get_method_not_allowed": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "Method not allowed. Expected post, got get."
+      }
+    }
+  }
+}
