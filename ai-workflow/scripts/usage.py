@@ -50,7 +50,7 @@ def kind_of(key: str) -> str:
     tail = key.split("/", 1)[-1]
     if key.startswith("_shared/"):
         return "global"
-    for k in ("decide-DIV", "answer-", "fail", "msi"):
+    for k in ("decide-DIV", "answer-", "fail"):
         if tail.startswith(k):
             return {"decide-DIV": "decide", "answer-": "answer"}.get(k, k)
     return tail

@@ -3,8 +3,10 @@ FROM php:8.2-apache
 
 COPY --from=mlocati/php-extension-installer /usr/bin/install-php-extensions /usr/local/bin/
 
-RUN install-php-extensions mysqli gd intl zip curl mbstring \
-    && a2enmod rewrite
+RUN install-php-extensions mysqli gd intl zip curl mbstring pcov \
+    && a2enmod rewrite \
+    # カバレッジは変異用の legacy だけが有効にする（scripts/legacy_mutate.py。既定は無効）
+    && echo 'pcov.enabled=0' > /usr/local/etc/php/conf.d/zz-pcov.ini
 
 # 採取の「今」を固定する（DEV_GUIDELINE: コンテナでシステム時刻を固定）。時刻は環境変数 FAKETIME で渡す
 # （docker-compose.yml が contracts/clock.env の日時から作る）。FAKETIME がなければ実時刻のまま。

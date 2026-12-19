@@ -1,16 +1,15 @@
 #!/usr/bin/env bash
-# 4 変異（ミューテーションの全体）を、待ちのスライスに1つずつ流す。トークンは使わない。長いので夜に。
+# 3 変異: legacy のコードを壊して全シナリオを再生し、golden のシナリオが現行の機能を網羅しているかを見る。
+# トークンは使わない。実装を待たないので、z-drive と同時に流してよい（変異用の legacy は採取用と別）。
 # 使い方: scripts/migrate/z-golden-mutate.sh --run | [--recreate] [--slices=<a,b,...>] [--until HH:MM] [--background]
 #   引数なし（か -h）ならこの説明を出すだけ。引数があれば流す。
 #   --run     既定のまま流す（ほかの引数がないとき用）
-#   既定      3 実装が ✓、6 レビューが済んで直す指摘がなく、変異の結果がない（追加）か実装が変わったスライスだけ
-#   --recreate  結果を作り直す。結果が新しくても、3 実装が ✓ のスライスを全部流し直す（キャッシュを使わない）。
-#               --slices と合わせれば、そのスライスだけ作り直す
+#   既定      2 採取が ✓ で、変異の結果がないか、legacy の範囲が変わったスライスだけ
+#   --recreate  結果があっても、採取が ✓ のスライスを全部流し直す（--slices と合わせればそのスライスだけ）
 #   --slices  そのスライスだけ（legacy のコントローラー、スライスの名前、番号）
 #   --until   その時刻までに終わりそうにないスライスには入らない（前回かかった時間で見積もる）
 #   --background  裏で流す。ログは var/drive/mutate.log
-# 生き残りはここでは扱わない。殺すか理由を書くのは z-drive の 5 finalize。
-# スロット9（EA_MUTATE_SLOT）で流す。中身は scripts/refresh.py の mutate。
+# 生き残りを殺すシナリオを足すのは z-drive の AI（<slice>/cover）。中身は scripts/refresh.py の mutate。
 set -euo pipefail
 usage() { sed -n '2,/^set -euo pipefail/p' "${BASH_SOURCE[0]}" | sed '$d' | sed -E 's/^# ?//'; }
 if [ $# -eq 0 ] || [ "$1" = "-h" ] || [ "$1" = "--help" ]; then usage; exit 0; fi

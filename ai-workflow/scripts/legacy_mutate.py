@@ -1,0 +1,378 @@
+#!/usr/bin/env python3
+"""3 変異: 現行（legacy）のコードを壊して全シナリオを再生し、golden と違う応答になるかを見る。推論は使わない。
+golden のシナリオが現行の機能を網羅しているかを、実装の前に確かめる（docs/design/REDESIGN.md の「工程」）。
+
+  legacy_mutate.py full <slice>       変異体を全部流す（長い。z-golden-mutate が流す）
+  legacy_mutate.py recheck <slice>    前回の生き残りだけを、いまのシナリオで流し直す（シナリオを足したあと）。
+                                      golden が古ければ先に採取する
+  legacy_mutate.py down               変異用の legacy（2つ）を止める
+
+仕組み:
+- 変異用の legacy は、本物の legacy（採取用、ポート 18080）とは別の compose プロジェクトで、主ツリーの var/ に写した
+  legacy のソースを見る。全体用（full: ai-workflow-lm、18085、var/legacy-mutant）と流し直し用（recheck: ai-workflow-lr、
+  18086、var/legacy-recheck）の2つを分け、z-golden-mutate が全体を流しているあいだも z-drive の流し直しが待たない。
+  採取のロックとも関係なく動く。
+- 変異体は scripts/legacy_mutants.php が、スライスの範囲（scan_legacy.slice_ranges。共通の関数とビューは除く）から作る。
+- 1件ごとに: 元のソースで DB を初期化（console install）→ 1ファイルだけ変異体に差し替え → シナリオを先頭から再生 →
+  golden と違う応答が1つでも出たら殺した（そこで打ち切る）。全部同じなら生き残り。最後に元に戻す。
+- 先に元のソースのまま1回再生し、pcov で通った行を集める。どのシナリオも通らない行の変異体は流さず「通らない」生き残り
+  にする（シナリオを足すか、契約の外なら理由を書く）。元のソースでも golden と違うシナリオ（不安定）は比べない。
+- 結果は $GIT_COMMON_DIR/ai-workflow/stages/<slice>/legacy-mutation.json（scripts/stages.py が読む）。
+  鍵は legacy のファイルと変異の作り方のハッシュ（legacy_hash）。シナリオが変わったら recheck で生き残りを流し直す。
+"""
+
+import fcntl
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from contextlib import contextmanager
+from pathlib import Path
+
+import mutation_gate
+import scan_legacy
+from ea import ROOT, load_slice, http_call, normalize_volatile, scenarios_hash, shared_state_dir, write_json, load_json
+
+MAIN = scan_legacy.main_dir()
+LEGACY = MAIN / "legacy"
+# ポートは採取用の legacy（18080）とも target のスロット（18081+10N）とも重ならないもの
+LANES = {"full": ("legacy-mutant", "18085", "ai-workflow-lm"), "recheck": ("legacy-recheck", "18086", "ai-workflow-lr")}
+MUT_DIR = COV_DIR = BASE = PORT = PROJECT = LANE = None
+
+
+def use_lane(lane):
+    """全体用か流し直し用の、変異用の legacy を選ぶ。"""
+    global MUT_DIR, COV_DIR, BASE, PORT, PROJECT, LANE
+    d, PORT, PROJECT = LANES[lane]
+    LANE, MUT_DIR = lane, MAIN / "var" / d
+    COV_DIR = MUT_DIR / ".ea-coverage"
+    BASE = f"http://localhost:{PORT}/index.php"
+
+
+TIMEOUT = float(os.environ.get("EA_LEGACY_MUTANT_TIMEOUT", "10"))  # 1リクエストの上限。超えたら殺したと数える（無限ループなど）
+VERSION = 1  # 変異の作り方を変えたら上げる（結果を作り直す）
+MAX_LINES = 30
+
+PREPEND = r"""<?php
+// 変異用の legacy だけが読む（scripts/legacy_mutate.py）。ON があるときだけ、通った行を out/ に書く。
+if (function_exists('pcov\start') && is_file(__DIR__ . '/ON')) {
+    \pcov\start();
+    register_shutdown_function(function () {
+        \pcov\stop();
+        $out = [];
+        foreach (\pcov\collect(\pcov\all) as $f => $lines) {
+            $hit = [];
+            foreach ($lines as $l => $c) {
+                if ($c > 0) {
+                    $hit[] = $l;
+                }
+            }
+            if ($hit) {
+                $out[$f] = $hit;
+            }
+        }
+        @file_put_contents(__DIR__ . '/out/' . getmypid() . '-' . bin2hex(random_bytes(6)) . '.json', json_encode($out));
+    });
+}
+"""
+# OPcache は切る: ファイルの見直しは時刻で決まり（revalidate_freq）、偽の時計はほとんど進まないので、差し替えた変異体が読まれない
+INI = """opcache.enable=0
+pcov.enabled=1
+pcov.directory=/var/www/html/application
+auto_prepend_file=/var/www/html/.ea-coverage/prepend.php
+"""
+
+
+def note(msg):
+    print(msg, flush=True)
+
+
+def record_path(slice_id):
+    return shared_state_dir() / "stages" / slice_id / "legacy-mutation.json"
+
+
+def record(slice_id):
+    return load_json(record_path(slice_id))
+
+
+# ---- 変異体 ------------------------------------------------------------------------------------
+
+def targets(slice_id):
+    """変異させるファイルと行の範囲（共通の関数とビューは除く）。"""
+    data = scan_legacy.load_map()
+    if data is None:
+        sys.exit("LEGACY_MUTATE: 現行の地図を作れない（scripts/migrate.sh scan-legacy）")
+    meta = dict(load_slice(slice_id)[0], slice=slice_id)
+    r = scan_legacy.slice_ranges(data, meta, scan_legacy.shared_ids(data, scan_legacy.all_metas()))
+    return [{"file": f["file"], "ranges": [[x["start"], x["end"]] for x in f["ranges"]]}
+            for f in r["files"] if not f["shared"] and not f["file"].startswith("views/")]
+
+
+def legacy_hash(tg):
+    """結果の鍵: 変異させるファイルの中身、範囲、変異の作り方。"""
+    h = hashlib.sha256(f"v{VERSION}".encode())
+    h.update((ROOT / "scripts" / "legacy_mutants.php").read_bytes())
+    for t in tg:
+        h.update(json.dumps(t, sort_keys=True).encode())
+        p = LEGACY / "application" / t["file"]
+        h.update(p.read_bytes() if p.exists() else b"<missing>")
+    return h.hexdigest()[:16]
+
+
+def mutants(tg):
+    vendor = Path(os.environ.get("EA_VENDOR_DIR") or MAIN / "target" / "vendor")
+    php = os.environ.get("EA_PHP") or shutil.which("php")
+    if php and (vendor / "autoload.php").exists():
+        cmd = [php, str(ROOT / "scripts" / "legacy_mutants.php"), str(vendor / "autoload.php"), str(LEGACY / "application")]
+    else:
+        cmd = ["docker", "compose", "run", "--rm", "--no-deps", "-T",
+               "-v", f"{LEGACY.resolve()}:/ea-legacy:ro", "-v", f"{ROOT / 'scripts'}:/ea-scripts:ro",
+               "target-app", "php", "/ea-scripts/legacy_mutants.php", "/var/www/html/vendor/autoload.php", "/ea-legacy/application"]
+    r = subprocess.run(cmd, cwd=MAIN, input=json.dumps(tg), capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit(f"LEGACY_MUTATE: 変異体を作れない: {r.stderr.strip()[-500:]}")
+    out = []
+    for m in json.loads(r.stdout):
+        m["file"] = "application/" + m["file"]
+        m["key"] = mutation_gate.mutant_key(m["file"], m["method"], m["mutator"], m["minus"], m["plus"])
+        out.append(m)
+    return out
+
+
+# ---- 変異用の legacy ------------------------------------------------------------------------------
+
+def dc(*args, check=True):
+    env = dict(os.environ, COMPOSE_PROJECT_NAME=PROJECT, LEGACY_PORT=PORT, EA_LEGACY_DIR=str(MUT_DIR),
+               EA_LEGACY_INI_SCAN="/usr/local/etc/php/conf.d:/var/www/html/.ea-coverage",
+               EA_FAKETIME=(ROOT / "contracts" / "clock.env").read_text().split("FAKETIME=", 1)[1].splitlines()[0])
+    return subprocess.run(["docker", "compose", *args], cwd=MAIN, env=env, capture_output=True, text=True, check=check)
+
+
+def sync():
+    """legacy のソースを写し直す（前の回が途中で落ちて変異体が残っていても、ここで元に戻る）。"""
+    MUT_DIR.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["rsync", "-a", "--delete", "--exclude", ".ea-coverage", f"{LEGACY}/", f"{MUT_DIR}/"], check=True)
+    (COV_DIR / "out").mkdir(parents=True, exist_ok=True)
+    (COV_DIR / "prepend.php").write_text(PREPEND)
+    (COV_DIR / "coverage.ini").write_text(INI)
+    os.chmod(COV_DIR / "out", 0o777)
+
+
+def up():
+    dc("up", "-d", "legacy-app")
+    want = (ROOT / "contracts" / "clock.env").read_text().split("FAKETIME=", 1)[1].splitlines()[0]
+    for _ in range(60):
+        r = dc("exec", "-T", "legacy-app", "date", "-u", "+%Y-%m-%d %H:%M:%S", check=False)
+        if r.returncode == 0:
+            if r.stdout.strip() != want:
+                sys.exit(f"LEGACY_MUTATE: 変異用の legacy の時刻が clock.env と違う（{r.stdout.strip()}）。"
+                         f"scripts/legacy_mutate.py down のあとでもう一度流す")
+            return
+        time.sleep(1)
+    sys.exit("LEGACY_MUTATE: 変異用の legacy が起きない")
+
+
+def install():
+    r = dc("exec", "-T", "legacy-app", "sh", "-c",
+           "php index.php console install >/dev/null && rm -f storage/cache/rate_limit_*", check=False)
+    if r.returncode != 0:
+        raise RuntimeError(f"console install が失敗した: {(r.stdout + r.stderr)[-300:]}")
+
+
+def play(meta, golden, skip, cover=False, stop_on_diff=True):
+    """DB を初期化してシナリオを先頭から再生する。戻り値 (golden と違ったシナリオの一覧, 通った行 {file: set})。"""
+    install()
+    on = COV_DIR / "ON"
+    if cover:
+        for f in (COV_DIR / "out").glob("*.json"):
+            f.unlink()
+        on.write_text("1")
+    fields = set(meta.get("volatile_fields", []))
+    snaps = golden.get("snapshots", {})
+    diffs = []
+    try:
+        for sc in meta["scenarios"]:
+            try:
+                got = http_call(BASE, sc["method"], sc["path"], sc["auth"], sc.get("body"), timeout=TIMEOUT)
+            except Exception as e:  # 時間切れ、接続の失敗（変異体が壊した）
+                diffs.append(f"{sc['name']}（{type(e).__name__}）")
+                if stop_on_diff:
+                    break
+                continue
+            exp = snaps.get(sc["name"])
+            if exp is None or sc["name"] in skip:
+                continue
+            if got["status"] != exp["status"] or normalize_volatile(got["body"], fields) != normalize_volatile(exp["body"], fields):
+                diffs.append(sc["name"])
+                if stop_on_diff:
+                    break
+    finally:
+        on.unlink(missing_ok=True)
+    lines = {}
+    if cover:
+        for f in (COV_DIR / "out").glob("*.json"):
+            for path, hit in (json.loads(f.read_text() or "{}") or {}).items():
+                rel = path.removeprefix("/var/www/html/")
+                lines.setdefault(rel, set()).update(hit)
+    return diffs, lines
+
+
+@contextmanager
+def applied(m):
+    """1つの変異体を差し替える（バイトの位置で置き換える）。出るときに元に戻す。"""
+    src = (LEGACY / m["file"]).read_bytes()
+    dst = MUT_DIR / m["file"]
+    mutated = src[:m["start"]] + m["replacement"].encode() + src[m["end"] + 1:]
+    dst.write_bytes(mutated)
+    try:
+        yield
+    finally:
+        dst.write_bytes(src)
+
+
+@contextmanager
+def lock():
+    f = open(shared_state_dir() / f"legacy-mutant-{LANE}.lock", "w")
+    fcntl.flock(f, fcntl.LOCK_EX)
+    try:
+        yield
+    finally:
+        f.close()
+
+
+# ---- 流す ------------------------------------------------------------------------------------------
+
+def baseline(slice_id, meta, golden):
+    """元のソースで再生し、不安定なシナリオと通った行を出す。"""
+    diffs, lines = play(meta, golden, set(), cover=True, stop_on_diff=False)
+    unstable = set(diffs)
+    if meta["scenarios"] and len(unstable) == len(meta["scenarios"]):
+        sys.exit(f"LEGACY_MUTATE: {slice_id}: 元のソースでも全シナリオが golden と違う（変異用の legacy が壊れている）。"
+                 f"例: {', '.join(sorted(unstable)[:3])}")
+    return unstable, lines
+
+
+def run_one(m, meta, golden, unstable, covered):
+    if m["line"] not in covered.get(m["file"], set()):
+        return "uncovered"
+    with applied(m):
+        try:
+            diffs, _ = play(meta, golden, unstable)
+        except RuntimeError:
+            return "killed"  # 変異体のせいで初期化が落ちた（元のソースで初期化するので、ふつうは起きない）
+    return "killed" if diffs else "escaped"
+
+
+def survivor(m, kind):
+    return {k: m[k] for k in ("key", "file", "line", "method", "mutator", "minus", "plus")} | {"kind": kind}
+
+
+def full(slice_id, quiet=False):
+    meta, golden, _ = load_slice(slice_id)
+    if not golden.get("snapshots") or golden.get("scenarios_hash") != scenarios_hash(meta["scenarios"]):
+        sys.exit(f"LEGACY_MUTATE: {slice_id} の golden がない、または古い（先に採取する: scripts/migrate.sh golden {slice_id}）")
+    tg = targets(slice_id)
+    ms = mutants(tg)
+    t0 = time.time()
+    use_lane("full")
+    with lock():
+        sync()
+        up()
+        unstable, covered = baseline(slice_id, meta, golden)
+        surv, killed = [], 0
+        for n, m in enumerate(ms, 1):
+            res = run_one(m, meta, golden, unstable, covered)
+            if res == "killed":
+                killed += 1
+            else:
+                surv.append(survivor(m, res))
+            if not quiet and n % 20 == 0:
+                note(f"  {n}/{len(ms)}（殺した {killed}、生き残り {len(surv)}、{int(time.time() - t0)}秒）")
+    rec = {"version": VERSION, "legacy_hash": legacy_hash(tg), "scenarios_hash": scenarios_hash(meta["scenarios"]),
+           "at": time.time(), "seconds": round(time.time() - t0), "total": len(ms), "killed": killed,
+           "unstable": sorted(unstable), "survivors": surv}
+    write_json(record_path(slice_id), rec)
+    return rec
+
+
+def recheck(slice_id):
+    rec = record(slice_id)
+    if not rec:
+        sys.exit(f"LEGACY_MUTATE: {slice_id} の変異の結果がない（scripts/migrate/z-golden-mutate.sh --slices={slice_id}）")
+    meta, golden, _ = load_slice(slice_id)
+    if golden.get("scenarios_hash") != scenarios_hash(meta["scenarios"]):
+        r = subprocess.run([str(ROOT / "scripts" / "capture-golden.sh"), slice_id], cwd=ROOT, capture_output=True, text=True)
+        note((r.stdout + r.stderr).strip().splitlines()[-1] if (r.stdout + r.stderr).strip() else "")
+        if r.returncode != 0:
+            sys.exit(f"LEGACY_MUTATE: 採取が落ちた（{(r.stdout + r.stderr)[-300:]}）")
+        meta, golden, _ = load_slice(slice_id)
+    tg = targets(slice_id)
+    if legacy_hash(tg) != rec.get("legacy_hash"):
+        sys.exit(f"LEGACY_MUTATE: legacy の範囲か変異の作り方が変わった。全体から流し直す（z-golden-mutate --slices={slice_id}）")
+    by_key = {m["key"]: m for m in mutants(tg)}
+    t0 = time.time()
+    before = rec["survivors"]
+    use_lane("recheck")
+    with lock():
+        sync()
+        up()
+        unstable, covered = baseline(slice_id, meta, golden)
+        surv, newly = [], 0
+        for s in before:
+            m = by_key.get(s["key"])
+            if m is None:
+                continue
+            res = run_one(m, meta, golden, unstable, covered)
+            if res == "killed":
+                newly += 1
+            else:
+                surv.append(survivor(m, res))
+    rec.update({"scenarios_hash": scenarios_hash(meta["scenarios"]), "unstable": sorted(unstable), "survivors": surv,
+                "killed": rec["killed"] + newly, "rechecked_at": time.time()})
+    write_json(record_path(slice_id), rec)
+    note(f"RECHECK: 生き残り {len(before)} 件を流し直して {newly} 件を殺した（{int(time.time() - t0)}秒）")
+    return rec
+
+
+def report(slice_id, rec):
+    """結果の要約と、説明のない生き残りを1件1行で出す。戻り値は合格か。"""
+    g = mutation_gate.judge(slice_id, rec)
+    unc = sum(1 for s in rec["survivors"] if s["kind"] == "uncovered")
+    note(f"LEGACY_MUTATION: {slice_id} 変異体 {rec['total']}、殺した {rec['killed']}、生き残り {len(rec['survivors'])}"
+         f"（通らない {unc}）、許可 {g['allowed']}、説明なし {g['unexplained']}（{rec.get('seconds', '?')}秒）")
+    if rec.get("unstable"):
+        note(f"  不安定で比べていないシナリオ（元のソースでも golden と違う）: {', '.join(rec['unstable'][:5])}")
+    if g["allowed_too_many"]:
+        note(f"  注意: 許可が変異体の {g['allowed_ratio']:.0%}（目安 {g['max_allowed_ratio']:.0%}）。人間が見る")
+    if g["allow_stale"]:
+        note(f"  古い許可 {len(g['allow_stale'])} 件（もう生き残っていない。allowed-mutants.json から消す）")
+    for s in g["unexplained_survivors"][:MAX_LINES]:
+        tag = "UNCOVERED" if s["kind"] == "uncovered" else "ESCAPED"
+        note(f"  {tag}: {s['file'].removeprefix('application/')}:{s['line']} {s['mutator']}  - {s['minus'][:90]}  + {s['plus'][:90]}  [key={s['key']}]")
+    if len(g["unexplained_survivors"]) > MAX_LINES:
+        note(f"  …ほか {len(g['unexplained_survivors']) - MAX_LINES} 件（{record_path(slice_id)}）")
+    if g["unexplained"]:
+        note("  シナリオを足して殺す（UNCOVERED はその行を通る入力がない）。殺せないものだけ scripts/migrate.sh allow <slice> <key> <reason> <理由>")
+    note(f"STATUS: {'PASS' if g['ok'] else 'FAIL'}")
+    return g["ok"]
+
+
+def main():
+    args = sys.argv[1:]
+    if args[:1] == ["down"]:
+        for lane in LANES:
+            use_lane(lane)
+            dc("down", "-v", "--remove-orphans", check=False)
+        print("LEGACY_MUTATE: 変異用の legacy を止めた")
+        return
+    if len(args) < 2 or args[0] not in ("full", "recheck"):
+        sys.exit(__doc__)
+    rec = full(args[1]) if args[0] == "full" else recheck(args[1])
+    sys.exit(0 if report(args[1], rec) else 1)
+
+
+if __name__ == "__main__":
+    main()

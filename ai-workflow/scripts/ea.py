@@ -20,7 +20,7 @@ REPORTS_DIR = ROOT / "var" / "reports"
 AUTH_HDR = "Basic " + base64.b64encode(b"administrator:administrator").decode()
 # シナリオの "auth": "session" で使うログイン（legacy の console install と target の seeder が作る管理者）
 SESSION_LOGIN = {"username": "administrator", "password": "administrator"}
-LEGACY_BASE = "http://localhost:18080/index.php"
+LEGACY_BASE = f"http://localhost:{os.environ.get('LEGACY_PORT', '18080')}/index.php"
 TARGET_BASE = f"http://localhost:{os.environ.get('TARGET_PORT', '18081')}"
 
 
@@ -181,14 +181,28 @@ def _cookie(jar, name):
     return None
 
 
-def _send(opener, url, method, headers, body):
+def normalize_volatile(obj, fields):
+    """照合で値を比べない項目（slice.json の volatile_fields）を伏せる。"""
+    if not fields:
+        return obj
+    if isinstance(obj, list):
+        return [normalize_volatile(x, fields) for x in obj]
+    if isinstance(obj, dict):
+        return {
+            k: ("<VOLATILE>" if isinstance(v, str) and v != "" else v) if k in fields else normalize_volatile(v, fields)
+            for k, v in obj.items()
+        }
+    return obj
+
+
+def _send(opener, url, method, headers, body, timeout=30):
     data = json.dumps(body).encode("utf-8") if body is not None else None
     headers = {"Accept": "application/json", **headers}
     if body is not None:
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
-        with opener.open(req, timeout=30) as resp:
+        with opener.open(req, timeout=timeout) as resp:
             raw = resp.read().decode("utf-8", errors="replace")
             status = resp.status
     except urllib.error.HTTPError as exc:
@@ -214,29 +228,29 @@ def _csrf_headers(jar):
     return headers
 
 
-def session_opener(base: str):
+def session_opener(base: str, timeout=30):
     """管理画面にログインしたセッション（cookie を持ち回る opener と cookie の入れ物）を返す。
     GET /login で CSRF の cookie を受け、POST /login/validate に資格情報を送る。legacy と target で同じパス。"""
     jar = http.cookiejar.CookieJar()
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
-    first = _send(opener, base + "/login", "GET", {}, None)
-    res = _send(opener, base + "/login/validate", "POST", _csrf_headers(jar), SESSION_LOGIN)
+    first = _send(opener, base + "/login", "GET", {}, None, timeout)
+    res = _send(opener, base + "/login/validate", "POST", _csrf_headers(jar), SESSION_LOGIN, timeout)
     if res["status"] != 200 or not isinstance(res["body"], dict) or res["body"].get("success") is not True:
         raise RuntimeError(f"session login failed at {base}: GET /login -> {first['status']}, "
                            f"POST /login/validate -> {res['status']} {str(res['body'])[:200]}")
     return opener, jar
 
 
-def http_call(base: str, method: str, path: str, auth, body):
+def http_call(base: str, method: str, path: str, auth, body, timeout=30):
     """シナリオを1件送る。auth: false（なし）、true（API の Basic 認証）、"session"（管理画面にログインしたセッション。
     CSRF のトークンも付ける）。セッションはシナリオごとにログインし直し、前のシナリオの状態を持ち越さない。"""
     if auth == "session":
-        opener, jar = session_opener(base)
-        return _send(opener, base + path, method, _csrf_headers(jar), body)
+        opener, jar = session_opener(base, timeout)
+        return _send(opener, base + path, method, _csrf_headers(jar), body, timeout)
     if auth not in (True, False):
         raise ValueError(f"unknown auth {auth!r} (false, true, \"session\")")
     headers = {"Authorization": AUTH_HDR} if auth else {}
-    return _send(urllib.request.build_opener(), base + path, method, headers, body)
+    return _send(urllib.request.build_opener(), base + path, method, headers, body, timeout)
 
 
 def sh(*args, **kw):

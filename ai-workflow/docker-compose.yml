@@ -25,10 +25,13 @@ services:
     # （毎回読み直すと遅く、キャッシュすると読み直しのときに実時刻が漏れた）。clock.env を変えたら legacy-app を作り直す
     environment:
       FAKETIME: "@${EA_FAKETIME:-} i0.0000001"
+      # 変異用の legacy（scripts/legacy_mutate.py）だけが、カバレッジの設定を足す。既定は php の標準の conf.d だけ
+      PHP_INI_SCAN_DIR: "${EA_LEGACY_INI_SCAN:-/usr/local/etc/php/conf.d}"
     ports:
-      - "18080:80"
+      # 変異用の legacy は別の compose プロジェクトで、ポートとソースを替えて立てる（scripts/legacy_mutate.py）
+      - "${LEGACY_PORT:-18080}:80"
     volumes:
-      - ./legacy:/var/www/html
+      - ${EA_LEGACY_DIR:-./legacy}:/var/www/html
     depends_on:
       legacy-db:
         condition: service_healthy

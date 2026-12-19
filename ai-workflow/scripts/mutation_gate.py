@@ -1,69 +1,36 @@
-"""変異の合格の決め方（verify_slice.py と migrate.py が使う）。
+"""変異の合格の決め方: 殺すか、理由を書く（legacy_mutate.py、stages.py、migrate.py が使う）。
 
-2つの決め方がある。どちらを使うかは contracts/policies.json の "mutation_gate"（保護ファイル。人間が決める）。
-環境変数 EA_MUTATION_GATE=msi|allowlist で一時的に上書きできる（試すとき用。z-drive には渡さない）。
+3 変異（legacy の変異）の生き残りを1件ずつ見る。どの生き残りも、シナリオを足して殺すか、
+contracts/slices/<slice>/allowed-mutants.json に理由付きで載っていれば合格。割合は表示だけにする。
+どのシナリオも通らない行の変異体（uncovered）も同じ扱い（legacy のコードは消せないので、契約の外なら理由を書く）。
+許可が変異体の総数の max_allowed_ratio（contracts/policies.json の mutation_gate、既定0.15）を超えたら、
+合否は変えずに人間に知らせる。
 
-- msi（"mutation_gate" がないときの既定。これまでの決め方）
-    MSI と CoveredMSI がどちらも EA_MIN_MSI（既定85）% 以上。
-- allowlist（殺すか、理由を書く）
-    生き残りを1件ずつ見る。どの生き残りも、殺すか、contracts/slices/<slice>/allowed-mutants.json に
-    理由付きで載っていれば合格。割合は表示だけにする。
-    説明のない生き残りが0件（full と、生き残りを流し直す recheck で同じ）。
-    覆われていない（uncovered）変異体は許可できない。テストで通すか、コードを消す。
-    許可が変異体の総数の max_allowed_ratio（既定0.15）を超えたら、合否は変えずに status で人間に知らせる。
-
-許可リストの形（AI が `scripts/migrate.sh allow` で書く。手で書いてもよい）:
+許可リストの形（AI が `scripts/migrate.sh allow` で書く）:
     { "<key>": {"file", "method", "mutator", "minus", "plus", "reason", "why", "at"} }
-    key は「ファイル、メソッド、変異の種類、元の行、変えた行」のハッシュ。行番号や Infection の ID（行の位置で
-    変わる）は使わない。コードを書き換えると key が変わり、許可は外れる（書き換えたら判断し直す）。
+    key は「ファイル、メソッド、変異の種類、元の行、変えた行」のハッシュ。行番号は使わない。
     reason は REASONS のどれか。why は空にしない。
 """
 
 import hashlib
 import json
-import os
 import re
-from pathlib import Path
 
 from ea import ROOT, SLICES_DIR, load_json
 
 POLICIES = ROOT / "contracts" / "policies.json"
 ALLOW_FILE = "allowed-mutants.json"
 REASONS = {
-    "equivalent": "等価: どの入力でもプログラムの振る舞いが変わらない（例: すでに int の値への (int)）",
-    "unobservable": "外から見えない: 振る舞いは変わるが、HTTP の応答、DB、外部への呼び出しに出ない（例: 性能だけの差）",
+    "equivalent": "等価: どの入力でも応答と DB が変わらない（死んだコードを含む）",
+    "unobservable": "外から見えない: 振る舞いは変わるが、HTTP の応答と DB に出ない（ログ、外部 API、メール、画面だけの処理）",
+    "time": "時刻でしか分けられない: 採取の時刻は1点なのでシナリオでは殺せない。slice.json の time_logic に書き、target の PHPUnit で境界を確かめる",
 }
 DEFAULT_MAX_ALLOWED_RATIO = 0.15
 
 
-def gate_config():
-    """{"mode": "msi"|"allowlist", "min_msi": float, "max_allowed_ratio": float, "source": str}"""
+def max_allowed_ratio() -> float:
     pol = (load_json(POLICIES, {}) or {}).get("mutation_gate") or {}
-    mode = pol.get("mode", "msi")
-    source = "contracts/policies.json" if pol else "既定"
-    env = os.environ.get("EA_MUTATION_GATE")
-    if env:
-        mode, source = env, "EA_MUTATION_GATE"
-    if mode not in ("msi", "allowlist"):
-        raise SystemExit(f"ERROR: 変異の合格の決め方が不明: {mode!r}（msi か allowlist）")
-    return {"mode": mode, "min_msi": float(os.environ.get("EA_MIN_MSI", "85")),
-            "max_allowed_ratio": float(pol.get("max_allowed_ratio", DEFAULT_MAX_ALLOWED_RATIO)), "source": source}
-
-
-_FUNC = re.compile(r"\bfunction\s+&?\s*([A-Za-z_]\w*)\s*\(")
-
-
-def enclosing_method(path: Path, line: int) -> str:
-    """line（1始まり）を含むメソッドの名前。line より前で最後に宣言された名前付きの function を返す。見つからなければ ""。"""
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return ""
-    for i in range(min(line, len(lines)) - 1, -1, -1):
-        m = _FUNC.search(lines[i])
-        if m:
-            return m.group(1)
-    return ""
+    return float(pol.get("max_allowed_ratio", DEFAULT_MAX_ALLOWED_RATIO))
 
 
 def _norm(s: str) -> str:
@@ -87,48 +54,31 @@ def load_allowed(slice_id: str):
     return good, bad
 
 
-def judge(slice_id: str, mu: dict, cfg: dict) -> dict:
-    """変異の結果 mu（verify_slice.mutation の戻り値）に合否を付け直す。msi のときは mu["ok"] をそのまま使う。
-    allowlist のときは生き残りを許可リストと突き合わせ、ok と内訳を足す。"""
-    mu["gate"] = cfg["mode"]
-    if cfg["mode"] != "allowlist" or "skipped" in mu and not mu.get("survivors") and "msi" not in mu:
-        return mu
+def judge(slice_id: str, rec: dict) -> dict:
+    """legacy の変異の結果 rec に合否を付ける。"""
     allowed, bad = load_allowed(slice_id)
-    surv = mu.get("survivors", [])
-    for s in surv:
-        if not s.get("key"):  # この仕組みより前のキャッシュから来た生き残り
-            s["method"] = enclosing_method(ROOT / "target" / s["file"], s["line"])
-            s["key"] = mutant_key(s["file"], s["method"], s["mutator"], s["minus"], s["plus"])
-
-    def explained(s):
-        return s["kind"] == "escaped" and s.get("key") in allowed
-
-    unexplained = [s for s in surv if not explained(s)]
+    surv = rec.get("survivors", [])
+    unexplained = [s for s in surv if s.get("key") not in allowed]
+    total = rec.get("total") or 0
+    n_allowed = len(surv) - len(unexplained)
+    ratio = round(n_allowed / total, 3) if total else 0.0
+    cap = max_allowed_ratio()
     live = {s.get("key") for s in surv}
-    mu["allowed"] = sum(1 for s in surv if explained(s))
-    mu["unexplained"] = len(unexplained)
-    mu["unexplained_survivors"] = unexplained
-    mu["allow_stale"] = sorted(k for k in allowed if k not in live) if mu.get("mode") == "full" else []
-    mu["allow_invalid"] = bad
-    total = mu.get("total") or 0
-    mu["allowed_ratio"] = round(mu["allowed"] / total, 3) if total else 0.0
-    mu["allowed_too_many"] = bool(total) and mu["allowed_ratio"] > cfg["max_allowed_ratio"]
-    if "initial_tests_failed" in mu or "msi" not in mu:
-        return mu  # Infection が結果を出さなかった。合否はそのまま（失敗）
-    mu["ok"] = bool(total) and not unexplained
-    return mu
+    return {"ok": not unexplained, "allowed": n_allowed, "unexplained": len(unexplained),
+            "unexplained_survivors": unexplained, "allowed_ratio": ratio, "max_allowed_ratio": cap,
+            "allowed_too_many": bool(total) and ratio > cap,
+            "allow_stale": sorted(k for k in allowed if k not in live), "allow_invalid": bad}
 
 
-def add_allowed(slice_id: str, survivor: dict, reason: str, why: str, today: str):
+def add_allowed(slice_id: str, survivors: list, reason: str, why: str, today: str):
     if reason not in REASONS:
         raise SystemExit(f"ERROR: reason は {', '.join(REASONS)} のどれか")
     if not why.strip():
         raise SystemExit("ERROR: why（理由）を書く")
-    if survivor["kind"] != "escaped":
-        raise SystemExit("ERROR: 覆われていない（uncovered）変異体は許可できない。テストで通すか、コードを消す")
     path = SLICES_DIR / slice_id / ALLOW_FILE
     data = load_json(path, {}) or {}
-    data[survivor["key"]] = {k: survivor.get(k, "") for k in ("file", "method", "mutator", "minus", "plus")}
-    data[survivor["key"]].update({"reason": reason, "why": why.strip(), "at": today})
+    for s in survivors:
+        data[s["key"]] = {k: s.get(k, "") for k in ("file", "method", "mutator", "minus", "plus")}
+        data[s["key"]].update({"reason": reason, "why": why.strip(), "at": today})
     path.write_text(json.dumps(dict(sorted(data.items())), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return path

@@ -8,11 +8,11 @@ S="$ROOT_DIR/scripts"
 help_human() {
   cat <<'EOF'
 人間の入口は scripts/migrate/ の3つと、スキル /z-decide だけ（ほかは対話で AI に頼む）:
-  scripts/migrate/z-status.sh [--tsv]       進捗の表（6工程と、次に流すもの）
+  scripts/migrate/z-status.sh [--tsv]       進捗の表（5工程と、次に流すもの）
   scripts/migrate/z-drive.sh --slices=<legacy のコントローラー,...> --timeout=<3h> [--background] | --stop
                                             AI の作業を、指定したスライスの順に直列で進める
   scripts/migrate/z-golden-mutate.sh --run | [--recreate] [--slices=...] [--until HH:MM] [--background]
-                                            4 変異を待ちのスライスに流す（夜に）
+                                            3 変異（legacy）を待ちのスライスに流す
   /z-decide                                 申し送りと差分の判断に答える
 z-drive と z-golden-mutate は引数なしで説明を出す。このファイル（migrate.sh）は AI とスクリプトが使う部品。一覧は help --all。
 EOF
@@ -26,24 +26,24 @@ AI が使う:
   board [--tsv]             進捗の表だけ（z-status の上半分）
   show [<slice>...] [--diff]  legacy と target の応答を並べたページを開く（--diff は違うものだけ）
   next [--peek] [--slice <s>]  次の1件を取って印を付け、指示を出す（--peek は見るだけ。--slice はそのスライスだけ）
-  check <slice>|_shared [--survivors|--full] [--no-cache]
-                            検証する。既定は照合と PHPUnit だけ（数秒）。--survivors は最後の変異の生き残りだけを
-                            流し直す（5 finalize）。--full は変異の全体（長い。ふだんは z-golden-mutate に任せる）
+  check <slice>|_shared [--survivors|--full|--http]
+                            既定は照合と PHPUnit（数秒）。--survivors は採取して legacy の変異の生き残りだけを流し直す
+                            （シナリオを足したあと）。--full は legacy の変異の全体（長い。ふだんは z-golden-mutate）
   lint <slice>|_shared|--all  機械のレビュー（PHPStan + Larastan、grep）。6 レビューの前段。数秒
   finish <item> [--peek]    検証して通ればコミットし、印を外す（照合と PHPUnit: 自分のスライス、共通のコードを変えたら
                             _shared、全スライスのゴールデン照合。変異は流さない）。--peek は検証だけ
   where <slice>|<名前>      現行（legacy）の関数の場所（ファイル:開始行-終了行）、呼ぶもの、呼ばれるもの。
                             スライスなら移植に要る範囲（入口のアクションからたどれる関数）
-  allow <slice> <key> <equivalent|unobservable> <理由>
-                            殺せない生き残りを理由付きで許可リストに載せる（変異の合格が allowlist のとき）
+  allow <slice> <key>|<file>::<method> <equivalent|unobservable|time> <理由>
+                            シナリオで殺せない legacy の変異の生き残りを、理由付きで許可リストに載せる
 
 内部（z-drive やスキルが呼ぶ。調べるときだけ手で使う）:
   golden <slice>...|--changed|--all|--check   ゴールデンを採取する
   pending                   判断待ちの詳細（/z-decide が読む）
   replay <slice> <scenario> legacy と target でシナリオを再生して並べる（DB を初期化する）
-  refresh [--list]          数秒の sh の工程（採取、照合、lint）を、結果が古いスライスだけ流す（z-drive が毎回流す）
-  mutate <slice>            1スライスの変異をすべて流す（check --full と同じ）
-  verify-all [--mutation off|full] [--summary-only]       全スライスを検証して集計する
+  refresh [--list]          sh の工程（採取、変異の生き残りの流し直し、照合、lint）を、結果が古いスライスだけ流す（z-drive が毎回流す）
+  mutate <slice>            1スライスの legacy の変異をすべて流す（check --full と同じ）
+  verify-all [--summary-only]  全スライスの照合と PHPUnit を流して集計する
   decide <ID> <a|b> [補足]  判断を記録する（/z-decide が呼ぶ）。ID は DIV-S06-03、保護ファイルの提案は PROP-<sha>
   decide --policy <文>      方針を記録する（contracts/policies.json）
   integrate                 z-drive のコミット（loop/w1）を主ツリーのブランチへ取り込む。衝突したら捨てる。
@@ -73,18 +73,13 @@ case "$cmd" in
   allow)   exec python3 "$S/migrate.py" allow "$@" ;;
   release) exec python3 "$S/migrate.py" release "$@" ;;
   check)
-    [ $# -ge 1 ] || { echo "使い方: migrate.sh check <slice> [--survivors|--full]" >&2; exit 2; }
+    [ $# -ge 1 ] || { echo "使い方: migrate.sh check <slice> [--survivors|--full|--http]" >&2; exit 2; }
     slice="$1"; shift
-    mode=off
-    rest=()
-    for a in "$@"; do
-      case "$a" in
-        --survivors) mode=recheck ;;
-        --full) mode=full ;;
-        *) rest+=("$a") ;;
-      esac
-    done
-    exec "$S/verify-slice.sh" "$slice" --mutation "$mode" ${rest[@]+"${rest[@]}"} ;;
+    case "${1:-}" in
+      --survivors) exec python3 "$S/legacy_mutate.py" recheck "$slice" ;;
+      --full) exec python3 "$S/legacy_mutate.py" full "$slice" ;;
+      *) exec "$S/verify-slice.sh" "$slice" "$@" ;;
+    esac ;;
 
   # 内部
   golden)     exec "$S/capture-golden.sh" "$@" ;;
@@ -92,7 +87,7 @@ case "$cmd" in
   replay)     exec python3 "$S/migrate.py" replay "$@" ;;
   mutate)
     [ $# -ge 1 ] || { echo "使い方: migrate.sh mutate <slice>（待ちのスライス全部は scripts/migrate/z-golden-mutate.sh）" >&2; exit 2; }
-    exec "$S/verify-slice.sh" "$1" --mutation full ;;
+    exec python3 "$S/legacy_mutate.py" full "$1" ;;
   refresh)    exec python3 "$S/refresh.py" "$@" ;;
   lint)       exec python3 "$S/lint.py" "$@" ;;
   verify-all) exec python3 "$S/verify_all.py" "$@" ;;
