@@ -6,4 +6,13 @@ COPY --from=mlocati/php-extension-installer /usr/bin/install-php-extensions /usr
 RUN install-php-extensions mysqli gd intl zip curl mbstring \
     && a2enmod rewrite
 
+# 採取の「今」を固定する（DEV_GUIDELINE: コンテナでシステム時刻を固定）。時刻は環境変数 FAKETIME で渡す
+# （docker-compose.yml が contracts/clock.env から読む）。FAKETIME がなければ実時刻のまま。
+# 単調時計は本物のままにして、待ちやタイムアウトが止まらないようにする。
+RUN apt-get update && apt-get install -y --no-install-recommends libfaketime \
+    && rm -rf /var/lib/apt/lists/* \
+    && ln -s "$(dpkg -L libfaketime | grep '/libfaketime\.so\.1$')" /usr/local/lib/libfaketime.so.1
+ENV LD_PRELOAD=/usr/local/lib/libfaketime.so.1 \
+    FAKETIME_DONT_FAKE_MONOTONIC=1
+
 WORKDIR /var/www/html

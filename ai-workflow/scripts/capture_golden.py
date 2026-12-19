@@ -6,6 +6,7 @@
   --check    取り直しが要るスライスを表示するだけ（終了コード 1 なら要る）
 """
 
+import subprocess
 import sys
 
 from ea import ROOT, LEGACY_BASE, all_slices, http_call, load_slice, scenarios_hash, sh, write_json, SLICES_DIR
@@ -18,7 +19,9 @@ def stale(slice_id: str) -> bool:
 
 def capture(slice_id: str):
     meta, _, _ = load_slice(slice_id)
-    sh(str(ROOT / "scripts" / "bootstrap.sh"), "legacy", check=True, capture_output=True)
+    # stderr は出す（legacy の時刻が固定されていないときの案内を見せる）
+    if sh(str(ROOT / "scripts" / "bootstrap.sh"), "legacy", stdout=subprocess.DEVNULL).returncode != 0:
+        sys.exit(f"CAPTURE_FAIL: {slice_id}: legacy の初期化に失敗した（上の出力）")
     snapshots = {}
     for sc in meta["scenarios"]:
         snapshots[sc["name"]] = http_call(LEGACY_BASE, sc["method"], sc["path"], sc["auth"], sc.get("body"))

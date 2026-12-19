@@ -17,6 +17,7 @@
 - `slice.json`: AI が書く。エンドポイント、現行のファイル、テスト、変異させるファイル（`mutate`）、シナリオ。
 - `golden.json`: sh（`capture-golden.sh`）だけが書く。手で編集しない。
 - `divergences.json`: 現行と意図的に変える挙動。AI が書き、`decision` は人間の判断で決まる。
+- `contracts/clock.env`: 採取とテストの「今」（全スライスで1つ）。legacy-app は libfaketime、target のテストは `freezeClock()`（Carbon::setTestNow）で固定する。target で今を読むコードは Carbon で読む（`new DateTime('now')`、`date()` は固定されない）。シナリオの日付はこの日時から見て書く。
 - 1ファイルの書き手を1つにして、並列のセッションが衝突しないようにする。スライスをまたぐ一覧ファイルは作らない（集計は `var/reports/status.tsv` に生成される）。
 
 ## 現行のバグ
