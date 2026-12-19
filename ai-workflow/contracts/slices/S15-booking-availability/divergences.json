@@ -1,1 +1,72 @@
-{}
+{
+  "DIV-S15-01": {
+    "scenario": "hours_missing_service_id",
+    "scenarios_affected": [
+      "hours_date_with_time_rejected",
+      "hours_missing_service_id",
+      "hours_non_numeric_service_id",
+      "hours_invalid_selected_date",
+      "hours_invalid_manage_mode",
+      "hours_unknown_provider",
+      "hours_unknown_service",
+      "unavailable_dates_missing_selected_date",
+      "unavailable_dates_missing_service_id",
+      "unavailable_dates_unknown_provider",
+      "unavailable_dates_invalid_appointment_id"
+    ],
+    "legacy_behavior": "予約画面の JSON（get_available_hours、get_unavailable_dates）の入力エラーは 400 {success: false, message} を返す（json_exception）。",
+    "target_behavior": "400 RFC 9457 problem details（application/problem+json）。detail に今の message を入れる。",
+    "decision": "proposed",
+    "reason": "DEV_GUIDELINE は WebAPI のエラーを RFC 9457 にする（/api/v1 は 2026-12-18 に採用済み）。ただしこの2つは予約画面の JS が呼ぶ内部の AJAX で、画面（対象外）の ajaxError が responseJSON.message を読むので、形を変えると画面のエラー表示が変わる。判断待ちのあいだは現行と同じ出力（シナリオは strict）。",
+    "target_expected": {
+      "status": 400,
+      "body_contains": {
+        "status": 400
+      }
+    }
+  },
+  "DIV-S15-02": {
+    "scenario": "hours_wrong_method_get",
+    "scenarios_affected": [
+      "hours_wrong_method_get",
+      "unavailable_dates_wrong_method_post"
+    ],
+    "legacy_behavior": "メソッドが違う（get_available_hours に GET、get_unavailable_dates に POST）と method() が RuntimeException を投げ、500 {success: false, message: 'Method not allowed. Expected post, got get.'} を返す。",
+    "target_behavior": "405 Method Not Allowed（Allow ヘッダー付き）。本文は DIV-S15-01 の判断に合わせる。",
+    "decision": "proposed",
+    "reason": "クライアントの誤りを 500 で返すのは明らかなバグに近いが、ステータスが変わるので判断に回す。判断待ちのあいだは現行と同じ出力（シナリオは strict）。",
+    "target_expected": {
+      "status": 405
+    }
+  },
+  "DIV-S15-03": {
+    "scenario": "hours_booking_disabled_forbidden",
+    "scenarios_affected": [
+      "hours_booking_disabled_forbidden",
+      "unavailable_dates_booking_disabled_forbidden"
+    ],
+    "legacy_behavior": "設定 disable_booking が真のとき abort(403) が HTML のエラーページ（<!doctype html>...）を返す。本文に legacy の URL（localhost:18080 の favicon とキャッシュ用の値）が入る。",
+    "target_behavior": "403 の JSON（RFC 9457 problem details、title Forbidden）。",
+    "decision": "proposed",
+    "reason": "JSON を返すエンドポイントが HTML を返している（/api/v1 の同じ件 DIV-S03-01 は採用済み）。HTML には環境ごとの URL が入るので、strict のままでは target が golden と一致できない。判断待ちのあいだは現行と同じ出力（シナリオは strict）。",
+    "target_expected": {
+      "status": 403,
+      "body_contains": {
+        "status": 403
+      }
+    }
+  },
+  "DIV-S15-04": {
+    "scenario": "hours_user_id_of_admin_as_provider",
+    "scenarios_affected": [
+      "hours_user_id_of_admin_as_provider"
+    ],
+    "legacy_behavior": "Providers_model::find は役割を見ずに users から探すので、管理者（ID 1）の ID を provider_id に渡すと 200 [] を返す（勤務表がないので空き時間なし）。",
+    "target_behavior": "提供者でない ID は存在しない提供者と同じく 400（'The provided provider ID was not found in the database: 1'）。",
+    "decision": "proposed",
+    "reason": "公開のエンドポイントで、提供者でない利用者の ID も「空きなし」として受け付ける。漏れる情報はないが、存在しない ID（400）との扱いがそろっていない。判断待ちのあいだは現行と同じ出力（シナリオは strict）。",
+    "target_expected": {
+      "status": 400
+    }
+  }
+}
