@@ -213,6 +213,10 @@ class Loop:
             if r.returncode != 0:
                 log(f"w{i}: worktree を作れない: {r.stderr.strip()}")
                 return False
+        # legacy/ は .gitignore にあるので worktree に来ない。AI が現行のコードを読めるよう主ツリーのものを指す
+        link, src = self.proj(i) / "legacy", self.main / "legacy"
+        if src.is_dir() and not link.exists():
+            link.symlink_to(src)
         r = subprocess.run([str(self.proj(i) / "scripts" / "slot.sh"), "up"], cwd=self.proj(i), env=self.env(i),
                            capture_output=True, text=True)
         if r.returncode != 0:
