@@ -1,7 +1,7 @@
 # AGENTS.md（CI3 -> Laravel 13 + PostgreSQL）
 
 規則は `docs/DEV_GUIDELINE.md` が最優先。ここには、ガイドラインにない AI の権限と、物の置き場所だけを書く。
-手順はスキル（`/migrate-item`、`/decide`、`/operate`）、コマンドは `docs/SCRIPTS.md` と `scripts/migrate.sh help --all`、設計の理由は `docs/design/REDESIGN.md`。
+人間の入口は `scripts/migrate/` の z-status、z-drive、z-golden-mutate と `/z-decide` だけ。手順はスキル（`/migrate-item`、`/z-decide`、`/operate`）、コマンドは `docs/SCRIPTS.md` と `scripts/migrate.sh help --all`、設計の理由は `docs/design/REDESIGN.md`。
 
 ## 置き場所
 - `docs/` には人や AI が読む文章だけを置く。スクリプトが読むデータは外に置く（契約は `contracts/`、DB の dump は `inputs/dumps/`。dump は個人情報をマスクしてから置く）。
@@ -12,7 +12,7 @@
 
 ## 保護ファイル
 - 一覧は `contracts/policies.json` の `protected`。
-- 変えるときは仕事の変更と混ぜず、`git commit -m "提案: <何を、なぜ>" -- <ファイル>` で単独でコミットする（理由は本文に書く）。取り込みはそこだけ止めて提案にし、人間が `/decide` で通したものだけが入る。それまでは今の main の規則で進める。
+- 変えるときは仕事の変更と混ぜず、`git commit -m "提案: <何を、なぜ>" -- <ファイル>` で単独でコミットする（理由は本文に書く）。取り込みはそこだけ止めて提案にし、人間が `/z-decide` で通したものだけが入る。それまでは今の main の規則で進める。
 
 ## AI が決めてよい範囲
 - 外から見える出力（HTTP のステータス、ヘッダー、本文、DB の副作用）を変えないもの: 内部構造、テスト、スクリプト、docs/design。
@@ -30,6 +30,6 @@
 
 ## 守ること
 - 「今」は `contracts/clock.env` の1つ。target で今を読むコードは Carbon で読む（`new DateTime('now')`、`date()` は固定されない）。シナリオの日付はこの日時から見て書く。
-- 長い処理（ミューテーション）をセッションで流さない。夜間の sh（`scripts/migrate.sh mutate --stale`）に任せて次に移る。
+- 長い処理（ミューテーション）をセッションで流さない。夜の sh（`scripts/migrate/z-golden-mutate.sh`）に任せて次に移る。
 - 場当たりのコマンドを避け、`scripts/migrate.sh` を使う。`var/reports/` は失敗したときだけ読む。
-- 1件の完了は `scripts/migrate.sh finish <ITEM>` が通ること。スライスの完了は、`scripts/migrate.sh board` で6工程がすべて ✓ になること（変異の生き残りは全部「殺した」か「許可リストに理由がある」。載せてよい条件は `/migrate-item`）。
+- 1件の完了は `scripts/migrate.sh finish <ITEM>` が通ること。スライスの完了は、`scripts/migrate/z-status.sh` で6工程がすべて ✓ になること（変異の生き残りは全部「殺した」か「許可リストに理由がある」。載せてよい条件は `/migrate-item`）。
