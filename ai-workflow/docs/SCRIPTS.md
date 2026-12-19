@@ -7,7 +7,7 @@
 
 | したいこと | コマンド | 補足 |
 |---|---|---|
-| 進捗を見る | `scripts/migrate/z-status.sh`（Excel へは `--tsv \| pbcopy`） | 6工程（✓ 済、再 やり直し、空欄 未着手）と「次」の列。動いているものと判断待ちの件数 |
+| 進捗を見る | `scripts/migrate/z-status.sh`（Excel へは `--tsv \| pbcopy`） | 5工程（✓ 済、再 やり直し、空欄 未着手）と「次」の列。動いているものと判断待ちの件数 |
 | AI に作業させる | `scripts/migrate/z-drive.sh --slices=<a,b,...> --timeout=<3h> [--background]`、止めるのは `--stop` | 説明は引数なしで出る |
 | 変異を流す | `scripts/migrate/z-golden-mutate.sh --run \| [--recreate] [--slices=...] [--until HH:MM] [--background]` | 説明は引数なしで出る |
 | 判断に答える | Claude Code で `/z-decide` | 申し送りの問い、差分、保護ファイルの提案を1件ずつ |
@@ -19,31 +19,30 @@
 | いつ | 誰が | 何を |
 |---|---|---|
 | 朝 | 人間 | `z-status`、判断待ちがあれば `/z-decide`、受け入れテスト（ゴールデンが見ていない画面など） |
-| 帰る前 | 人間 | `z-drive.sh --slices=... --timeout=10h ; z-golden-mutate.sh --until 07:00` を1行で裏に流す |
-| 夜 | AI、sh | z-drive がトークンの続くかぎり進め、終わったら z-golden-mutate がその晩の実装を変異にかける |
+| 帰る前 | 人間 | `z-drive.sh --slices=... --timeout=10h --background` と `z-golden-mutate.sh --until 07:00 --background` を裏で流す（同時に流してよい） |
+| 夜 | AI、sh | z-drive がトークンの続くかぎり進め、z-golden-mutate が採取済みのスライスの legacy を変異にかける |
 
-1スライスはふつう2晩（1晩目: シナリオから変異まで、2晩目: finalize）。
+3 変異（legacy）は実装を待たないので、z-drive と同時に流せる。生き残りが出たスライスは z-drive の AI（`<slice>/cover`）がシナリオを足して殺す。
 
 ## z-drive と z-golden-mutate の補足
 
 - z-drive は主ツリーに未コミットの変更（保護ファイルと未追跡を除く）があると始めない。作業は worktree（var/worktrees/w1、スロット1）でし、1件ごとに主ツリーのブランチへ取り込む。
 - z-drive のログ: var/drive/drive.log（`--background`）、セッションごとは var/drive/sessions/。環境変数: `EA_ITEM_TIMEOUT`（1件の上限、既定1800秒）、`CLAUDE_SETTINGS`（z-drive にだけ足す設定）、`CLAUDE_ARGS`。
-- z-golden-mutate は主ツリーのスロット `EA_MUTATE_SLOT`（既定9）で流す。ログ: var/drive/mutate.log、スライスごとは var/reports/refresh/<日付>/。`EA_NOTIFY_CMD` に結果の1行を渡せる。
+- z-golden-mutate は変異用の legacy コンテナ（採取用と別の compose プロジェクト: 全体用 18085、流し直し用 18086。OPcache 無効）で流すため、z-drive と同時に動かせる。ログ: var/drive/mutate.log、スライスごとは var/reports/refresh/<日付>/。`EA_NOTIFY_CMD` に結果の1行を渡せる。
 - cron に登録するときは先頭で PATH（claude と docker のあるディレクトリ）を書く。登録は人間がする。
 
 ## スライスの工程
 
 | 順 | 工程 | 担当 | 済の印 | やり直しになるとき |
 |---|---|---|---|---|
-| 1 | シナリオ | AI | `slice.json` の `scenarios` | 規則が変わって影響があった（`rules_impact`） |
+| 1 | シナリオ | AI | `slice.json` の `scenarios`（3 変異の説明のない生き残りが0件） | 規則が変わって影響があった（`rules_impact`）、3 変異で説明のない生き残りが出た |
 | 2 | 採取 | sh（z-drive の中で数秒） | `golden.json` | シナリオが変わった |
-| 3 | 実装 | AI | 照合と PHPUnit が通る | 照合が落ちた、判断や答えが出た、レビューに直す指摘がある |
-| 4 | 変異 | sh（z-golden-mutate） | 変異の結果がいまの実装のもの | 実装（`mutate` のファイル）が変わった |
-| 5 | finalize | AI | 説明のない生き残りが0件 | 4 で生き残りが出た |
-| 6 | レビュー | AI（Opus、読むだけ） | `review.json` がいまの実装のもの | 実装が変わった |
+| 3 | 変異 | sh（z-golden-mutate、legacy） | legacy の変異の結果がいまのシナリオと現行のもの | シナリオが変わった（生き残りの流し直し）、legacy の範囲が変わった |
+| 4 | 実装 | AI | 照合と PHPUnit が通る | 照合が落ちた、判断や答えが出た、レビューに直す指摘がある |
+| 5 | レビュー | AI（Opus、読むだけ） | `review.json` がいまの実装のもの | 実装が変わった |
 
-- 6 は 3 が ✓ になったら出る（4 の前）。z-golden-mutate はレビューが済んで直す指摘のないスライスだけを流す。
-- 4、5、lint の結果は `$(git rev-parse --git-common-dir)/ai-workflow/stages/<slice>/`（作業ツリーで共有、git に入れない）。
+- 4 実装は 3 変異を待たずに進められる。5 レビューは 4 実装が ✓ になったら出る。
+- 3 変異、lint の結果は `$(git rev-parse --git-common-dir)/ai-workflow/stages/<slice>/`（作業ツリーで共有、git に入れない）。
 
 ## AI が使う部品
 
@@ -53,7 +52,7 @@
 | 判断待ちの詳細 | `scripts/migrate.sh pending` | /z-decide が読む |
 | 応答を見比べる | `scripts/migrate.sh show [<slice>...] [--diff]` | var/show/index.html |
 | シナリオを両方で再生 | `EA_SLOT=9 scripts/migrate.sh replay <slice> <scenario>` | DB を初期化する |
-| 1スライスを検証 | `scripts/migrate.sh check <slice> [--survivors\|--full]` | 既定は照合と PHPUnit（数秒） |
+| 1スライスを検証 | `scripts/migrate.sh check <slice> [--survivors\|--full]` | 既定は照合と PHPUnit（数秒）。`--survivors` は採取して legacy 変異の生き残りだけを流し直す |
 | 機械のレビュー | `scripts/migrate.sh lint <slice>\|--all` | PHPStan + Larastan（level 6）と grep |
 | 規則の版 | `scripts/migrate.sh rules version\|stale\|diff\|ledger` | |
 | 方針を1文で足す | `scripts/migrate.sh decide --policy "<文>"` | contracts/policies.json |

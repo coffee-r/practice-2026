@@ -14,7 +14,7 @@ description: 人間が移行を動かす、止める、様子を見る、AI に�
 ## 手順
 
 - 様子を見る: z-status の要約。全体のログは var/drive/drive.log。失敗しているスライスがあれば `scripts/migrate.sh show <slice> --diff` を開くか聞く。
-- 流す: `z-drive.sh --slices=<コントローラー,...> --timeout=<時間> --background`（「次」が z-drive のものから人間と決める。新しいコントローラーはその場で登録される。順は `--slices` の順）。夜は `z-drive.sh ... ; z-golden-mutate.sh --until HH:MM` を1行で。
+- 流す: `z-drive.sh --slices=<コントローラー,...> --timeout=<時間> --background`（「次」が z-drive のものから人間と決める。新しいコントローラーはその場で登録される。順は `--slices` の順）。3 変異（`z-golden-mutate.sh --until HH:MM --background`）は実装を待たないので、z-drive と同時に流してよい。
 - 止める: `z-drive.sh --stop`（作業は WIP に残り、次の z-drive が続きから始める）。z-golden-mutate は z-status に出る pid を止める（終わったスライスの結果は残る）。
 - 判断に答える: `/z-decide` に任せる。
 - 全体に効く決まり: 方針は `scripts/migrate.sh decide --policy "<文>"`、基準は人間が docs/DEV_GUIDELINE.md を書く。

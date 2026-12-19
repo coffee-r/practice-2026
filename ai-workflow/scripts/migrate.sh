@@ -29,7 +29,7 @@ AI が使う:
   check <slice>|_shared [--survivors|--full|--http]
                             既定は照合と PHPUnit（数秒）。--survivors は採取して legacy の変異の生き残りだけを流し直す
                             （シナリオを足したあと）。--full は legacy の変異の全体（長い。ふだんは z-golden-mutate）
-  lint <slice>|_shared|--all  機械のレビュー（PHPStan + Larastan、grep）。6 レビューの前段。数秒
+  lint <slice>|_shared|--all  機械のレビュー（PHPStan + Larastan、grep）。5 レビューの前段。数秒
   finish <item> [--peek]    検証して通ればコミットし、印を外す（照合と PHPUnit: 自分のスライス、共通のコードを変えたら
                             _shared、全スライスのゴールデン照合。変異は流さない）。--peek は検証だけ
   where <slice>|<名前>      現行（legacy）の関数の場所（ファイル:開始行-終了行）、呼ぶもの、呼ばれるもの。
