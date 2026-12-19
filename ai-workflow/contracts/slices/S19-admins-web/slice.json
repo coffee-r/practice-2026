@@ -1,0 +1,10 @@
+{
+  "slice": "S19-admins-web",
+  "endpoints": [],
+  "legacy_files": [
+    "Admins.php"
+  ],
+  "tests": [],
+  "mutate": [],
+  "scenarios": []
+}
