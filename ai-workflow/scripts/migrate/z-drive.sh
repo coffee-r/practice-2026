@@ -8,7 +8,10 @@
 #   --background  裏で流す（端末を閉じても止まらない）。ログは var/drive/drive.log。
 # 次が 4 変異（sh）になったスライス、答え待ちで中断したスライスは飛ばして次へ進む。usage limit に当たったら終わる。
 # 先に共通の仕事（_shared）を片付ける。中身は scripts/loop.py の drive。
+# 引数なし（か -h）ならこの説明を出すだけ。
 set -euo pipefail
+usage() { sed -n '2,/^set -euo pipefail/p' "${BASH_SOURCE[0]}" | sed '$d' | sed -E 's/^# ?//'; }
+if [ $# -eq 0 ] || [ "$1" = "-h" ] || [ "$1" = "--help" ]; then usage; exit 0; fi
 S="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 args=()
 bg=0

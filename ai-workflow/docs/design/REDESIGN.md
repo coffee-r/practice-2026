@@ -445,6 +445,7 @@ fsync、synchronous_commit、full_page_writes をすべて off にして比べ�
 - 採取は数秒なので z-drive の中で流す（止めると1スライスを通すのに z-drive が3回要る）。止めるのは変異の前だけ。
 - z-golden-mutate: 既定は結果の古いスライスだけ（追加も実装の変更も同じ扱い）、`--recreate` で作り直し（`--slices` と合わせればそのスライスだけ）、`--slices` で絞る。レビューの前のスライスは流さない。生き残りは扱わない（finalize は z-drive の AI の仕事）。
 - スライスの登録は z-drive が引き受ける。どのスライスの legacy_files にもないコントローラーを渡すと slice.json を作る。人間が slice.json を書く手順はなくした。
+- z-drive と z-golden-mutate は引数なしで説明を出すだけにし、引数があれば流す（うっかり長い処理を起こさない）。z-golden-mutate を既定のまま流すときは `--run`。知らない引数は断る（`--recreat` のような打ち間違いで既定のまま流さない）。z-status は見るだけなので引数なしで表を出す。
 - z-status の右端は「次に流すもの」（z-drive / z-golden-mutate / /z-decide / 人間の番 / 完了）。表を見れば、どの入口を使えばいいか分かる。
 
 消したもの: `migrate.sh start`、`stop`（24時間のループ、複数の worker、usage limit で待つ仕組み）、`mutate --stale`（z-golden-mutate に）、長い `status`（着手予定、規則の変更、sh の待ちなどの行）。スキル `/decide` は `/z-decide` に名前を変えた。
