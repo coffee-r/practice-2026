@@ -127,7 +127,6 @@ class ServicesApiTest extends TestCase
         $cases = [
             [['duration' => 30, 'attendantsNumber' => 1], 'missing name'],
             [['name' => '   ', 'duration' => 30, 'attendantsNumber' => 1], 'blank name'],
-            [['name' => 'S', 'duration' => 0, 'attendantsNumber' => 1], 'zero duration'],
             [['name' => 'S', 'duration' => 4, 'attendantsNumber' => 1], 'duration below 5'],
             [['name' => 'S', 'duration' => 30, 'price' => -0.01, 'attendantsNumber' => 1], 'negative price'],
             [['name' => 'S', 'duration' => 30, 'slotInterval' => 0, 'attendantsNumber' => 1], 'slotInterval < 1'],
@@ -144,6 +143,12 @@ class ServicesApiTest extends TestCase
                 ->assertStatus(400)
                 ->assertJsonStructure(['message']);
         }
+
+        // DIV-S02-01 判断待ちの間は現行の !empty(0) 挙動に合わせて 201 を返す。
+        $this->withHeaders($headers)
+            ->postJson('/api/v1/services', ['name' => 'Zero Duration', 'duration' => 0, 'attendantsNumber' => 1])
+            ->assertStatus(201)
+            ->assertJson(['duration' => 0]);
 
         $svc = $this->withHeaders($headers)
             ->postJson('/api/v1/services', ['name' => 'Valid', 'duration' => 30, 'attendantsNumber' => 1])

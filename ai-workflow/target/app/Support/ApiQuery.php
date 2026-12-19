@@ -21,15 +21,17 @@ class ApiQuery
     ): Collection {
         $keyword = $request->query('q');
         if (is_string($keyword) && $keyword !== '') {
-            $query->where(function (Builder $sub) use ($searchableColumns, $keyword): void {
+            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $keyword);
+            $pattern = '%' . $escaped . '%';
+            $query->where(function (Builder $sub) use ($searchableColumns, $pattern): void {
                 foreach ($searchableColumns as $index => $column) {
                     if ($column === 'raw:full_name') {
                         $rawMethod = $index === 0 ? 'whereRaw' : 'orWhereRaw';
-                        $sub->{$rawMethod}("COALESCE(first_name, '') || ' ' || COALESCE(last_name, '') ilike ?", ['%' . $keyword . '%']);
+                        $sub->{$rawMethod}("COALESCE(first_name, '') || ' ' || COALESCE(last_name, '') ilike ?", [$pattern]);
                         continue;
                     }
                     $method = $index === 0 ? 'where' : 'orWhere';
-                    $sub->{$method}($column, 'ilike', '%' . $keyword . '%');
+                    $sub->{$method}($column, 'ilike', $pattern);
                 }
             });
         }

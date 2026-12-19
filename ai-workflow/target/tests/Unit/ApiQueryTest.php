@@ -77,6 +77,9 @@ class ApiQueryTest extends TestCase
         $this->assertSame([$john->id], $search('hn D'));
         // raw:full_name の後ろの列も検索する
         $this->assertSame([$jane->id], $search('que-mail'));
+        // LIKE ワイルドカード（%、_）はリテラルとして扱う
+        $this->assertSame([], $search('%'));
+        $this->assertSame([], $search('_'));
     }
 
     public function test_api_exceptions_render_as_laravel_default_json(): void
