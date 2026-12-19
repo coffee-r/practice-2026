@@ -11,6 +11,7 @@ use App\Models\WorkingPlanException;
 use DateInterval;
 use DatePeriod;
 use DateTime;
+use DateTimeImmutable;
 use DateTimeZone;
 
 class AvailabilityService
@@ -43,7 +44,7 @@ class AvailabilityService
             ->map(fn (BlockedPeriod $bp) => ['start_datetime' => $bp->start_datetime, 'end_datetime' => $bp->end_datetime])
             ->all();
 
-        if ((int) $service->attendants_number > 1) {
+        if ($service->attendants_number > 1) {
             $hours = $this->computeMultiAttendantHours($date, $service, $provider, $datePlan, $blockedPeriods);
         } else {
             $periods = $this->computeSingleAttendantPeriods($date, $provider, $datePlan, $blockedPeriods);
@@ -51,11 +52,28 @@ class AvailabilityService
         }
 
         $tz = new DateTimeZone($provider->timezone ?: 'UTC');
-        $refNow = $now !== null ? clone $now : new DateTime('now', $tz);
+        $refNow = DateTimeImmutable::createFromInterface($now ?? new DateTime('now', $tz));
 
-        $hours = $this->applyAdvanceTimeout($date, $hours, $tz, clone $refNow);
+        $hours = $this->applyAdvanceTimeout($date, $hours, $tz, $refNow);
 
-        return $this->applyFutureBookingLimit($date, $hours, $tz, clone $refNow);
+        return $this->applyFutureBookingLimit($date, $hours, $tz, $refNow);
+    }
+
+    private function at(string $date, string $time, ?DateTimeZone $tz = null): DateTimeImmutable
+    {
+        return new DateTimeImmutable("{$date} {$time}", $tz);
+    }
+
+    private function slotInterval(Service $service): DateInterval
+    {
+        $minutes = max(1, $service->slot_interval ?: 15);
+
+        return new DateInterval("PT{$minutes}M");
+    }
+
+    private function slotDuration(Service $service): DateInterval
+    {
+        return new DateInterval("PT{$service->duration}M");
     }
 
     /**
@@ -135,7 +153,7 @@ class AvailabilityService
             $periods = $this->subtractDatetimeWindow($periods, $date, $evStart, $evEnd);
         }
 
-        return array_values($periods);
+        return $periods;
     }
 
     /**
@@ -172,8 +190,8 @@ class AvailabilityService
     {
         $next = [];
         foreach ($periods as $p) {
-            $pStart = new DateTime($date . ' ' . $p['start']);
-            $pEnd = new DateTime($date . ' ' . $p['end']);
+            $pStart = $this->at($date, $p['start']);
+            $pEnd = $this->at($date, $p['end']);
 
             if ($evEnd <= $pStart || $evStart >= $pEnd) {
                 $next[] = $p;
@@ -197,20 +215,20 @@ class AvailabilityService
     private function generateHoursFromPeriods(string $date, Service $service, array $periods): array
     {
         $hours = [];
-        $intervalMin = max(1, (int) ($service->slot_interval ?: 15));
-        $durationMin = (int) $service->duration;
+        $interval = $this->slotInterval($service);
+        $duration = $this->slotDuration($service);
 
         foreach ($periods as $period) {
-            $current = new DateTime($date . ' ' . $period['start']);
-            $end = new DateTime($date . ' ' . $period['end']);
+            $current = $this->at($date, $period['start']);
+            $end = $this->at($date, $period['end']);
 
             while (true) {
-                $slotEnd = (clone $current)->add(new DateInterval('PT' . $durationMin . 'M'));
+                $slotEnd = $current->add($duration);
                 if ($slotEnd > $end) {
                     break;
                 }
                 $hours[] = $current->format('H:i');
-                $current->add(new DateInterval('PT' . $intervalMin . 'M'));
+                $current = $current->add($interval);
             }
         }
 
@@ -243,15 +261,15 @@ class AvailabilityService
         }
 
         $hours = [];
-        $interval = new DateInterval('PT' . max(1, (int) ($service->slot_interval ?: 15)) . 'M');
-        $duration = new DateInterval('PT' . (int) $service->duration . 'M');
+        $interval = $this->slotInterval($service);
+        $duration = $this->slotDuration($service);
 
         foreach ($periods as $p) {
-            $slotStart = new DateTime($date . ' ' . $p['start']);
-            $periodEnd = new DateTime($date . ' ' . $p['end']);
+            $slotStart = $this->at($date, $p['start']);
+            $periodEnd = $this->at($date, $p['end']);
 
             while (true) {
-                $slotEnd = (clone $slotStart)->add($duration);
+                $slotEnd = $slotStart->add($duration);
                 if ($slotEnd > $periodEnd) {
                     break;
                 }
@@ -275,12 +293,12 @@ class AvailabilityService
                         ->where('end_datetime', '>', $sStr)
                         ->count();
 
-                    if ($sameCount < (int) $service->attendants_number) {
+                    if ($sameCount < $service->attendants_number) {
                         $hours[] = $slotStart->format('H:i');
                     }
                 }
 
-                $slotStart->add($interval);
+                $slotStart = $slotStart->add($interval);
             }
         }
 
@@ -291,15 +309,15 @@ class AvailabilityService
      * @param  array<int, string>  $hours
      * @return array<int, string>
      */
-    private function applyAdvanceTimeout(string $date, array $hours, DateTimeZone $tz, DateTime $now): array
+    private function applyAdvanceTimeout(string $date, array $hours, DateTimeZone $tz, DateTimeImmutable $now): array
     {
         $raw = Setting::query()->where('name', 'book_advance_timeout')->value('value');
         $timeout = is_numeric($raw) ? max(0, (int) $raw) : 0;
-        $threshold = (clone $now)->modify('+' . $timeout . ' minutes');
+        $threshold = $now->modify("+{$timeout} minutes");
 
         $filtered = [];
         foreach ($hours as $h) {
-            $slotDt = new DateTime($date . ' ' . $h, $tz);
+            $slotDt = $this->at($date, $h, $tz);
             if ($slotDt->getTimestamp() > $threshold->getTimestamp()) {
                 $filtered[] = $h;
             }
@@ -313,12 +331,12 @@ class AvailabilityService
      * @param  array<int, string>  $hours
      * @return array<int, string>
      */
-    private function applyFutureBookingLimit(string $date, array $hours, DateTimeZone $tz, DateTime $now): array
+    private function applyFutureBookingLimit(string $date, array $hours, DateTimeZone $tz, DateTimeImmutable $now): array
     {
         $raw = Setting::query()->where('name', 'future_booking_limit')->value('value');
         $limit = is_numeric($raw) ? max(0, (int) $raw) : 90;
-        $threshold = (clone $now)->modify('+' . $limit . ' days');
-        $selected = new DateTime($date, $tz);
+        $threshold = $now->modify("+{$limit} days");
+        $selected = new DateTimeImmutable($date, $tz);
 
         return $threshold > $selected ? $hours : [];
     }

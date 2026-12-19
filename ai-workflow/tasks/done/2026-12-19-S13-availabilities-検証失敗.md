@@ -22,4 +22,10 @@
 
 ## 作業メモ
 
+- 生き残りの多くは等価変異（`$date . ' ' . $t` の連結、clone、冗長な `(int)`）。文字列埋め込みの `at()`、DateTimeImmutable、`slotInterval()`/`slotDuration()` に整理して減らした。Service は integer キャストで NOT NULL なので `(int)` は外した。
+- 残り16件は主に等価: 全日ブロックの早期 return と日付条件、`substr` の有無、`max(0,...)` の int キャスト、`sort`（期間は常に昇順）、端が接する場合の `<`/`<=`。
+
 ## 結果
+
+- MSI 60% → 91.21%（escaped 16 / total 182）。full のミューテーションで PASS、parity は strict 10/10。
+- 外から見える出力は変えていない（内部の整理と境界のテスト追加のみ）。
