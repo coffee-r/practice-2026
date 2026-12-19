@@ -11,7 +11,7 @@ help_human() {
 使い方: scripts/migrate.sh <コマンド>
   start [--workers N]  AI のループを動かす（何度流しても壊れない。既定 N=2、EA_WORKERS でも指定）
   stop     AI のループを止める
-  status   いまの状態（判断待ち、失敗、ループ）を短く出す
+  status   いまの状態（判断待ち、失敗、ループ）を短く出し、最後に board の表を付ける
   board [--tsv]  スライスごとの6工程（✓ 済、再 再実行が必要、空欄 未着手）と「判断待ち」「中断」
                  （--tsv は Excel に貼れる形。| pbcopy でクリップボードへ）
   mutate --stale [--until HH:MM]  4 変異を、結果が古いスライスだけ1つずつ流す（長い。夜間に。いつ流すかは利用者が決める）

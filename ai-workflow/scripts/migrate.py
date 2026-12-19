@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """scripts/migrate.sh の Python の部品。推論は使わない。
 
-  migrate.py status [--all]                 いまの状態を短く出す。--all はスライスごとの表も
+  migrate.py status [--all]                 いまの状態を短く出し、最後に board の表を付ける。--all は MSI などの表も
   migrate.py board [--tsv]                  スライスごとの6工程の状態。--tsv は Excel に貼れる形
   migrate.py decide <ID> <a|b> [補足...] [--no-commit]
                                             差分の判断を記録する。a=差分を採用、b=却下（現行のまま）
@@ -172,7 +172,7 @@ def status(args):
         print(f"AI が上の段まで試して通せなかった: {', '.join(stuck)}（人間の番。やり直すなら $(git rev-parse --git-common-dir)/ai-workflow/attempts/ の該当を消す）")
 
     done = [r for r in rows if all(x in (stages.DONE, stages.NA) for x in r["state"]["stages"])]
-    print(f"工程: 6工程すべて ✓ のスライス {len(done)}/{len(rows)}（スライスごとは scripts/migrate.sh board）")
+    print(f"工程: 6工程すべて ✓ のスライス {len(done)}/{len(rows)}（下の表）")
     failed = [r["slice"] for r in rows if r["failed"]]
     if failed:
         print(f"  照合か PHPUnit が落ちている: {', '.join(failed)}")
@@ -200,6 +200,9 @@ def status(args):
     prot = list(proposals.protected())
     if prot and git("status", "--porcelain", "--", *prot).stdout.strip():
         print("注意: 保護ファイル（docs/DEV_GUIDELINE.md など）に未コミットの変更がある（AI のセッションには見えない）")
+
+    print()
+    board([], rows)
 
     if "--all" in args:
         print()
@@ -923,10 +926,11 @@ def display_width(text: str) -> int:
     return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in text)
 
 
-def board(args):
+def board(args, rows=None):
     """スライスごとの6工程の状態（✓ 済、再 再実行が必要、空欄 未着手）と、右端に「判断待ち」か「中断」。
-    既定は端末で揃えて見る形、--tsv は Excel に貼れる形。"""
-    pending_, unreflected, rows, _ = collect()
+    既定は端末で揃えて見る形、--tsv は Excel に貼れる形。status も最後にこの表を出す（rows を渡す）。"""
+    if rows is None:
+        rows = collect()[2]
     halted = halted_slices()
     waiting = {s for s in all_slices() + [SHARED]
                if any(d.get("decision") == "proposed" for d in load_slice(s)[2].values())}

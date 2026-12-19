@@ -8,7 +8,7 @@
 
 | したいこと | コマンド | 補足 |
 |---|---|---|
-| いまの状態を見る | `scripts/migrate.sh status` | 判断待ち、ループ、検証の結果、規則の変更のあとに確かめていないスライス。5分で読める量 |
+| いまの状態を見る | `scripts/migrate.sh status` | 判断待ち、ループ、規則の変更のあとに確かめていないスライス、sh の工程の待ち。最後に board の表 |
 | スライスごとにどの工程にいるかを見る | `scripts/migrate.sh board`（Excel へは `scripts/migrate.sh board --tsv \| pbcopy`） | 6工程（下の「スライスの工程」）ごとに ✓（済）、再（再実行が必要）、空欄（未着手）。右端に「判断待ち」か「中断」 |
 | 判断待ちに答える | Claude Code で `/decide` | 差分、AI の問い、保護ファイルの提案を1件ずつ聞かれる |
 | 問いに1行で答える | `scripts/decide.sh docs/handoff/<ファイル> A` | `"B。ただし S02 だけ"` も可。「ガイドラインに足す」を添えると、AI が案を規則の提案にする |
