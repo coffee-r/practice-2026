@@ -118,6 +118,7 @@ def inbox_questions():
         slc = next((x for x in all_slices() if sid and x.startswith(sid[0])), SHARED)
         title = re.search(r"^# (.+)$", text, re.M)
         out.append({"name": p.name, "answer": answer, "item": km.group(1) if km and not km.group(1).startswith("なし") else None, "slice": slc,
+                    "kind": handoff.field(text, "種類"),
                     "title": title.group(1).strip() if title else p.stem,
                     "reason": handoff.reason_of(text), "plan": handoff.field(text, "ガイドラインに足す案")})
     return out
@@ -437,7 +438,14 @@ def work_items():
     items[fail_at + 1:fail_at + 1] = decides
     # 答え待ちの問いが出ている仕事は取らない（同じところで止まるだけなので）
     asked = {q["item"] for q in inbox_questions() if not q["answer"] and q["item"]}
-    return [i for i in items if i["key"] not in asked]
+    # 答え待ちのバグの問いがあるスライスは、ほかの仕事も取らない（DEV_GUIDELINE「既存バグの扱い」: 次の工程に進めずに中断する）
+    halted = halted_slices()
+    return [i for i in items if i["key"] not in asked and i["slice"] not in halted]
+
+
+def halted_slices() -> dict:
+    """答え待ちの「種類: バグ」の問いがあるスライス → 問いのファイル名。"""
+    return {q["slice"]: q["name"] for q in inbox_questions() if not q["answer"] and q["kind"].startswith("バグ")}
 
 
 # claude -p に渡すモデルとエフォートの段。試行が通らないたびに1段上げ、段が尽きたら人間の番にする。
@@ -560,8 +568,12 @@ def next_item(args):
             if claim_alive(p.name.replace("__", "/", 1))} if (shared_state_dir() / "claims").exists() else set()
     items = [i for i in work_items() if not claim_alive(i["key"]) and i["slice"] not in busy
              and run_spec(i, attempts(i["key"]) + 1)]
+    halted = halted_slices()
     if not items:
         print("NEXT: なし（AI が進められる仕事はない。判断待ちや、AI が通せなかった仕事は status に出る）")
+    for slc, name in sorted(halted.items()):
+        print(f"中断: {slc}（バグの問い {HANDOFF_REL}/{name} の答え待ち）")
+    if not items:
         return
     item = items[0]
     if not peek and not take_claim(item["key"]):

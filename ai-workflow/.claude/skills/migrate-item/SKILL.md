@@ -27,7 +27,7 @@ description: 移行の AI の仕事を1件だけ進める（判断の反映、�
 4. 作業中は `scripts/migrate.sh check <slice> --fast`（数秒）を回す。
 5. 現行のバグに気づいたら、docs/DEV_GUIDELINE.md の「既存バグの扱い」に従う。
    - ガイドラインが AI に任せているもの（セキュリティの規則に反するもの、500 を 4xx で弾くか漏れを止めるもの）: 直して divergences.json に `approved` で記録し、`rule` に根拠の文を書く。
-   - それ以外: divergences.json に `"decision": "proposed"` で記録し、`docs/handoff/` に問いを書く。いまの仕事は現行と同じ出力のまま finish まで終え、そのスライスの次の工程には進まない（中断する）。
+   - それ以外: divergences.json に `"decision": "proposed"` で記録し、`docs/handoff/` に `- 種類: バグ` の問いを書く（`- 影響範囲:` にスライスを書く。答えが出るまで next がそのスライスの仕事を出さない）。いまの仕事は現行と同じ出力のまま finish まで終え、そのスライスの次の工程には進まない（中断する）。
 6. `scripts/migrate.sh finish <ITEM>` を流す。検証が通ればコミットされ、印が外れる。通らなければ直して再度。3回通らなければ、変更を取り消して（`git checkout -- <触ったファイル>`）、`docs/handoff/` に何が通らないかを書いて終わる。
 
 問い（申し送り）の書き方: `docs/handoff/TEMPLATE.md` を写して `docs/handoff/<日付>-<短い題>.md` に置く。`- 仕事: <ITEM>` の行を必ず書く（答えが出るまで同じ仕事を取らないため）。問いはコミットしなくてよい（ループがコミットして主ツリーに取り込む。手で流しているときは自分でコミットする）。
