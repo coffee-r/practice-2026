@@ -1,71 +1,71 @@
-# sh のリファレンス
+# スクリプトのリファレンス
 
-すべて `ai-workflow/` で流す。人間の入口は `scripts/migrate/` の3つと `/z-decide` だけ。ほかは Claude Code に頼む（`/operate`）。
-`scripts/migrate.sh` は AI とスクリプトの部品（一覧は `scripts/migrate.sh help --all`）。設計の理由は `docs/design/REDESIGN.md`。
+すべて `ai-workflow/` ディレクトリで実行する。人間が直接使うのは `scripts/migrate/` の 3 つと `/z-decide` だけ。それ以外の操作は Claude Code に任せる（`/operate`）。
+`scripts/migrate.sh` は AI やスクリプトが内部で使う共通コマンド（一覧は `scripts/migrate.sh help --all`）。設計の背景は `docs/design/REDESIGN.md` を参照。
 
-## 人間の入口
+## 人間が使うコマンド
 
-| したいこと | コマンド | 補足 |
+| やりたいこと | コマンド | 補足 |
 |---|---|---|
-| 進捗を見る | `scripts/migrate/z-status.sh`（Excel へは `--tsv \| pbcopy`） | 5工程（✓ 済、再 やり直し、空欄 未着手）と「次」の列。動いているものと判断待ちの件数 |
-| AI に作業させる | `scripts/migrate/z-drive.sh --slices=<a,b,...> --timeout=<3h> [--provider=claude\|gemini] [--background]`、止めるのは `--stop` | 説明は引数なしで出る。`--provider` の既定は `claude`（`gemini` は Antigravity の `agy` CLI） |
-| 変異を流す | `scripts/migrate/z-golden-mutate.sh --run \| [--recreate] [--slices=...] [--until HH:MM] [--background]` | 説明は引数なしで出る |
-| 判断に答える | Claude Code で `/z-decide` | 申し送りの問い、差分、保護ファイルの提案を1件ずつ |
+| 進捗を確認する | `scripts/migrate/z-status.sh`（Excel に貼るなら `--tsv \| pbcopy`） | 5 工程の状況（`✓` 完了、`再` やり直し、空欄 未着手）と「次」の列、実行中タスク・判断待ち件数を表示 |
+| AI に作業を進める | `scripts/migrate/z-drive.sh --slices=<a,b,...> --timeout=<3h> [--provider=claude\|gemini] [--background]`（停止は `--stop`） | 引数なしで使い方を表示。`--provider` のデフォルトは `claude`（`gemini` は Antigravity の `agy` CLI） |
+| ミューテーションテストを実行する | `scripts/migrate/z-golden-mutate.sh --run \| [--recreate] [--slices=...] [--until HH:MM] [--background]` | 引数なしで使い方を表示 |
+| 判断待ちに回答する | Claude Code で `/z-decide` | 確認事項（handoff）、仕様差分の提案、保護ファイルの変更提案を 1 件ずつ確認・回答 |
 
-「次」の列: `z-drive`（AI の仕事がある）、`z-golden-mutate`（変異の待ち）、`/z-decide`（答え待ち。`（中断）` はバグの問いで止めている）、`人間の番`（AI が上のモデルまで試して通せなかった）、`完了`。
+「次」の列の意味: `z-drive`（AI の作業待ち）、`z-golden-mutate`（ミューテーションテスト待ち）、`/z-decide`（人間の回答待ち。`（中断）` はバグ確認のため一時停止中）、`人間の番`（AI が上位モデルまで試しても解決できなかった）、`完了`。
 
-## 1日の流れ
+## 1 日の運用イメージ
 
-| いつ | 誰が | 何を |
+| 時間帯 | 担当 | やること |
 |---|---|---|
-| 朝 | 人間 | `z-status`、判断待ちがあれば `/z-decide`、受け入れテスト（ゴールデンが見ていない画面など） |
-| 帰る前 | 人間 | `z-drive.sh --slices=... --timeout=10h --background` と `z-golden-mutate.sh --until 07:00 --background` を裏で流す（同時に流してよい） |
-| 夜 | AI、sh | z-drive がトークンの続くかぎり進め、z-golden-mutate が採取済みのスライスの legacy を変異にかける |
+| 朝 | 人間 | `z-status` で進捗確認。判断待ちがあれば `/z-decide` で回答。ゴールデンテストの対象外（画面など）の受け入れテスト |
+| 帰宅前 | 人間 | `z-drive.sh --slices=... --timeout=10h --background` と `z-golden-mutate.sh --until 07:00 --background` をバックグラウンドで起動（同時実行してよい） |
+| 夜間 | AI / スクリプト | `z-drive` がトークンの続く限り移行を進め、`z-golden-mutate` がゴールデン取得済みのスライスに対して legacy のミューテーションテストを実行 |
 
-3 変異（legacy）は実装を待たないので、z-drive と同時に流せる。生き残りが出たスライスは z-drive の AI（`<slice>/cover`）がシナリオを足して殺す。
+工程 3 のミューテーションテスト（legacy 対象）は実装を待たずに実行できるため、`z-drive` と並行して動かせる。未検出のミュータントが出たスライスは、`z-drive` の AI（`<slice>/cover`）がシナリオを追加してカバーする。
 
 ## z-drive と z-golden-mutate の補足
 
-- z-drive は主ツリーに未コミットの変更（保護ファイルと未追跡を除く）があると始めない。別コマンドで複数本を同時に流せる（空いている worktree `var/worktrees/w1..w8`・スロット 1..8 を自動確保し、他が実行中のスライスは飛ばす）。1件ごとに主ツリーのブランチへ取り込む。止めるのは `--stop`（全件）または `--stop=w2` / `--stop=<pid>`。
-- z-drive のログ: var/drive/drive.log（`--background`）、セッションごとは var/drive/sessions/。環境変数: `EA_ITEM_TIMEOUT`（1件の上限、既定1800秒）、`CLAUDE_SETTINGS`（z-drive にだけ足す設定）、`CLAUDE_ARGS`、`AGY_BIN` / `AGY_SETTINGS` / `AGY_ARGS`（`--provider=gemini` のとき）。
-- z-golden-mutate は変異用の legacy コンテナ（採取用と別の compose プロジェクト: 全体用 18085、流し直し用 18086。OPcache 無効）で流すため、z-drive と同時に動かせる。ログ: var/drive/mutate.log、スライスごとは var/reports/refresh/<日付>/。`EA_NOTIFY_CMD` に結果の1行を渡せる。
-- cron に登録するときは先頭で PATH（claude と docker のあるディレクトリ）を書く。登録は人間がする。
+- `z-drive` はメインの作業ディレクトリに未コミットの変更（保護ファイルと未追跡ファイルを除く）があると開始しない。別ターミナルから複数本を同時実行できる（空いている worktree `var/worktrees/w1..w8`・スロット 1..8 を自動確保し、他が実行中のスライスはスキップする）。1 タスク完了ごとにメインブランチへ取り込む。停止は `--stop`（全件）または `--stop=w2` / `--stop=<pid>`。
+- `z-drive` のログ: `var/drive/drive.log`（`--background` 時）、セッションごとのログは `var/drive/sessions/`。環境変数: `EA_ITEM_TIMEOUT`（1 タスクの上限秒数、デフォルト 1800 秒）、`CLAUDE_SETTINGS`（`z-drive` 専用の設定）、`CLAUDE_ARGS`、`AGY_BIN` / `AGY_SETTINGS` / `AGY_ARGS`（`--provider=gemini` のとき）。
+- `z-golden-mutate` はミューテーションテスト専用の legacy コンテナ（ゴールデン取得用とは別の Compose プロジェクト: 全体実行用 18085、再実行用 18086。OPcache 無効）で動くため、`z-drive` と同時に実行できる。ログは `var/drive/mutate.log`、スライスごとの結果は `var/reports/refresh/<日付>/`。`EA_NOTIFY_CMD` に結果の 1 行サマリーを渡せる。
+- cron に登録するときは先頭で `PATH`（`claude` と `docker` のあるディレクトリ）を指定する。登録作業は人間が行う。
 
-## スライスの工程
+## スライスの 5 工程
 
-| 順 | 工程 | 担当 | 済の印 | やり直しになるとき |
+| 順 | 工程 | 担当 | 完了条件 | やり直しになるとき |
 |---|---|---|---|---|
-| 1 | シナリオ | AI | `slice.json` の `scenarios`（3 変異の説明のない生き残りが0件） | 規則が変わって影響があった（`rules_impact`）、3 変異で説明のない生き残りが出た |
-| 2 | 採取 | sh（z-drive の中で数秒） | `golden.json` | シナリオが変わった |
-| 3 | 変異 | sh（z-golden-mutate、legacy） | legacy の変異の結果がいまのシナリオと現行のもの | シナリオが変わった（生き残りの流し直し）、legacy の範囲が変わった |
-| 4 | 実装 | AI | 照合と PHPUnit が通る | 照合が落ちた、判断や答えが出た、レビューに直す指摘がある |
-| 5 | レビュー | AI（Opus、読むだけ） | `review.json` がいまの実装のもの | 実装が変わった |
+| 1 | シナリオ | AI | `slice.json` の `scenarios` が揃っている（工程 3 で理由のない未検出が 0 件） | ルール変更の影響がある（`rules_impact`）、工程 3 で理由のない未検出が出た |
+| 2 | ゴールデン取得 | スクリプト（`z-drive` 内で数秒） | `golden.json` が最新 | シナリオが変わった |
+| 3 | ミューテーション | スクリプト（`z-golden-mutate`、legacy 対象） | 現在のシナリオと現行コードに対する実行結果が最新 | シナリオが変わった（未検出分の再実行）、legacy の対象範囲が変わった |
+| 4 | 実装 | AI | ゴールデンテストと PHPUnit が通る | テストが落ちた、人間の判断や回答が出た、レビューで修正指摘がある |
+| 5 | レビュー | AI（Opus、読み取り専用） | `review.json` が現在の実装に対するもの | 実装が変わった |
 
-- 4 実装は 3 変異を待たずに進められる。5 レビューは 4 実装が ✓ になったら出る。
-- 3 変異、lint の結果は `$(git rev-parse --git-common-dir)/ai-workflow/stages/<slice>/`（作業ツリーで共有、git に入れない）。
+- 工程 4（実装）は工程 3（ミューテーション）を待たずに進められる。工程 5（レビュー）は工程 4 が `✓` になるとタスクが出る。
+- 工程 3（ミューテーション）と `lint` の結果は `$(git rev-parse --git-common-dir)/ai-workflow/stages/<slice>/` に保存される（worktree 間で共有し、git には含めない）。
 
-## AI が使う部品
+## AI や運用で使うコマンド
 
-| したいこと | コマンド | 補足 |
+| やりたいこと | コマンド | 補足 |
 |---|---|---|
-| 問いに答えを書く | `scripts/decide.sh docs/handoff/<ファイル> A` | 「ガイドラインに足す」を添えると規則の提案になる |
-| 判断待ちの詳細 | `scripts/migrate.sh pending` | /z-decide が読む |
-| 応答を見比べる | `scripts/migrate.sh show [<slice>...] [--diff]` | var/show/index.html |
-| シナリオを両方で再生 | `EA_SLOT=9 scripts/migrate.sh replay <slice> <scenario>` | DB を初期化する |
-| 1スライスを検証 | `scripts/migrate.sh check <slice> [--survivors\|--full]` | 既定は照合と PHPUnit（数秒）。`--survivors` は採取して legacy 変異の生き残りだけを流し直す |
-| 機械のレビュー | `scripts/migrate.sh lint <slice>\|--all` | PHPStan + Larastan（level 6）と grep |
-| 規則の版 | `scripts/migrate.sh rules version\|stale\|diff\|ledger` | |
-| 方針を1文で足す | `scripts/migrate.sh decide --policy "<文>"` | contracts/policies.json |
-| 判断の矛盾を探す | `/audit-rules` | |
-| 現行の関数の場所 | `scripts/migrate.sh where <slice>\|<名前>` | 地図は `scan-legacy` で作り直す |
-| 次の仕事を見るだけ | `scripts/migrate.sh next --peek [--slice <s>]` | |
-| トークンの使い方 | `scripts/migrate.sh usage [--days N] [--sessions]` | |
-| スロット、DB | `scripts/migrate.sh slot up\|down\|info`、`bootstrap [legacy\|target\|both]` | |
+| 確認事項に回答を書く | `scripts/decide.sh docs/handoff/<ファイル> A` | 「ガイドラインに足す」を添えるとルール変更の提案になる |
+| 判断待ちの詳細を見る | `scripts/migrate.sh pending` | `/z-decide` が内部で読む |
+| レスポンスを見比べる | `scripts/migrate.sh show [<slice>...] [--diff]` | `var/show/index.html` を生成 |
+| シナリオを新旧両方で再現 | `EA_SLOT=9 scripts/migrate.sh replay <slice> <scenario>` | DB を初期化する |
+| 1 スライスを検証 | `scripts/migrate.sh check <slice> [--survivors\|--full]` | デフォルトはゴールデンテストと PHPUnit（数秒）。`--survivors` はゴールデン再取得＋未検出ミュータントだけ再実行 |
+| 静的チェック | `scripts/migrate.sh lint <slice>\|--all` | PHPStan + Larastan（level 6）と grep チェック |
+| ルールのバージョン管理 | `scripts/migrate.sh rules version\|stale\|diff\|ledger` | |
+| 方針を 1 文で追加 | `scripts/migrate.sh decide --policy "<文>"` | `contracts/policies.json` に追記 |
+| ルール間の矛盾を探す | `/audit-rules` | |
+| 現行コードの関数を探す | `scripts/migrate.sh where <slice>\|<名前>` | インデックスは `scan-legacy` で再生成 |
+| 次のタスクを確認するだけ | `scripts/migrate.sh next --peek [--slice <s>]` | |
+| トークン使用量を見る | `scripts/migrate.sh usage [--days N] [--sessions]` | |
+| スロット・DB の操作 | `scripts/migrate.sh slot up\|down\|info`、`bootstrap [legacy\|target\|both]` | |
 
-## 気をつけること
+## 注意点
 
-- スロット0は主ツリー（人が画面で見ている DB）。DB を初期化するコマンド（`replay`、`bootstrap target`、`verify-slice.sh --http`）を手で流すときは `EA_SLOT=9`。
-- legacy-app は `source scripts/lib.sh && dc_legacy up -d legacy-app` で作る（lib.sh が `EA_FAKETIME` を渡す。素の `docker compose up` では時刻が固定されず、採取の前の検査で止まる）。時間帯の境界は target の PHPUnit で確かめる（`/migrate-item`）。
-- 終了コード: 0 は成功、0 以外は失敗（使い方の誤りは 2）。
-- 状態は `$(git rev-parse --git-common-dir)/ai-workflow/`（drive.json、claims/、attempts/、stages/）。通せなかった仕事をやり直させるときは attempts/ の該当を消す。
-- Oracle で使うときは `docs/design/ORACLE.md`。
+- スロット 0 はメインの作業ディレクトリ用（人間が画面確認に使う DB）。DB を初期化するコマンド（`replay`、`bootstrap target`、`verify-slice.sh --http`）を手動で実行するときは `EA_SLOT=9` を付ける。
+- `legacy-app` は `source scripts/lib.sh && dc_legacy up -d legacy-app` で起動する（`lib.sh` が `EA_FAKETIME` を渡す。素の `docker compose up` では時刻が固定されず、ゴールデン取得前のチェックで止まる）。時間帯の境界は target の PHPUnit で確認する（`/migrate-item`）。
+- 終了コード: `0` は成功、`0` 以外は失敗（使い方の誤りは `2`）。
+- 実行状態は `$(git rev-parse --git-common-dir)/ai-workflow/`（`drive.json`、`claims/`、`attempts/`、`stages/`）に保存される。失敗して止まったタスクをやり直させるときは `attempts/` 内の該当ファイルを消す。
+- Oracle 環境で使う場合の注意点は `docs/design/ORACLE.md` を参照。
