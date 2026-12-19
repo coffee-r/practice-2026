@@ -300,6 +300,28 @@ def work_items():
                           "why": f"人間が tasks/inbox/{q['name']} に答えた: {q['answer'][:80]}",
                           "todo": f"tasks/inbox/{q['name']} の問いと答え（判断の欄）に従って作業する。終えたら "
                                   f"`git rm tasks/inbox/{q['name']}` で問いを消す（finish がいっしょにコミットする）。"})
+    # 取り込みで衝突して捨てられたコミットは、仕事がまだ残っていれば「付け直す」仕事にする。
+    # 一から作り直すより、捨てられたコミットを主ツリーの先頭に cherry-pick して衝突を解くほうが安い。
+    open_keys = {i["key"] for i in items}
+    rescued = set(load_json(shared_state_dir() / "loop" / "rescued.json", []) or [])
+    rescues = []
+    for sha in reversed(load_json(shared_state_dir() / "loop" / "dropped.json", []) or []):
+        if sha in rescued:
+            continue
+        msg = git("log", "-1", "--format=%B", sha).stdout
+        m = re.search(r"^Item: (\S+)", msg, re.M)
+        if not m or m.group(1) not in open_keys or any(r["slice"] == m.group(1).split("/")[0] for r in rescues):
+            continue
+        orig = m.group(1)
+        rescues.append({"key": f"{orig.split('/')[0]}/rescue-{sha[:7]}", "slice": orig.split("/")[0], "kind": "rescue",
+                        "sha": sha, "orig": orig, "title": f"取り込みで衝突した {orig} を付け直す",
+                        "why": f"{orig} は finish まで通ったが、取り込みで主ツリーと衝突して捨てられた（{sha[:7]}）",
+                        "todo": f"git cherry-pick --no-commit {sha} で変更を作業ツリーに載せ、衝突したところを両方の変更が"
+                                f"生きるように解く（git diff で確かめ、衝突の印を残さない）。check で通るのを確かめて finish する。"
+                                f"作り直さない。"})
+    if rescues:
+        origs = {r["orig"] for r in rescues}
+        items = rescues + [i for i in items if i["key"] not in origs]
     # まだ実装のないスライス（照合で現行にある URL が target では 404）は、判断の反映より先に実装（fail）をする。
     # 判断の反映は小さな変更の段から始まるが、実装がなければ finish が通らず、試行と段を使い切るだけなので。
     unbuilt = {r["slice"] for r in rows if r["status"] == "FAIL" and route_missing(r["slice"])}
@@ -323,6 +345,7 @@ START_RUNG = {
     "fail": 1,             # golden との違いの原因を legacy から探す
     "scenario": 1,         # シナリオを書いて採取する。後の全部の質を決める
     "global": 2,           # （まだない）共通コードの作業。影響が広い
+    "rescue": 0,           # 捨てられたコミットを付け直して衝突を解く
 }
 BUDGET_USD = {"sonnet": 3, "opus": 10, "fable": 20}  # 1試行の上限。超えたら失敗として次の段へ
 
@@ -530,6 +553,9 @@ def finish(args):
         sha = git("rev-parse", "HEAD").stdout.strip()
         write_json(baseline_path(sha), {"failures": sorted(now), "at": time.time()})
         print(f"FINISH: コミットした {sha[:7]}")
+    if item and item["kind"] == "rescue":
+        rf = shared_state_dir() / "loop" / "rescued.json"
+        write_json(rf, sorted(set(load_json(rf, []) or []) | {item["sha"]}))
     release_claim(key, os.environ.get("EA_SLOT"))
     attempts_file(key).unlink(missing_ok=True)
     left = [i for i in work_items() if i["key"] != key]
