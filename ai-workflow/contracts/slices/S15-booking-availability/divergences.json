@@ -16,14 +16,16 @@
     ],
     "legacy_behavior": "予約画面の JSON（get_available_hours、get_unavailable_dates）の入力エラーは 400 {success: false, message} を返す（json_exception）。",
     "target_behavior": "400 RFC 9457 problem details（application/problem+json）。detail に今の message を入れる。",
-    "decision": "proposed",
+    "decision": "rejected",
     "reason": "DEV_GUIDELINE は WebAPI のエラーを RFC 9457 にする（/api/v1 は 2026-12-18 に採用済み）。ただしこの2つは予約画面の JS が呼ぶ内部の AJAX で、画面（対象外）の ajaxError が responseJSON.message を読むので、形を変えると画面のエラー表示が変わる。判断待ちのあいだは現行と同じ出力（シナリオは strict）。",
     "target_expected": {
       "status": 400,
       "body_contains": {
         "status": 400
       }
-    }
+    },
+    "decided_at": "2026-12-19",
+    "decision_note": "画面の JS が message を読むので、画面を移すまで {success, message} のまま"
   },
   "DIV-S15-02": {
     "scenario": "hours_wrong_method_get",
