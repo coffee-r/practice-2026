@@ -306,7 +306,7 @@ def work_items():
     rescued = set(load_json(shared_state_dir() / "loop" / "rescued.json", []) or [])
     rescues = []
     for sha in reversed(load_json(shared_state_dir() / "loop" / "dropped.json", []) or []):
-        if sha in rescued:
+        if sha in rescued or sha[:7] in rescued:
             continue
         msg = git("log", "-1", "--format=%B", sha).stdout
         m = re.search(r"^Item: (\S+)", msg, re.M)
@@ -562,9 +562,11 @@ def finish(args):
         sha = git("rev-parse", "HEAD").stdout.strip()
         write_json(baseline_path(sha), {"failures": sorted(now), "at": time.time()})
         print(f"FINISH: コミットした {sha[:7]}")
-    if item and item["kind"] == "rescue":
+    m = re.search(r"/rescue-([0-9a-f]{7,})$", key)
+    if m:  # 付け直しで直ると rescue の仕事は work_items から消えるので、item ではなく key から記録する
+        sha = git("rev-parse", "--verify", "-q", m.group(1) + "^{commit}").stdout.strip()
         rf = shared_state_dir() / "loop" / "rescued.json"
-        write_json(rf, sorted(set(load_json(rf, []) or []) | {item["sha"]}))
+        write_json(rf, sorted(set(load_json(rf, []) or []) | {sha or m.group(1)}))
     release_claim(key, os.environ.get("EA_SLOT"))
     attempts_file(key).unlink(missing_ok=True)
     left = [i for i in work_items() if i["key"] != key]

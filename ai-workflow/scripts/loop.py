@@ -361,7 +361,9 @@ class Loop:
             return True
         self.unpause_ok()
         taken = integrate(quiet=True)
-        if taken:
+        # 自分のコミットがもう主ツリーにあれば結果を写す（別の worker の終わりの取り込みで入った場合も。
+        # 写さないと主ツリーに古い FAIL が残り、済んだ仕事がまた配られる）
+        if not any(l.startswith("+ ") for l in git("cherry", main_branch(), f"loop/w{i}").stdout.splitlines()):
             self.sync_reports(i)
         log(f"w{i}: 終了 {key} rc={rc}" + (f"、{taken}件を取り込んだ" if taken else ""))
         return True
