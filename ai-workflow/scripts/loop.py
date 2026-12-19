@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """AI のセッションを流す部品（scripts/migrate/z-drive.sh と migrate.sh integrate の中身）。推論は使わない。
 
-  loop.py drive --slices=<a,b,...> --timeout=<3h|90m|秒>   指定したスライスを、その順に直列で進める
+  loop.py drive --slices=<a,b,...> --timeout=<3h|90m|秒> [--provider=claude|gemini]  指定したスライスを、その順に直列で進める
   loop.py drive --stop                                       動いている drive を止める（作業は WIP に残す）
   loop.py integrate             worker のブランチ（loop/w1）のコミットを主ツリーのブランチへ取り込む。衝突したら捨てる
   loop.py commit <msg> <path>…  主ツリーのブランチに、取り込みと同じロックの下でコミットする（refresh の採取が使う）
@@ -29,6 +29,9 @@ drive の仕組み（docs/design/REDESIGN.md の「人間の入口を3つにす�
   CLAUDE_BIN        claude の代わりに使うコマンド（テスト用）
   CLAUDE_SETTINGS   claude -p に --settings で足す設定（任意）。権限は .claude/settings.json
   CLAUDE_ARGS       claude -p に渡す追加の引数（空白で区切る）
+  AGY_BIN           --provider=gemini のときに agy の代わりに使うコマンド（既定 agy）
+  AGY_SETTINGS      agy -p に --settings で足す設定（任意）
+  AGY_ARGS          agy -p に渡す追加の引数（空白で区切る）
 """
 
 import fcntl
@@ -53,7 +56,16 @@ LOG_DIR = ROOT / "var" / "drive"
 WORKER = 1  # worktree w1、スロット1
 WIP_MAX_AGE = 24 * 3600
 MAX_TAKES = 4  # 1回の drive で同じ仕事を取る上限（通ったのに状態に残り続ける仕事で回り続けないため）
-LIMIT_RE = re.compile(r"usage limit|hit your limit|limit reached|rate limit reached|out of extra usage", re.I)
+LIMIT_RE = re.compile(
+    r"usage limit|hit your limit|limit reached|rate limit reached|out of extra usage|quota exceeded|resource_exhausted|out of quota",
+    re.I,
+)
+PROVIDERS = {"claude": "claude", "gemini": "gemini", "agy": "gemini"}
+GEMINI_MODELS = {
+    "sonnet": "gemini-4-neon-medium",
+    "opus": "gemini-4-neon-high",
+    "fable": "gemini-4-neon-xhigh",
+}
 
 
 def git(*args, cwd=ROOT, check=False):
@@ -190,10 +202,11 @@ def not_integrated(target: str, branch: str) -> list:
 # ---------- worker ----------
 
 class Worker:
-    """1件1セッションで claude -p を起こす。worktree は var/worktrees/w1、スロット1。"""
+    """1件1セッションで AI CLI（claude -p または agy -p）を起こす。worktree は var/worktrees/w1、スロット1。"""
 
-    def __init__(self):
+    def __init__(self, provider: str = "claude"):
         self.i = WORKER
+        self.provider = provider
         self.main = main_dir()
         self.proc = None
         self.stopping = False
@@ -312,9 +325,17 @@ class Worker:
         return ("\n\n前回の続き: 前のセッションが途中で終わり、その変更が未コミットのまま作業ツリーにある"
                 "（git status と git diff で見る）。使えるところは使い、続きから進める。")
 
-    def claude_cmd(self, next_out: str, prompt: str):
+    def agent_cmd(self, next_out: str, prompt: str):
         m = re.search(r"^実行: claude -p (.*?)（", next_out, re.M)
         args = shlex.split(m.group(1)) if m else []
+        if self.provider == "gemini":
+            claude_model = opt(args, "--model") or "opus"
+            model = GEMINI_MODELS.get(claude_model, "gemini-4-neon-high")
+            cmd = shlex.split(os.environ.get("AGY_BIN", "agy")) + ["-p", prompt, "--model", model, "--dangerously-skip-permissions"]
+            if os.environ.get("AGY_SETTINGS"):
+                cmd += ["--settings", str(Path(os.environ["AGY_SETTINGS"]).resolve())]
+            cmd += shlex.split(os.environ.get("AGY_ARGS", ""))
+            return cmd
         cmd = shlex.split(os.environ.get("CLAUDE_BIN", "claude")) + ["-p", prompt] + args
         if os.environ.get("CLAUDE_SETTINGS"):
             cmd += ["--settings", str(Path(os.environ["CLAUDE_SETTINGS"]).resolve())]
@@ -340,12 +361,16 @@ class Worker:
             return "stopped", key
         cont = self.restore_wip(key)
         brief = "\n".join(l for l in out.splitlines() if not l.startswith(("実行:", "残り:")))
-        prompt = (f"/migrate-item z-drive から起こされた。仕事はすでに取ってあるので `scripts/migrate.sh next` は流さない。"
+        if self.provider == "gemini":
+            head = "まず `.claude/skills/migrate-item/SKILL.md` を読んで手順に従う。"
+        else:
+            head = "/migrate-item"
+        prompt = (f"{head} z-drive から起こされた。仕事はすでに取ってあるので `scripts/migrate.sh next` は流さない。"
                   f"下の ITEM を処理し、最後に `scripts/migrate.sh finish {key}` を流す。\n\n{brief}{cont}")
-        cmd = self.claude_cmd(out, prompt)
+        cmd = self.agent_cmd(out, prompt)
         (LOG_DIR / "sessions").mkdir(parents=True, exist_ok=True)
         logf = LOG_DIR / "sessions" / f"{datetime.now():%Y%m%d-%H%M%S}-{key.replace('/', '__')}.log"
-        log(f"着手 {key}（{' '.join(shlex.quote(a) for a in cmd[3:])}）")
+        log(f"着手 {key}（{self.provider}: {' '.join(shlex.quote(a) for a in cmd[3:])}）")
         if on_start:
             on_start(key, logf, base)
         timeout = int(os.environ.get("EA_ITEM_TIMEOUT", "1800"))
@@ -459,8 +484,12 @@ def cmd_drive(args):
         return drive_stop()
     spec, tmo = opt(args, "--slices"), opt(args, "--timeout")
     if not spec or not tmo:
-        sys.exit("使い方: z-drive.sh --slices=<コントローラー,...> --timeout=<3h|90m> [--background]\n"
+        sys.exit("使い方: z-drive.sh --slices=<コントローラー,...> --timeout=<3h|90m> [--provider=claude|gemini] [--background]\n"
                  "       z-drive.sh --stop")
+    prov_raw = (opt(args, "--provider") or "claude").lower()
+    provider = PROVIDERS.get(prov_raw)
+    if not provider:
+        sys.exit(f"DRIVE: --provider は claude か gemini（指定: {prov_raw}）")
     timeout = parse_duration(tmo)
     lk = open(STATE / "drive.lock", "w")
     try:
@@ -480,10 +509,10 @@ def cmd_drive(args):
         if sid not in slices:
             slices.append(sid)
 
-    w = Worker()
+    w = Worker(provider=provider)
     deadline = time.time() + timeout
     state_f = STATE / "drive.json"
-    state = {"pid": os.getpid(), "since": time.time(), "deadline": deadline, "slices": slices, "item": None}
+    state = {"pid": os.getpid(), "since": time.time(), "deadline": deadline, "slices": slices, "provider": provider, "item": None}
     write_json(state_f, state)
 
     def on_start(key, logf, _base):
@@ -493,7 +522,7 @@ def cmd_drive(args):
     for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         signal.signal(sig, lambda *_: w.stop())
 
-    log(f"DRIVE: 開始 pid={os.getpid()} 終わり={datetime.fromtimestamp(deadline):%m-%d %H:%M} "
+    log(f"DRIVE: 開始 pid={os.getpid()} provider={provider} 終わり={datetime.fromtimestamp(deadline):%m-%d %H:%M} "
         f"スライス={', '.join(slices)}")
     results = {}
     end_reason = "指定したスライスを一巡した"

@@ -138,7 +138,8 @@ def status(args):
         d = json.loads((state / "drive.json").read_text())
         if pid_alive(d.get("pid")):
             now = f"。いま {d['item']}（{d.get('log', '')}）" if d.get("item") else ""
-            print(f"z-drive: 動作中（pid {d['pid']}、{datetime.fromtimestamp(d['deadline']):%m-%d %H:%M} まで）{now}")
+            prov = f"、{d['provider']}" if d.get("provider") else ""
+            print(f"z-drive: 動作中（pid {d['pid']}{prov}、{datetime.fromtimestamp(d['deadline']):%m-%d %H:%M} まで）{now}")
     except (OSError, ValueError, KeyError):
         pass
     try:

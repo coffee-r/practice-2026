@@ -8,7 +8,7 @@
 | したいこと | コマンド | 補足 |
 |---|---|---|
 | 進捗を見る | `scripts/migrate/z-status.sh`（Excel へは `--tsv \| pbcopy`） | 5工程（✓ 済、再 やり直し、空欄 未着手）と「次」の列。動いているものと判断待ちの件数 |
-| AI に作業させる | `scripts/migrate/z-drive.sh --slices=<a,b,...> --timeout=<3h> [--background]`、止めるのは `--stop` | 説明は引数なしで出る |
+| AI に作業させる | `scripts/migrate/z-drive.sh --slices=<a,b,...> --timeout=<3h> [--provider=claude\|gemini] [--background]`、止めるのは `--stop` | 説明は引数なしで出る。`--provider` の既定は `claude`（`gemini` は Antigravity の `agy` CLI） |
 | 変異を流す | `scripts/migrate/z-golden-mutate.sh --run \| [--recreate] [--slices=...] [--until HH:MM] [--background]` | 説明は引数なしで出る |
 | 判断に答える | Claude Code で `/z-decide` | 申し送りの問い、差分、保護ファイルの提案を1件ずつ |
 
@@ -27,7 +27,7 @@
 ## z-drive と z-golden-mutate の補足
 
 - z-drive は主ツリーに未コミットの変更（保護ファイルと未追跡を除く）があると始めない。作業は worktree（var/worktrees/w1、スロット1）でし、1件ごとに主ツリーのブランチへ取り込む。
-- z-drive のログ: var/drive/drive.log（`--background`）、セッションごとは var/drive/sessions/。環境変数: `EA_ITEM_TIMEOUT`（1件の上限、既定1800秒）、`CLAUDE_SETTINGS`（z-drive にだけ足す設定）、`CLAUDE_ARGS`。
+- z-drive のログ: var/drive/drive.log（`--background`）、セッションごとは var/drive/sessions/。環境変数: `EA_ITEM_TIMEOUT`（1件の上限、既定1800秒）、`CLAUDE_SETTINGS`（z-drive にだけ足す設定）、`CLAUDE_ARGS`、`AGY_BIN` / `AGY_SETTINGS` / `AGY_ARGS`（`--provider=gemini` のとき）。
 - z-golden-mutate は変異用の legacy コンテナ（採取用と別の compose プロジェクト: 全体用 18085、流し直し用 18086。OPcache 無効）で流すため、z-drive と同時に動かせる。ログ: var/drive/mutate.log、スライスごとは var/reports/refresh/<日付>/。`EA_NOTIFY_CMD` に結果の1行を渡せる。
 - cron に登録するときは先頭で PATH（claude と docker のあるディレクトリ）を書く。登録は人間がする。
 

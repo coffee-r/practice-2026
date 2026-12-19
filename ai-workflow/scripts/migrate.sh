@@ -9,7 +9,7 @@ help_human() {
   cat <<'EOF'
 人間の入口は scripts/migrate/ の3つと、スキル /z-decide だけ（ほかは対話で AI に頼む）:
   scripts/migrate/z-status.sh [--tsv]       進捗の表（5工程と、次に流すもの）
-  scripts/migrate/z-drive.sh --slices=<legacy のコントローラー,...> --timeout=<3h> [--background] | --stop
+  scripts/migrate/z-drive.sh --slices=<legacy のコントローラー,...> --timeout=<3h> [--provider=claude|gemini] [--background] | --stop
                                             AI の作業を、指定したスライスの順に直列で進める
   scripts/migrate/z-golden-mutate.sh --run | [--recreate] [--slices=...] [--until HH:MM] [--background]
                                             3 変異（legacy）を待ちのスライスに流す

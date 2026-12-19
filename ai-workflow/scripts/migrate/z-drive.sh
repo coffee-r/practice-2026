@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # AI の作業（シナリオ、変異の生き残りを殺すシナリオ、実装、レビュー、判断と答えの反映）を、指定したスライスの順に直列で進める。
-# 使い方: scripts/migrate/z-drive.sh --slices=<a,b,...> --timeout=<3h|90m> [--background]
+# 使い方: scripts/migrate/z-drive.sh --slices=<a,b,...> --timeout=<3h|90m> [--provider=claude|gemini] [--background]
 #         scripts/migrate/z-drive.sh --stop
-#   --slices   legacy のコントローラーのファイル名（Customers_api_v1.php）。スライスの名前（S06-customers）、番号（6）でもよい。
-#              どのスライスにもないコントローラーは、ここでスライスとして登録する。
-#   --timeout  過ぎたら次の claude -p を起こさない（動いているセッションは最後まで待つ）。
+#   --slices    legacy のコントローラーのファイル名（Customers_api_v1.php）。スライスの名前（S06-customers）、番号（6）でもよい。
+#               どのスライスにもないコントローラーは、ここでスライスとして登録する。
+#   --timeout   過ぎたら次の AI セッションを起こさない（動いているセッションは最後まで待つ）。
+#   --provider  使う AI CLI（claude または gemini。既定は claude。gemini は Antigravity の agy CLI を呼ぶ）。
 #   --background  裏で流す（端末を閉じても止まらない）。ログは var/drive/drive.log。
 # 次が 3 変異（sh）の待ちになったスライス、答え待ちで中断したスライスは飛ばして次へ進む。usage limit に当たったら終わる。
 # 先に共通の仕事（_shared）を片付ける。中身は scripts/loop.py の drive。
