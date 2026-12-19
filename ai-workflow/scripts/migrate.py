@@ -355,12 +355,21 @@ def work_items():
     # まず1セッションで全スライスの影響を洗い出し、影響のあるスライスだけを直す。全部を作り直さない。
     cur, unchecked, impacted = rules.stale()
     if unchecked:
-        b = rules.oldest_base(unchecked)
-        diff = f"`scripts/migrate.sh rules diff`（{b[:7]} から）" if b else "（変わる前が見つからないので全文）"
+        groups = {}
+        for s in unchecked:  # 確かめた版ごとに、読む差分の起点が違う
+            groups.setdefault(rules.slice_meta(s).get("rules_version"), []).append(s)
+        parts = []
+        for v, ss in groups.items():
+            b = rules.base(v)
+            left = [s for s in ss if rules.slice_meta(s).get("rules_impact")]
+            parts.append(f"{', '.join(x.split('-')[0] for x in ss)} は " +
+                         (f"`scripts/migrate.sh rules diff {v}`（{b[:7]} から）" if b else "全文（変わる前が見つからない）") +
+                         (f"。{', '.join(x.split('-')[0] for x in left)} には前の版の rules_impact が残っているので合わせて書き直す" if left else ""))
+        diff = "（" + "／".join(parts) + "）"
         items.insert(0, {"key": f"{SHARED}/rules-{cur[:8]}", "slice": SHARED, "kind": "rules",
                          "title": f"規則の変更の影響を洗い出す（版 {cur[:8]}）",
                          "why": f"人間が規則を変えた。まだ確かめていないスライス: {', '.join(unchecked)}",
-                         "todo": f"規則の差分 {diff} を読み、確かめていないスライスごとに target のコード（slice.json の mutate）"
+                         "todo": f"規則の差分{diff}を読み、確かめていないスライスごとに target のコード（slice.json の mutate）"
                                  "と契約（scenarios、divergences.json）が変わった規則に沿っているかを見る。"
                                  "検査にできる規則（禁止の関数やクラスなど）は grep で全スライスを一度に見る。"
                                  f"影響なし: slice.json の rules_version を {cur} にする。"
@@ -528,8 +537,11 @@ def next_item(args):
     print(f"題名: {item['title']}")
     print(f"理由: {item['why']}")
     print(f"やること: {item['todo']}")
-    print(f"ファイル: contracts/slices/{item['slice']}/、" + "、".join(f"target/{f}" for f in meta["mutate"] + meta["tests"]))
-    legacy = legacy_brief(item["slice"], meta)
+    if item["kind"] == "rules":
+        print("ファイル: 各スライスの contracts/slices/<slice>/slice.json（mutate に target のファイル）、docs/DEV_GUIDELINE.md、contracts/policies.json")
+    else:
+        print(f"ファイル: contracts/slices/{item['slice']}/、" + "、".join(f"target/{f}" for f in meta["mutate"] + meta["tests"]))
+    legacy = legacy_brief(item["slice"], meta) if item["kind"] != "rules" else []
     if legacy:
         print("\n".join(legacy))
     elif meta.get("legacy_files"):
@@ -694,6 +706,8 @@ def pending(args):
         print(f"  現行: {d.get('legacy_behavior')}")
         print(f"  案: {d.get('target_behavior')}")
         print(f"  理由: {d.get('reason')}")
+        if d.get("rule"):
+            print(f"  規則の変更で出た差分（同じ規則のものはまとめて聞く）: {d['rule']}")
         print(f"  確かめる: scripts/migrate.sh replay {s} {d.get('scenario')}")
     info = {q["name"]: q for q in inbox_questions()}
     for q in questions:
