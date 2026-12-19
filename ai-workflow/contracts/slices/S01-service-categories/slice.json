@@ -156,6 +156,96 @@
       },
       "mode": "diverged",
       "divergence_id": "DIV-S01-01"
+    },
+    {
+      "name": "get_single_fields_projection",
+      "method": "GET",
+      "path": "/api/v1/service_categories/2?fields=id,name",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "list_invalid_query_array",
+      "method": "GET",
+      "path": "/api/v1/service_categories?q[]=a",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "get_single_invalid_fields_array",
+      "method": "GET",
+      "path": "/api/v1/service_categories/2?fields[]=id",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "create_ignores_extra_fields",
+      "method": "POST",
+      "path": "/api/v1/service_categories",
+      "auth": true,
+      "body": {
+        "name": "Spa",
+        "description": "Spa services",
+        "unknown_field": "ignored"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "create_ignores_body_id",
+      "method": "POST",
+      "path": "/api/v1/service_categories",
+      "auth": true,
+      "body": {
+        "id": 999,
+        "name": "Wellness",
+        "description": "Body ID ignored"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "update_partial_description_only",
+      "method": "PUT",
+      "path": "/api/v1/service_categories/2",
+      "auth": true,
+      "body": {
+        "description": "Partial update only"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "update_not_found_404",
+      "method": "PUT",
+      "path": "/api/v1/service_categories/999",
+      "auth": true,
+      "body": {
+        "name": "Ghost",
+        "description": "Not found"
+      },
+      "mode": "diverged",
+      "divergence_id": "DIV-S01-04"
+    },
+    {
+      "name": "update_empty_name_400",
+      "method": "PUT",
+      "path": "/api/v1/service_categories/2",
+      "auth": true,
+      "body": {
+        "name": ""
+      },
+      "mode": "diverged",
+      "divergence_id": "DIV-S01-02"
+    },
+    {
+      "name": "delete_not_found_404",
+      "method": "DELETE",
+      "path": "/api/v1/service_categories/999",
+      "auth": true,
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S01-04"
     }
   ],
   "rules_version": "4ceb685ab6f3"

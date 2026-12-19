@@ -1,5 +1,5 @@
 {
-  "scenarios_hash": "a620e064939ccd71",
+  "scenarios_hash": "58bfda0e4886b370",
   "snapshots": {
     "unauthorized_401": {
       "status": 401,
@@ -133,6 +133,66 @@
         "name": "   ",
         "description": "blank"
       }
+    },
+    "get_single_fields_projection": {
+      "status": 200,
+      "body": {
+        "id": 2,
+        "name": "Deep Massage"
+      }
+    },
+    "list_invalid_query_array": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "An error occurred while processing your request. Please try again later."
+      }
+    },
+    "get_single_invalid_fields_array": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "An error occurred while processing your request. Please try again later."
+      }
+    },
+    "create_ignores_extra_fields": {
+      "status": 201,
+      "body": {
+        "id": 5,
+        "name": "Spa",
+        "description": "Spa services"
+      }
+    },
+    "create_ignores_body_id": {
+      "status": 201,
+      "body": {
+        "id": 6,
+        "name": "Wellness",
+        "description": "Body ID ignored"
+      }
+    },
+    "update_partial_description_only": {
+      "status": 200,
+      "body": {
+        "id": 2,
+        "name": "Deep Massage",
+        "description": "Partial update only"
+      }
+    },
+    "update_not_found_404": {
+      "status": 404,
+      "body": null
+    },
+    "update_empty_name_400": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "Not all required fields are provided: Array\n(\n    [id] => 2\n    [create_datetime] => 2026-12-19 12:00:00\n    [update_datetime] => 2026-12-19 12:00:00\n    [name] => \n    [description] => Partial update only\n)\n"
+      }
+    },
+    "delete_not_found_404": {
+      "status": 404,
+      "body": null
     }
   }
 }

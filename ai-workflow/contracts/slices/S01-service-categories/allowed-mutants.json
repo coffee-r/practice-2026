@@ -1,0 +1,102 @@
+{
+  "0c69f24d9e35": {
+    "file": "application/models/Service_categories_model.php",
+    "method": "api_decode",
+    "mutator": "IfNegation",
+    "minus": "if (array_key_exists('id', $service_category)) {",
+    "plus": "if (!(array_key_exists('id', $service_category))) {",
+    "reason": "equivalent",
+    "why": "api_decode の呼び出し元は store と update のみで、store は直後に id を unset し、update は直後に URL の $id で無条件上書きするため、この分岐を反転しても応答と DB が変わらない",
+    "at": "2026-12-19"
+  },
+  "10a499c358c3": {
+    "file": "application/models/Service_categories_model.php",
+    "method": "find",
+    "mutator": "MethodCallRemoval",
+    "minus": "$this->cast($service_category);",
+    "plus": ";",
+    "reason": "equivalent",
+    "why": "Service_categories_model::$casts は id の integer 変換のみで、API 応答は直後の api_encode で id を (int) キャストするため応答と DB が変わらない",
+    "at": "2026-12-19"
+  },
+  "37b8a2e3b789": {
+    "file": "application/models/Service_categories_model.php",
+    "method": "search",
+    "mutator": "MethodCallRemoval",
+    "minus": "$this->cast($service_category);",
+    "plus": ";",
+    "reason": "equivalent",
+    "why": "Service_categories_model::$casts は id の integer 変換のみで、API 応答は直後の api_encode で id を (int) キャストするため応答と DB が変わらない",
+    "at": "2026-12-19"
+  },
+  "4755eff553f5": {
+    "file": "application/controllers/api/v1/Service_categories_api_v1.php",
+    "method": "show",
+    "mutator": "MethodCallRemoval",
+    "minus": "$this->service_categories_model->load($service_category, $with);",
+    "plus": ";",
+    "reason": "equivalent",
+    "why": "Service_categories_model::load はコメントのみの空メソッドであり、どの with パラメータを渡しても応答と DB に変化がない",
+    "at": "2026-12-19"
+  },
+  "90946e80ca28": {
+    "file": "application/controllers/api/v1/Service_categories_api_v1.php",
+    "method": "update",
+    "mutator": "MethodCallRemoval",
+    "minus": "$this->webhooks_client->trigger(WEBHOOK_SERVICE_CATEGORY_SAVE, $updated_service_category);",
+    "plus": ";",
+    "reason": "unobservable",
+    "why": "登録済み Webhook への外部 HTTP POST 送信であり、例外も内部でログ出力するのみで HTTP 応答と DB に変化が出ない",
+    "at": "2026-12-19"
+  },
+  "93b6669739a8": {
+    "file": "application/models/Service_categories_model.php",
+    "method": "get",
+    "mutator": "MethodCallRemoval",
+    "minus": "$this->cast($service_category);",
+    "plus": ";",
+    "reason": "equivalent",
+    "why": "Service_categories_model::$casts は id の integer 変換のみで、index は api_encode で (int) キャスト、update は URL の int id で上書き、show/destroy は empty 判定のみのため応答と DB が変わらない",
+    "at": "2026-12-19"
+  },
+  "c0bc96434b46": {
+    "file": "application/controllers/api/v1/Service_categories_api_v1.php",
+    "method": "store",
+    "mutator": "MethodCallRemoval",
+    "minus": "$this->webhooks_client->trigger(WEBHOOK_SERVICE_CATEGORY_SAVE, $created_service_category);",
+    "plus": ";",
+    "reason": "unobservable",
+    "why": "登録済み Webhook への外部 HTTP POST 送信であり、例外も内部でログ出力するのみで HTTP 応答と DB に変化が出ない",
+    "at": "2026-12-19"
+  },
+  "ca029a3db28d": {
+    "file": "application/controllers/api/v1/Service_categories_api_v1.php",
+    "method": "destroy",
+    "mutator": "MethodCallRemoval",
+    "minus": "$this->webhooks_client->trigger(WEBHOOK_SERVICE_CATEGORY_DELETE, $deleted_service_category);",
+    "plus": ";",
+    "reason": "unobservable",
+    "why": "登録済み Webhook への外部 HTTP POST 送信であり、例外も内部でログ出力するのみで HTTP 応答と DB に変化が出ない",
+    "at": "2026-12-19"
+  },
+  "ea8f64b1487e": {
+    "file": "application/controllers/api/v1/Service_categories_api_v1.php",
+    "method": "index",
+    "mutator": "MethodCallRemoval",
+    "minus": "$this->service_categories_model->load($service_category, $with);",
+    "plus": ";",
+    "reason": "equivalent",
+    "why": "Service_categories_model::load はコメントのみの空メソッドであり、どの with パラメータを渡しても応答と DB に変化がない",
+    "at": "2026-12-19"
+  },
+  "f79c053e4726": {
+    "file": "application/controllers/api/v1/Service_categories_api_v1.php",
+    "method": "destroy",
+    "mutator": "MethodCallRemoval",
+    "minus": "json_exception($e);",
+    "plus": ";",
+    "reason": "equivalent",
+    "why": "destroy はルート制約 (:num) で整数 id のみ受け取りクエリ引数も読まず、外部キーも ON DELETE SET NULL のため通常入力では try 内で例外が発生せず到達不能（DB 障害時のみ）",
+    "at": "2026-12-19"
+  }
+}
