@@ -130,7 +130,7 @@
   ],
   "rules_version": "7b526c7ea11f",
   "rules_impact": {
-    "version": "8526a58c1d5a",
+    "version": "87471169317a",
     "rule": "レガシー移行の注意点 > ゴールデンマスターテスト: 現在時刻はコンテナのシステム時刻を 1 つの日時に固定して記録する（contracts/clock.env）",
     "todo": "store() の book_datetime で date('Y-m-d H:i:s') を使っているため Carbon の時刻固定が効かない。Carbon::now()->format('Y-m-d H:i:s') に変える。",
     "where": "target/app/Http/Controllers/Api/V1/AppointmentController.php:114"
