@@ -10,7 +10,7 @@
   migrate.py pending                        判断待ちの詳細（/decide が読む）と、最近反映した判断
   migrate.py replay <slice> <scenario>      legacy と target を初期化し、シナリオを先頭から再生して応答を並べる
   migrate.py next [--peek]                  次の1件を選んで印を付け、指示を出す。--peek は印を付けない
-  migrate.py finish <item>                  検証して通ればコミットし、印を外す
+  migrate.py finish <item> [--peek]         検証して通ればコミットし、印を外す。--peek は検証だけ
 
 仕事の状態は契約と git から導く（保存しない）:
   判断待ち   divergences.json の decision が proposed
@@ -29,7 +29,7 @@ import subprocess
 import sys
 import time
 
-from ea import LEGACY_BASE, ROOT, REPORTS_DIR, SLICES_DIR, TARGET_BASE, all_slices, http_call, load_json, load_slice, scenarios_hash, write_json
+from ea import LEGACY_BASE, ROOT, REPORTS_DIR, SHARED, SLICES_DIR, TARGET_BASE, all_slices, http_call, load_json, load_slice, scenarios_hash, write_json
 
 POLICIES = ROOT / "contracts" / "policies.json"
 ANSWERS = {
@@ -54,7 +54,8 @@ def ago(ts: float) -> str:
 
 def collect():
     pending, unreflected, rows = [], [], []
-    for s in all_slices():
+    shared = [SHARED] if (REPORTS_DIR / SHARED / "summary.json").exists() else []
+    for s in all_slices() + shared:
         meta, golden, divs = load_slice(s)
         used = {sc.get("divergence_id") for sc in meta["scenarios"] if sc["mode"] == "diverged"}
         for did, d in divs.items():
@@ -64,14 +65,14 @@ def collect():
                   or (d.get("decided_at") and not d.get("reflected_at"))
                   or (d.get("decision") == "approved" and did not in used)):
                 unreflected.append((did, d.get("decision")))
-        stale = golden.get("scenarios_hash") != scenarios_hash(meta["scenarios"])
+        stale = s != SHARED and golden.get("scenarios_hash") != scenarios_hash(meta["scenarios"])
         sp = REPORTS_DIR / s / "summary.json"
         summ = load_json(sp)
         if summ is None:
             rows.append({"slice": s, "status": "未検証", "msi": None, "stale": stale, "mtime": None})
             continue
         mu = summ.get("mutation", {})
-        msi = None if "skipped" in mu else mu.get("msi")
+        msi = mu.get("msi")  # diff を流さなかった（キャッシュ）ときも、前回の full と流し直しの値が入る
         if msi is None:
             # 最後の検証が変異なし（--fast）なら、最後に変異を流したときの値を使う
             msi = (load_json(REPORTS_DIR / s / "infection-summary.json", {}) or {}).get("stats", {}).get("msi")
@@ -226,15 +227,15 @@ def work_items():
             summ = load_json(REPORTS_DIR / r["slice"] / "summary.json", {}) or {}
             fails = [f["scenario"] for f in summ.get("parity", {}).get("failures", [])][:5]
             why = f"検証が FAIL。照合の失敗: {', '.join(fails)}" if fails else "検証が FAIL（PHPUnit か変異）"
-            items.append({"key": f"{r['slice']}/fail", "slice": r["slice"], "kind": "fail", "title": f"{r['slice']} の検証の失敗を直す",
+            items.append({"key": f"{r['slice']}/fail", "slice": r["slice"], "kind": "global" if r["slice"] == SHARED else "fail", "title": f"{r['slice']} の検証の失敗を直す",
                           "why": why,
                           "todo": "照合の失敗は target を golden に合わせる。golden が誤っていそうなら直さずに tasks/inbox に問いを書く。"
                                   "詳細は var/reports/<slice>/summary.json の failures。"})
     for r in rows:
         if r["status"] != "FAIL" and r["msi"] is not None and r["msi"] < MIN_MSI:
-            items.append({"key": f"{r['slice']}/msi", "slice": r["slice"], "kind": "msi", "title": f"{r['slice']} の生き残った変異体を殺す",
+            items.append({"key": f"{r['slice']}/msi", "slice": r["slice"], "kind": "global" if r["slice"] == SHARED else "msi", "title": f"{r['slice']} の生き残った変異体を殺す",
                           "why": f"MSI {r['msi']}% が {MIN_MSI:g}% 未満",
-                          "todo": "var/reports/<slice>/infection-summary.json の escaped を見て、テストを足す。"})
+                          "todo": "scripts/migrate.sh check <slice> が生き残りを1件1行で出す。テストを足して殺す（infection.log は読まない）。"})
     return items
 
 
@@ -324,7 +325,7 @@ def next_item(args):
         attempts_file(item["key"]).parent.mkdir(parents=True, exist_ok=True)
         attempts_file(item["key"]).write_text(str(n))
     spec = run_spec(item, n)
-    meta = load_json(SLICES_DIR / item["slice"] / "slice.json")
+    meta = load_slice(item["slice"])[0]
     print(f"ITEM: {item['key']}{'（--peek: 印は付けていない）' if peek else ''}")
     print(f"題名: {item['title']}")
     print(f"理由: {item['why']}")
@@ -339,25 +340,93 @@ def next_item(args):
         print(f"残り: {len(items) - 1}件")
 
 
+def verify(*args):
+    r = subprocess.run([str(ROOT / "scripts" / "verify-slice.sh"), *args], cwd=ROOT, capture_output=True, text=True)
+    status = next((l.split(":", 1)[1].strip() for l in r.stdout.splitlines() if l.startswith("STATUS:")), "FAIL")
+    return r, status
+
+
+def golden_all():
+    """全スライスのゴールデン照合。戻り値は落ちたシナリオの集合（"<slice>/<scenario>"）。"""
+    verify("--golden-all")
+    return set((load_json(REPORTS_DIR / "golden-all.json", {}) or {}).get("failures", []))
+
+
+def baseline_path(sha: str):
+    return shared_state_dir() / "golden-baseline" / f"{sha}.json"
+
+
+def golden_baseline():
+    """HEAD のコミットで落ちていた照合（finish の前から落ちているもの）。コミットごとに1回だけ数えて共有する。
+    なければ変更を一時的に stash して HEAD の状態で流す。"""
+    sha = git("rev-parse", "HEAD", check=True).stdout.strip()
+    bp = baseline_path(sha)
+    if bp.exists():
+        return set(load_json(bp, {}).get("failures", []))
+    before = len(git("stash", "list").stdout.splitlines())
+    git("stash", "push", "-u", "-q", "-m", "migrate.sh finish: HEAD の照合を数える", "--", "contracts", "target")
+    stashed = len(git("stash", "list").stdout.splitlines()) > before
+    try:
+        fails = golden_all()
+    finally:
+        if stashed:
+            git("stash", "pop", "-q", check=True)
+    write_json(bp, {"failures": sorted(fails), "at": time.time()})
+    return fails
+
+
+def shared_changed(base="HEAD"):
+    meta = load_json(SLICES_DIR / SHARED / "slice.json", {}) or {}
+    files = [f"target/{f}" for f in meta.get("mutate", [])]
+    if not files:
+        return False
+    diff = git("diff", "--name-only", base, "--", *files).stdout.strip()
+    untracked = git("ls-files", "--others", "--exclude-standard", "--", *files).stdout.strip()
+    return bool(diff or untracked)
+
+
 def finish(args):
+    """検証して通ればコミットし、印を外す。検証は 1) 自分のスライス（既定の diff） 2) 共通のコードを変えていれば
+    _shared（diff） 3) 全スライスのゴールデン照合（HEAD のときから落ちていたものは数えない）。"""
+    peek = "--peek" in args
+    args = [a for a in args if a != "--peek"]
     if not args:
-        sys.exit("使い方: migrate.sh finish <item>（next が出した ITEM）")
+        sys.exit("使い方: migrate.sh finish <item> [--peek]（next が出した ITEM。--peek は検証だけでコミットも印の解除もしない）")
     key = args[0]
     slc = key.split("/")[0]
     item = next((i for i in work_items() if i["key"] == key), None)
     title = item["title"] if item else key
-    r = subprocess.run([str(ROOT / "scripts" / "verify-slice.sh"), slc], cwd=ROOT, capture_output=True, text=True)
+    r, status = verify(slc)
     print(r.stdout.strip())
-    status = next((l.split(":", 1)[1].strip() for l in r.stdout.splitlines() if l.startswith("STATUS:")), "FAIL")
     if status not in ("PASS", "PENDING_CAPTURE"):
         sys.exit(f"FINISH: 検証が通らないのでコミットしない（{status}）。印は残す")
+    if slc != SHARED and shared_changed():
+        r, st2 = verify(SHARED)
+        print("\n".join(l for l in r.stdout.splitlines() if l.startswith(("MUTATION", "  ESCAPED", "  UNCOVERED", "STATUS", "  照合"))).replace("STATUS:", "STATUS(_shared):"))
+        if st2 not in ("PASS", "PENDING_CAPTURE"):
+            sys.exit(f"FINISH: 共通のコード（_shared）の検証が通らないのでコミットしない（{st2}）。印は残す")
+    now = golden_all()
+    base = golden_baseline() if now else set()
+    new = sorted(now - base)
+    print(f"GOLDEN_ALL: 落ちたシナリオ {len(now)} 件（前から {len(now & base)} 件、新しく {len(new)} 件）")
+    for f in new[:10]:
+        print(f"  NEW_FAIL: {f}")
+    if new:
+        sys.exit("FINISH: ほかのスライスの照合を新しく壊したのでコミットしない。印は残す")
+    if peek:
+        print("FINISH(--peek): 検証は通った。コミットも印の解除もしていない")
+        return
     paths = [f"contracts/slices/{slc}", "target"]
+    if slc == SHARED:
+        paths = ["contracts/slices", "target"]
     git("add", "-A", "--", *paths, check=True)
     if git("diff", "--cached", "--quiet").returncode == 0:
         print("FINISH: 変更なし（コミットしない）")
     else:
         git("commit", "-q", "-m", f"ai-workflow: {title}\n\nItem: {key}", check=True)
-        print(f"FINISH: コミットした {git('log', '-1', '--format=%h').stdout.strip()}")
+        sha = git("rev-parse", "HEAD").stdout.strip()
+        write_json(baseline_path(sha), {"failures": sorted(now), "at": time.time()})
+        print(f"FINISH: コミットした {sha[:7]}")
     release_claim(key)
     attempts_file(key).unlink(missing_ok=True)
     left = [i for i in work_items() if i["key"] != key]

@@ -12,8 +12,7 @@
     "tests/Unit/UserAccountServiceTest.php"
   ],
   "mutate": [
-    "app/Http/Controllers/Api/V1/CustomerController.php",
-    "app/Services/UserAccountService.php"
+    "app/Http/Controllers/Api/V1/CustomerController.php"
   ],
   "scenarios": [
     {

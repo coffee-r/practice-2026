@@ -41,6 +41,7 @@
 - legacy は1つを共有する。`capture-golden.sh` はロックを取って直列に動く。
 - 同じスライスを2つのセッションで触らない。影響範囲が「全体」の作業はほかと並行しない。
 - 共通ロジックは2つ目のスライスで要ったときだけ `target/app/UseCases/Shared/` に切り出す。既存の `target/app/Services/` は直すまでそのままにする。
+- 共通のコード（複数のスライスが使うファイル）はスライスの `mutate` に入れず、`contracts/slices/_shared/slice.json` の `mutate` に入れる。変異は `check _shared` と全体のときだけ流れ、全スライスのテストとゴールデン照合で殺す。共通のコードを変えたら `finish` が `_shared` も検証する。
 
 ## スクリプト（場当たりのコマンドは避ける。`var/reports/` は失敗したときだけ読む）
 - 入口は `scripts/migrate.sh`（一覧は `help --all`、設計は `docs/ai/REDESIGN.md`）。下の個別のスクリプトはその部品で、移行が終わるまでは直接呼んでもよい。未実装のコマンドは終了コード3を返す。

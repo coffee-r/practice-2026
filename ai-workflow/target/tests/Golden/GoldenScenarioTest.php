@@ -24,6 +24,9 @@ class GoldenScenarioTest extends TestCase
         $out = [];
         foreach (glob($dir.'/*/slice.json') ?: [] as $f) {
             $id = basename(dirname($f));
+            if (str_starts_with($id, '_')) {
+                continue; // _shared など、シナリオを持たない持ち主
+            }
             if ($only && ! in_array($id, explode(',', $only), true)) {
                 continue;
             }

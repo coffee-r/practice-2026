@@ -3,13 +3,14 @@
 
 使い方: verify-all.sh [--mutation off|diff|full] [--summary-only]
   既定は --mutation full（夜間向け）。--summary-only は検証せず、前回の summary.json を集計するだけ。
+  共通のコードの持ち主 _shared も最後に流す。変異は入力のハッシュが前回と同じなら流さない（キャッシュ）。
 """
 
 import argparse
 import subprocess
 import sys
 
-from ea import ROOT, REPORTS_DIR, all_slices, load_json
+from ea import ROOT, REPORTS_DIR, SHARED, all_slices, load_json
 
 
 def main():
@@ -19,7 +20,7 @@ def main():
     a = ap.parse_args()
 
     rows = []
-    for s in all_slices():
+    for s in all_slices() + [SHARED]:
         if not a.summary_only:
             subprocess.run([str(ROOT / "scripts" / "verify-slice.sh"), s, "--mutation", a.mutation], cwd=ROOT, capture_output=True)
         d = load_json(REPORTS_DIR / s / "summary.json")

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """スライスの検証: ゴールデンとの一致、PHPUnit、ミューテーションテスト。
 
-使い方: verify-slice.sh <slice> [--mutation off|diff|full] [--base <ref>] [--http]
+使い方: verify-slice.sh <slice>|_shared [--mutation off|diff|full] [--base <ref>] [--http] [--no-cache]
+       verify-slice.sh --golden-all   全スライスのゴールデン照合だけ（約1秒。finish が使う）
   --mutation diff（既定）  1) base から変えた行（mutate のファイルの中）だけを変異させる。
                            2) 前回の生き残り（var/reports/<slice>/mutants.json）を Infection の --id で流し直す。
                            テストだけを変えたときは 2) だけになる（全部の変異には倒れない）。
@@ -10,6 +11,15 @@
   --base                   diff の基準。既定は環境変数 EA_DIFF_BASE、なければ HEAD（未コミットの変更が対象）
   --http                   一致確認を、PHPUnit の中（tests/Golden）でなく HTTP で target のサーバーに対して行う。
                            スロットの DB を初期化する。PHPUnit の照合を疑うときだけ使う
+  --no-cache               入力のハッシュが前回と同じでも変異を流す
+
+キャッシュ: 変異の結果は入力（mutate のファイル、テスト、slice.json、golden.json、divergences.json。ea.input_hash）の
+ハッシュに結び付ける。full は $GIT_COMMON_DIR/ai-workflow/cache/mutation/ に置き、作業ツリーをまたいで使い回す。
+diff は前回と入力が同じなら流さない。
+
+_shared: 共通のコード（contracts/slices/_shared/slice.json の mutate）の持ち主。スライスの変異には入れない。
+全テストと全スライスのゴールデン照合で殺す。照合が落ちているスライスは、初回のテスト実行が止まるので殺すのに使わない
+（表示して、_shared の失敗にはしない。そのスライスの仕事として next に出る）。
 
 一致確認は既定で target/tests/Golden/GoldenScenarioTest.php（PHPUnit の中で再生）。HTTP の照合と
 13スライスで同じ結果になることを確かめてから置き換えた（docs/ai/REDESIGN.md の進み具合）。
@@ -28,7 +38,8 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 
-from ea import ROOT, REPORTS_DIR, TARGET_BASE, http_call, load_json, load_slice, scenarios_hash, sh, write_json
+from ea import (ROOT, REPORTS_DIR, SHARED, TARGET_BASE, all_slices, http_call, input_hash, load_json, load_slice,
+                scenarios_hash, sh, shared_state_dir, write_json)
 
 MIN_MSI = float(os.environ.get("EA_MIN_MSI", "85"))
 THREADS = os.environ.get("EA_TEST_THREADS", "8")
@@ -112,13 +123,16 @@ def test_names(paths):
 
 
 def run_phpunit(slices, tests, report_dir, tag="phpunit"):
-    """ゴールデン照合（slices に絞る）と tests を1回の PHPUnit で流す。
+    """ゴールデン照合（slices に絞る）と tests を1回の PHPUnit で流す。tests が None なら全テスト。
     戻り値: (照合の結果 {slice: parity}, PHPUnit の結果 {ok, passed, failed, failed_tests})"""
     tmp = f"/tmp/ea-{tag}-{os.getpid()}"
-    names = (["GoldenScenarioTest"] if slices else []) + test_names(tests)
-    flt = "|".join(names)
+    if tests is None:
+        flt = ""
+    else:
+        names = (["GoldenScenarioTest"] if slices else []) + test_names(tests)
+        flt = "--filter='" + "|".join(names) + "'"
     r = dc_exec(
-        f"rm -f {tmp}.json {tmp}.xml; php vendor/bin/phpunit --no-progress --colors=never --filter='{flt}' --log-junit {tmp}.xml; "
+        f"rm -f {tmp}.json {tmp}.xml; php vendor/bin/phpunit --no-progress --colors=never {flt} --log-junit {tmp}.xml; "
         f"rc=$?; echo '@@JUNIT@@'; cat {tmp}.xml 2>/dev/null; echo '@@GOLDEN@@'; cat {tmp}.json 2>/dev/null; rm -f {tmp}.json {tmp}.xml; exit $rc",
         env={"EA_GOLDEN_SLICES": ",".join(slices) or "-", "EA_GOLDEN_REPORT": f"{tmp}.json"},
     )
@@ -140,7 +154,7 @@ def run_phpunit(slices, tests, report_dir, tag="phpunit"):
         golden = json.loads(gold.strip() or "{}")
     except json.JSONDecodeError:
         golden = {}
-    ok = not failed and (passed > 0 or not tests)
+    ok = not failed and (passed > 0 or tests == [])
     return golden, {"ok": ok, "passed": passed, "failed": len(failed), "failed_tests": failed[:10]}
 
 
@@ -240,7 +254,20 @@ def msi_of(total, survivors, uncovered):
     return msi, cov
 
 
-def mutation(meta, mode, base, report_dir, golden_slices):
+def cache_path(slice_id, h):
+    return shared_state_dir() / "cache" / "mutation" / slice_id / f"{h}.json"
+
+
+def full_result(state, mutate, cached=False):
+    surv = state["survivors"]
+    msi, cov = msi_of(state["total"], len(surv), state["uncovered"])
+    return {"ok": msi >= MIN_MSI and cov >= MIN_MSI and state["total"] > 0, "mode": "full", "files": mutate,
+            "msi": msi, "covered_msi": cov, "killed": state["total"] - len(surv),
+            "escaped": sum(1 for s in surv if s["kind"] == "escaped"), "not_covered": state["uncovered"],
+            "total": state["total"], "survivors": surv, "cached": cached}
+
+
+def mutation(meta, mode, base, report_dir, golden_slices, slice_id, use_cache=True):
     # テストは絞らない。テストのパスを Infection に渡すと、そのテストが通らない行の変異体が黙って除かれる。
     # 速さは --only-covering-test-cases（変異した行を通るテストだけを流す）で確保する。
     if mode == "off":
@@ -248,26 +275,43 @@ def mutation(meta, mode, base, report_dir, golden_slices):
     state_path = report_dir / "mutants.json"
     state = load_json(state_path, {}) or {}
     mutate = list(meta["mutate"])
+    h = input_hash(slice_id, meta)
+    if not mutate:
+        return {"ok": True, "mode": mode, "skipped": "mutate が空", "survivors": []}
+    if state.get("files") is not None and sorted(state["files"]) != sorted(mutate):
+        # mutate が変わった（共通のコードを _shared に移した等）。前回の full の数は使えない
+        state = {"survivors": [s for s in state.get("survivors", []) if s["file"] in mutate]}
 
     if mode == "full":
+        cp = cache_path(slice_id, h)
+        cached = load_json(cp) if use_cache else None
+        if cached:
+            state = {**cached, "checked_hash": h}
+            write_json(state_path, state)
+            return full_result(state, mutate, cached=True)
         data, initial_failed = infection(mutate, report_dir, "full", golden_slices)
         if data is None:
             return {"ok": False, "mode": "full", "initial_tests_failed": initial_failed, "survivors": [], "notes": ["Infection が結果を出さなかった"]}
         st = data["stats"]
-        surv = survivors_of(data)
         state = {"at": time.time(), "files": mutate, "total": st["totalMutantsCount"],
-                 "uncovered": st["notCoveredCount"], "survivors": surv}
+                 "uncovered": st["notCoveredCount"], "survivors": survivors_of(data), "input_hash": h}
+        write_json(cp, state)
+        state["checked_hash"] = h
         write_json(state_path, state)
         # これまでの読み手（status、tasks.py）のために、同じ名前でも置く
         write_json(report_dir / "infection-summary.json", data)
-        msi, cov = msi_of(state["total"], len(surv), state["uncovered"])
-        return {"ok": msi >= MIN_MSI and cov >= MIN_MSI and state["total"] > 0, "mode": "full", "files": mutate,
-                "msi": msi, "covered_msi": cov, "killed": state["total"] - len(surv), "escaped": st["escapedCount"],
-                "not_covered": state["uncovered"], "total": state["total"], "survivors": surv}
+        return full_result(state, mutate)
 
     # diff: 1) 前回の生き残りを --id で流し直す 2) 変えた行だけを変異
     result = {"ok": True, "mode": "diff", "survivors": [], "rechecked": 0, "newly_killed": 0}
     notes = []
+    if use_cache and state.get("total") and state.get("checked_hash") == h:
+        base_surv = [s for s in state["survivors"] if not s.get("from_diff")]
+        msi, cov = msi_of(state["total"], len(base_surv), sum(1 for s in base_surv if s["kind"] == "uncovered"))
+        result.update({"skipped": "入力が前回の変異のときと同じ（キャッシュ）", "msi": msi, "covered_msi": cov,
+                       "total": state["total"], "survivors": [s for s in state["survivors"] if s["file"] in mutate],
+                       "ok": True})
+        return result
     old = [s for s in state.get("survivors", []) if s["file"] in mutate]
     if old:
         ids = " ".join(f"--id={s['id']}" for s in old)
@@ -318,6 +362,8 @@ def mutation(meta, mode, base, report_dir, golden_slices):
         notes.append(f"変えた行なし（{base} から）" if not changed else "変えた行は削除だけ")
 
     if state.get("total"):
+        state["checked_hash"] = h
+        write_json(state_path, state)
         base_surv = [s for s in state["survivors"] if not s.get("from_diff")]
         msi, cov = msi_of(state["total"], len(base_surv), sum(1 for s in base_surv if s["kind"] == "uncovered"))
         result.update({"msi": msi, "covered_msi": cov, "total": state["total"]})
@@ -335,26 +381,60 @@ def survivor_line(s):
     return f"  {tag}: {s['file']}:{s['line']} {s['mutator']}  - {s['minus']}  + {s['plus']}  [--id={s['id']}]"
 
 
+def golden_all():
+    """全スライスのゴールデン照合だけを流し、落ちたシナリオを1行ずつ出す（finish が使う）。
+    結果は var/reports/golden-all.json（{"failures": ["<slice>/<scenario>", ...], "pending": n}）。"""
+    report_dir = REPORTS_DIR / "_golden-all"
+    report_dir.mkdir(parents=True, exist_ok=True)
+    gold, _ = run_phpunit(all_slices(), [], report_dir, tag="golden-all")
+    fails = sorted(f"{s}/{f['scenario']}" for s, g in gold.items() for f in g["failures"])
+    fails += [f"{s}/(照合が結果を出さなかった)" for s in all_slices() if s not in gold]
+    pend = sum(g["pending"] for g in gold.values())
+    write_json(REPORTS_DIR / "golden-all.json", {"failures": fails, "pending": pend})
+    print(f"GOLDEN_ALL: {len(gold)} スライス、落ちたシナリオ {len(fails)} 件、未採取 {pend} 件")
+    for f in fails:
+        print(f"  FAIL: {f}")
+    sys.exit(1 if fails else 0)
+
+
 def main():
+    if sys.argv[1:2] == ["--golden-all"]:
+        return golden_all()
     ap = argparse.ArgumentParser(add_help=True)
     ap.add_argument("slice")
     ap.add_argument("--mutation", choices=["off", "diff", "full"], default="diff")
     ap.add_argument("--base", default=os.environ.get("EA_DIFF_BASE", "HEAD"))
     ap.add_argument("--http", action="store_true")
+    ap.add_argument("--no-cache", action="store_true")
     a = ap.parse_args()
+    shared = a.slice == SHARED
 
     meta, golden, divergences = load_slice(a.slice)
     report_dir = REPORTS_DIR / a.slice
     report_dir.mkdir(parents=True, exist_ok=True)
 
-    stale = golden.get("scenarios_hash") != scenarios_hash(meta["scenarios"])
-    gold, pu = run_phpunit([] if a.http else [a.slice], meta["tests"], report_dir)
-    if a.http:
-        p = parity_http(meta, golden, divergences)
+    stale = golden.get("scenarios_hash") != scenarios_hash(meta["scenarios"]) and not shared
+    excluded = []
+    if shared:
+        # 全テストと全スライスの照合。落ちている照合のスライスは変異を殺すのに使わない
+        gold, pu = run_phpunit(all_slices(), None, report_dir)
+        golden_slices = [s for s in all_slices() if s in gold and not gold[s]["failures"]]
+        excluded = [s for s in all_slices() if s not in golden_slices]
+        p = {"strict": [0, 0], "diverged": [0, 0], "pending": 0, "proposed": 0, "failures": [], "excluded": excluded}
+        for g in gold.values():
+            for k in ("strict", "diverged"):
+                p[k] = [p[k][0] + g[k][0], p[k][1] + g[k][1]]
+            p["pending"] += g["pending"]
+            p["proposed"] += g["proposed"]
     else:
+        golden_slices = [a.slice]
+        gold, pu = run_phpunit([] if a.http else [a.slice], meta["tests"], report_dir)
+    if not shared and a.http:
+        p = parity_http(meta, golden, divergences)
+    elif not shared:
         p = gold.get(a.slice) or {"strict": [0, 0], "diverged": [0, 0], "pending": 0, "proposed": 0,
                                   "failures": [{"scenario": "(GoldenScenarioTest)", "mode": "error", "reason": "照合のテストが結果を出さなかった（var/reports/<slice>/phpunit.log）"}]}
-    mu = mutation(meta, a.mutation, a.base, report_dir, [a.slice])
+    mu = mutation(meta, a.mutation, a.base, report_dir, golden_slices, a.slice, use_cache=not a.no_cache)
 
     parity_ok = not p["failures"]
     ok = parity_ok and pu["ok"] and mu["ok"]
@@ -366,11 +446,13 @@ def main():
     print(f"PARITY{'(http)' if a.http else ''}: strict {s[0]}/{s[1]}, diverged {d[0]}/{d[1]}, pending_capture {p['pending']}{' (golden stale)' if stale else ''}, proposed {p['proposed']}")
     for f in p["failures"][:3]:
         print(f"  DIFF: {f['scenario']} ({f['mode']}) {f.get('reason', '')}".rstrip())
+    if excluded:
+        print(f"  照合が落ちているので変異を殺すのに使わない: {', '.join(excluded)}")
     print(f"PHPUNIT: {pu['passed']} passed {'PASS' if pu['ok'] else 'FAIL'}")
     for t in pu["failed_tests"][:3]:
         print(f"  FAILED: {t}")
     if "skipped" in mu:
-        msi = f"（MSI {mu['msi']}%、前回の full と流し直しから）" if "msi" in mu else ""
+        msi = f"（MSI {mu['msi']}% covered {mu['covered_msi']}%、前回の full と流し直しから）" if "msi" in mu else ""
         print(f"MUTATION: SKIP ({mu['skipped']}){msi}")
     else:
         if mu.get("initial_tests_failed"):
@@ -378,7 +460,8 @@ def main():
         if "msi" not in mu and "rechecked" not in mu:
             print(f"MUTATION({mu['mode']}): {'、'.join(mu.get('notes', []))} FAIL")
         elif mu["mode"] == "full":
-            print(f"MUTATION(full): MSI {mu['msi']}% covered {mu['covered_msi']}% (survivors={len(mu['survivors'])}, total={mu['total']}, min={MIN_MSI:g}%) {'PASS' if mu['ok'] else 'FAIL'}")
+            cached = "、キャッシュ（入力が同じ）" if mu.get("cached") else ""
+            print(f"MUTATION(full): MSI {mu['msi']}% covered {mu['covered_msi']}% (survivors={len(mu['survivors'])}, total={mu['total']}, min={MIN_MSI:g}%{cached}) {'PASS' if mu['ok'] else 'FAIL'}")
         else:
             parts = []
             if mu.get("rechecked"):

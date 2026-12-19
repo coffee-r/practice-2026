@@ -13,9 +13,7 @@
   ],
   "mutate": [
     "app/Http/Controllers/Api/V1/ServiceCategoryController.php",
-    "app/Models/ServiceCategory.php",
-    "app/Support/ApiQuery.php",
-    "app/Http/Middleware/LegacyApiAuthMiddleware.php"
+    "app/Models/ServiceCategory.php"
   ],
   "scenarios": [
     {

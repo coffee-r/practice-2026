@@ -23,10 +23,11 @@ help_all() {
 
 AI が使う:
   next [--peek]             次の1件を取って印を付け、指示を出す（--peek は見るだけ）
-  check <slice> [--fast|--full]
+  check <slice>|_shared [--fast|--full] [--no-cache]
                             検証する。--fast は照合と PHPUnit だけ（数秒）、既定は変えたファイルの変異まで、--full は全部
   propose                   出力の差分を提案として記録する
-  finish <item>             検証して通ればコミットし、印を外す
+  finish <item> [--peek]    検証して通ればコミットし、印を外す（自分のスライス、共通のコードを変えたら _shared、
+                            全スライスのゴールデン照合）。--peek は検証だけ
 
 内部（ループやスキルが呼ぶ。調べるときだけ手で使う）:
   golden <slice>...|--changed|--all|--check   ゴールデンを採取する

@@ -251,3 +251,11 @@ fsync、synchronous_commit、full_page_writes をすべて off にして比べ�
   - S01 の full は 162件、生き残り7件で、手元の Mac と同じ ID が出た。
   - 殺される変異体3件（ServiceCategoryController、LegacyApiAuthMiddleware、ServiceCategory の PublicVisibility）を mutants.json の survivors に混ぜて `check S01-service-categories` を流した: 「生き残り 10 件を流し直して 3 件を殺した」と出て、survivors は元の7件に戻り、MSI は 95.68% のまま。流し直しで殺せた変異体は数えられ、一覧から外れる。約9秒。
   - 段1はこれで終わり。
+- 2026-12-19 段2（共通コード、キャッシュ、finish の全 Golden）:
+  - `contracts/slices/_shared/slice.json` を共通のコードの持ち主にした（ApiQuery、LegacyApiAuthMiddleware、UserAccountService）。S01 と S06 の mutate から外した。名前が `_` で始まるものはスライスでなく、all_slices()、lib.sh の slices()、GoldenScenarioTest は飛ばす。
+  - `check _shared`: 全テストと全スライスのゴールデン照合で殺す。照合が落ちているスライス（いまは S02 の q=%25）は初回のテスト実行が止まるので殺すのに使わず、表示だけする。`_shared` の失敗にはしない。
+  - 実測（4コアのクラウド、スレッド8）: S01 の full は 162件→42件（MSI 92.86%）で約10秒、S06 は 286件→22件（100%）で約8秒。_shared の full は 384件、MSI 94.27%（生き残り22件、ほぼ UserAccountService のキャストと ?->）で約60秒。
+  - キャッシュ: 入力（mutate、テスト、slice.json、golden.json、divergences.json、GoldenScenarioTest、infection.json5、phpunit.xml。_shared は全スライスの契約と全テスト）のハッシュ。full の結果は `$GIT_COMMON_DIR/ai-workflow/cache/mutation/<slice>/<hash>.json` に置き、worker の作業ツリーをまたいで使い回す。diff は前回と入力が同じなら流さない。S01 の2回目の full は約1秒。`--no-cache` で流し直す。mutate が変わったら前回の数は捨てる。
+  - finish: 1) 自分のスライス 2) 共通のコードを変えていれば `_shared` の diff 3) 全スライスのゴールデン照合（約1秒）。3 は HEAD のときから落ちていたもの（S02 の q=%25）を数えない。HEAD で落ちていた一覧は `$GIT_COMMON_DIR/ai-workflow/golden-baseline/<sha>.json` に置き、なければ変更を一時的に stash して数える。コミットしたら新しい HEAD の一覧を書く。`finish --peek` は検証だけ。
+  - 確かめたこと: ApiQuery に1行足すと finish が `_shared` の diff を流して止まった（足した行の変異体3件のうち2件が等価で生き残る）。ServiceController の 201 を 200 にすると、S01 の finish が S02 の3シナリオを「新しく壊した」として止まった。どちらも戻した。
+  - 未確認: 全スライスの full（verify-all）はセッションで待たないので流していない。

@@ -1,0 +1,10 @@
+{
+  "slice": "_shared",
+  "description": "複数のスライスが使う共通のコードの持ち主。スライスの変異からは外し、ここで1回だけ変異させる。殺すのは全スライスのテストとゴールデン照合（照合が落ちているスライスは除く）。変異を流すのは、このファイルが変わったとき（変えた行だけ）と全体のときだけ。シナリオは持たない。",
+  "mutate": [
+    "app/Support/ApiQuery.php",
+    "app/Http/Middleware/LegacyApiAuthMiddleware.php",
+    "app/Services/UserAccountService.php"
+  ],
+  "scenarios": []
+}

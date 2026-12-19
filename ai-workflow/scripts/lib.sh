@@ -72,4 +72,4 @@ claim() { mkdir "$SHARED_STATE_DIR/claims/$1" 2>/dev/null; }
 unclaim() { rmdir "$SHARED_STATE_DIR/claims/$1" 2>/dev/null || true; }
 is_claimed() { [ -d "$SHARED_STATE_DIR/claims/$1" ]; }
 
-slices() { (cd "$ROOT_DIR/contracts/slices" && ls -d */ | tr -d /); }
+slices() { (cd "$ROOT_DIR/contracts/slices" && ls -d */ | tr -d / | grep -v "^_"); }
