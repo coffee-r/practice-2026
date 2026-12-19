@@ -314,6 +314,12 @@ def mutation(meta, mode, base, report_dir, golden_slices, slice_id, use_cache=Tr
         result.update({"skipped": "入力が前回の変異のときと同じ（キャッシュ）", "msi": msi, "covered_msi": cov,
                        "total": state["total"], "survivors": [s for s in state["survivors"] if s["file"] in mutate],
                        "ok": True})
+        # 前回の diff の結果をそのまま返す（同じ入力を2回流すと変えた行の判定が消えて通っていたのを防ぐ）
+        last = state.get("last_diff")
+        if last:
+            result.update(last)
+            if last["diff_total"] and (last["diff_msi"] < MIN_MSI or last["diff_covered_msi"] < MIN_MSI):
+                result["ok"] = False
         return result
     old = [s for s in state.get("survivors", []) if s["file"] in mutate]
     if old:
@@ -354,6 +360,7 @@ def mutation(meta, mode, base, report_dir, golden_slices, slice_id, use_cache=Tr
         dmsi, dcov = msi_of(st["totalMutantsCount"], len(new), st["notCoveredCount"])
         result.update({"lines": added, "files": changed, "diff_total": st["totalMutantsCount"], "diff_msi": dmsi,
                        "diff_covered_msi": dcov, "diff_survivors": new})
+        state["last_diff"] = {k: result[k] for k in ("lines", "files", "diff_total", "diff_msi", "diff_covered_msi", "diff_survivors")}
         # 変えた行の生き残りは、次の --id の流し直しの対象にする（数は夜間の full で数え直す）
         known = {s["id"] for s in state.get("survivors", [])}
         state.setdefault("survivors", []).extend({**s, "from_diff": True} for s in new if s["id"] not in known)
@@ -362,6 +369,7 @@ def mutation(meta, mode, base, report_dir, golden_slices, slice_id, use_cache=Tr
         if st["totalMutantsCount"] and (dmsi < MIN_MSI or dcov < MIN_MSI):
             result["ok"] = False
     else:
+        state.pop("last_diff", None)
         notes.append(f"変えた行なし（{base} から）" if not changed else "変えた行は削除だけ")
 
     if state.get("total"):
@@ -459,7 +467,9 @@ def main():
         print(f"  FAILED: {t}")
     if "skipped" in mu:
         msi = f"（MSI {mu['msi']}% covered {mu['covered_msi']}%、前回の full と流し直しから）" if "msi" in mu else ""
-        print(f"MUTATION: SKIP ({mu['skipped']}){msi}")
+        last = (f"、前回の変えた {mu['lines']} 行の変異体 {mu['diff_total']} 件で MSI {mu['diff_msi']}%"
+                if "diff_total" in mu else "")
+        print(f"MUTATION: SKIP ({mu['skipped']}){msi}{last}{'' if mu['ok'] else ' FAIL'}")
     else:
         if mu.get("initial_tests_failed"):
             print("  MUTATION_ERROR: Infection の初回のテスト実行が失敗した（どこかのテストが落ちている）。var/reports/<slice>/infection-*.log")
