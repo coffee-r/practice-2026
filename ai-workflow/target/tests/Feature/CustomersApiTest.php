@@ -94,10 +94,10 @@ class CustomersApiTest extends TestCase
         $this->assertSame('Alice Smith', User::query()->find($c['id'])->name);
 
         // Validation: missing required, bad email, duplicate email
-        $this->withHeaders($headers)->postJson('/api/v1/customers', ['firstName' => 'NoLast', 'email' => 'a@b.com', 'phone' => '1'])->assertStatus(400)->assertJson(['detail' =>'Not all required fields are provided.']);
-        $this->withHeaders($headers)->postJson('/api/v1/customers', ['firstName' => 'B', 'lastName' => 'C', 'email' => 'bad', 'phone' => '1'])->assertStatus(400)->assertJson(['detail' =>'Invalid email address provided: bad']);
-        $this->withHeaders($headers)->postJson('/api/v1/customers', ['firstName' => 'B', 'lastName' => 'C', 'email' => 'alice@example.org', 'phone' => '1'])->assertStatus(400)->assertJson(['detail' =>'The provided email address is already in use, please use a different one.']);
-        $this->withHeaders($headers)->putJson("/api/v1/customers/{$c['id']}", ['email' => 'bad-email'])->assertStatus(400)->assertJson(['detail' =>'Invalid email address provided: bad-email']);
+        $this->withHeaders($headers)->postJson('/api/v1/customers', ['firstName' => 'NoLast', 'email' => 'a@b.com', 'phone' => '1'])->assertStatus(400)->assertJson(['message' => 'Not all required fields are provided.']);
+        $this->withHeaders($headers)->postJson('/api/v1/customers', ['firstName' => 'B', 'lastName' => 'C', 'email' => 'bad', 'phone' => '1'])->assertStatus(400)->assertJson(['message' => 'Invalid email address provided: bad']);
+        $this->withHeaders($headers)->postJson('/api/v1/customers', ['firstName' => 'B', 'lastName' => 'C', 'email' => 'alice@example.org', 'phone' => '1'])->assertStatus(400)->assertJson(['message' => 'The provided email address is already in use, please use a different one.']);
+        $this->withHeaders($headers)->putJson("/api/v1/customers/{$c['id']}", ['email' => 'bad-email'])->assertStatus(400)->assertJson(['message' => 'Invalid email address provided: bad-email']);
 
         $this->withHeaders($headers)->delete("/api/v1/customers/{$c['id']}")->assertStatus(204);
         $this->withHeaders($headers)->get("/api/v1/customers/{$c['id']}")->assertStatus(404);
@@ -157,11 +157,11 @@ class CustomersApiTest extends TestCase
         $this->withHeaders($headers)
             ->putJson("/api/v1/customers/{$a['id']}", ['email' => 'bob@example.org'])
             ->assertStatus(400)
-            ->assertJson(['detail' => 'The provided email address is already in use, please use a different one.']);
+            ->assertJson(['message' => 'The provided email address is already in use, please use a different one.']);
         $this->withHeaders($headers)
             ->putJson("/api/v1/customers/{$a['id']}", ['lastName' => ''])
             ->assertStatus(400)
-            ->assertJson(['detail' => 'Not all required fields are provided.']);
+            ->assertJson(['message' => 'Not all required fields are provided.']);
         $this->assertSame('Able', User::query()->find($a['id'])->last_name);
 
         $this->withHeaders($headers)->get("/api/v1/customers/{$b['id']}")

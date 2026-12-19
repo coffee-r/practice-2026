@@ -1,11 +1,9 @@
 <?php
 
-use App\Support\ApiQuery;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
-use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -22,21 +20,6 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
-
-        // API のエラーは RFC 9457（application/problem+json）で返す。
-        $exceptions->render(function (Throwable $e, Request $request) {
-            if (! $request->is('api/*')) {
-                return null;
-            }
-            if ($e instanceof ValidationException) {
-                return ApiQuery::problem($e->status, $e->getMessage());
-            }
-            if ($e instanceof HttpExceptionInterface) {
-                return ApiQuery::problem($e->getStatusCode(), $e->getMessage())->withHeaders($e->getHeaders());
-            }
-
-            return ApiQuery::problem(500);
-        });
 
         // 画面の JS が呼ぶ /api/v1 以外のエンドポイントは {success: false, message} で返す（POL-002）。
         $exceptions->render(function (Throwable $e, Request $request) {

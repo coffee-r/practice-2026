@@ -179,15 +179,15 @@ class ProvidersApiTest extends TestCase
         $this->withHeaders($headers)
             ->putJson("/api/v1/providers/{$id}", ['services' => [$sid, 'abc']])
             ->assertStatus(400)
-            ->assertJsonPath('detail', 'The provided provider services are invalid.');
+            ->assertJsonPath('message', 'The provided provider services are invalid.');
         $this->withHeaders($headers)
             ->putJson("/api/v1/providers/{$id}", ['services' => 'bad'])
             ->assertStatus(400)
-            ->assertJsonPath('detail', 'The provided provider services are invalid.');
+            ->assertJsonPath('message', 'The provided provider services are invalid.');
         $this->withHeaders($headers)
             ->putJson("/api/v1/providers/{$id}", ['services' => [$sid, 9999]])
             ->assertStatus(400)
-            ->assertJsonPath('detail', 'The provided provider services were not found in the database.');
+            ->assertJsonPath('message', 'The provided provider services were not found in the database.');
         $this->withHeaders($headers)->get("/api/v1/providers/{$id}")
             ->assertOk()
             ->assertJsonPath('services', [$sid]);

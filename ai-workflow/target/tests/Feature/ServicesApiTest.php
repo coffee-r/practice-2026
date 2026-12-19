@@ -115,7 +115,7 @@ class ServicesApiTest extends TestCase
 
         // Delete + 404 paths
         $this->withHeaders($headers)->delete("/api/v1/services/{$second['id']}")->assertStatus(204)->assertContent('');
-        $this->withHeaders($headers)->get("/api/v1/services/{$second['id']}")->assertStatus(404)->assertExactJson(['type' => 'about:blank', 'title' => 'Not Found', 'status' => 404]);
+        $this->withHeaders($headers)->get("/api/v1/services/{$second['id']}")->assertStatus(404)->assertExactJson(['message' => 'Not Found']);
         $this->withHeaders($headers)->putJson("/api/v1/services/{$second['id']}", ['name' => 'X'])->assertStatus(404);
         $this->withHeaders($headers)->delete("/api/v1/services/{$second['id']}")->assertStatus(404);
     }
@@ -142,7 +142,7 @@ class ServicesApiTest extends TestCase
             $this->withHeaders($headers)
                 ->postJson('/api/v1/services', $payload)
                 ->assertStatus(400)
-                ->assertJson(['status' => 400, 'title' => 'Bad Request']);
+                ->assertJsonStructure(['message']);
         }
 
         $svc = $this->withHeaders($headers)
@@ -153,7 +153,7 @@ class ServicesApiTest extends TestCase
         $this->withHeaders($headers)
             ->putJson("/api/v1/services/{$svc['id']}", ['duration' => 4])
             ->assertStatus(400)
-            ->assertJson(['status' => 400, 'title' => 'Bad Request']);
+            ->assertJsonStructure(['message']);
     }
 
     public function test_store_applies_defaults_when_optional_fields_are_omitted(): void
@@ -276,11 +276,11 @@ class ServicesApiTest extends TestCase
             [['name' => 'S'], 'The provided attendants number is invalid: '],
         ];
 
-        foreach ($cases as [$payload, $detail]) {
+        foreach ($cases as [$payload, $message]) {
             $this->withHeaders($headers)
                 ->postJson('/api/v1/services', $payload)
                 ->assertStatus(400)
-                ->assertExactJson(['type' => 'about:blank', 'title' => 'Bad Request', 'status' => 400, 'detail' => $detail]);
+                ->assertExactJson(['message' => $message]);
         }
     }
 }

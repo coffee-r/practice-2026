@@ -43,7 +43,7 @@ class LegacyApiAuthMiddleware
 
     private function unauthorized(): Response
     {
-        return ApiQuery::problem(401, 'You are not authorized to use the API.')
+        return ApiQuery::error('You are not authorized to use the API.', 401)
             ->header('WWW-Authenticate', 'Basic realm="Easy!Appointments"');
     }
 }

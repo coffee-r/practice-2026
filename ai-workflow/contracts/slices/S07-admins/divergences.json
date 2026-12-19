@@ -2,48 +2,39 @@
   "DIV-S07-01": {
     "scenario": "create_short_password",
     "legacy_behavior": "Returns HTTP 400 {success: false, message} JSON envelope.",
-    "target_behavior": "Returns HTTP 400 RFC 9457 problem details (application/problem+json); detail carries the former message.",
+    "target_behavior": "Returns HTTP 400 Laravel default JSON error ({message}).",
     "decision": "approved",
-    "reason": "Human decision 2026-12-18: all API errors follow RFC 9457 (docs/human/DEV_GUIDELINE.md).",
+    "reason": "Human decision 2026-12-19: /api/v1 errors use Laravel default JSON format ({message}); RFC 9457 is not adopted (handoff 2026-12-19-Laravel標準はステータスだけか本文もか).",
     "target_expected": {
       "status": 400,
       "body_contains": {
-        "type": "about:blank",
-        "title": "Bad Request",
-        "status": 400,
-        "detail": "The admin password must be at least 7 characters long."
+        "message": "The admin password must be at least 7 characters long."
       }
     }
   },
   "DIV-S07-02": {
     "scenario": "create_duplicate_username",
     "legacy_behavior": "Returns HTTP 400 {success: false, message} JSON envelope.",
-    "target_behavior": "Returns HTTP 400 RFC 9457 problem details (application/problem+json); detail carries the former message.",
+    "target_behavior": "Returns HTTP 400 Laravel default JSON error ({message}).",
     "decision": "approved",
-    "reason": "Human decision 2026-12-18: all API errors follow RFC 9457 (docs/human/DEV_GUIDELINE.md).",
+    "reason": "Human decision 2026-12-19: /api/v1 errors use Laravel default JSON format ({message}); RFC 9457 is not adopted (handoff 2026-12-19-Laravel標準はステータスだけか本文もか).",
     "target_expected": {
       "status": 400,
       "body_contains": {
-        "type": "about:blank",
-        "title": "Bad Request",
-        "status": 400,
-        "detail": "The provided username is already in use, please use a different one."
+        "message": "The provided username is already in use, please use a different one."
       }
     }
   },
   "DIV-S07-03": {
     "scenario": "delete_last_admin_blocked",
     "legacy_behavior": "Returns HTTP 500 {success: false, message} JSON envelope.",
-    "target_behavior": "Returns HTTP 500 RFC 9457 problem details (application/problem+json); detail carries the former message. Status code unchanged.",
+    "target_behavior": "Returns HTTP 500 Laravel default JSON error ({message}).",
     "decision": "approved",
-    "reason": "Human decision 2026-12-18: all API errors follow RFC 9457 (docs/human/DEV_GUIDELINE.md).",
+    "reason": "Human decision 2026-12-19: /api/v1 errors use Laravel default JSON format ({message}); RFC 9457 is not adopted (handoff 2026-12-19-Laravel標準はステータスだけか本文もか).",
     "target_expected": {
       "status": 500,
       "body_contains": {
-        "type": "about:blank",
-        "title": "Internal Server Error",
-        "status": 500,
-        "detail": "Record could not be deleted as the app requires at least one admin user."
+        "message": "Record could not be deleted as the app requires at least one admin user."
       }
     }
   }

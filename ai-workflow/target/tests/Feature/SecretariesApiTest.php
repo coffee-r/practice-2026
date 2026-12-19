@@ -165,11 +165,11 @@ class SecretariesApiTest extends TestCase
         $base = ['firstName' => 'Bad', 'lastName' => 'S', 'settings' => ['password' => 'secret123']];
 
         $this->withHeaders($headers)->postJson('/api/v1/secretaries', $base + ['email' => 'v1@e.org', 'providers' => 'x'])
-            ->assertStatus(400)->assertJsonPath('detail', 'The provided secretary providers are invalid.');
+            ->assertStatus(400)->assertJsonPath('message', 'The provided secretary providers are invalid.');
         $this->withHeaders($headers)->postJson('/api/v1/secretaries', $base + ['email' => 'v2@e.org', 'providers' => [$pid, 'abc']])
-            ->assertStatus(400)->assertJsonPath('detail', 'The provided secretary providers are invalid.');
+            ->assertStatus(400)->assertJsonPath('message', 'The provided secretary providers are invalid.');
         $this->withHeaders($headers)->postJson('/api/v1/secretaries', $base + ['email' => 'v3@e.org', 'providers' => [$pid, 9999]])
-            ->assertStatus(400)->assertJsonPath('detail', 'The provided secretary providers were not found in the database.');
+            ->assertStatus(400)->assertJsonPath('message', 'The provided secretary providers were not found in the database.');
 
         $this->assertSame(0, User::query()->where('role', 'secretary')->count());
     }

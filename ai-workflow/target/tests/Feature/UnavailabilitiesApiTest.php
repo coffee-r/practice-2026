@@ -93,7 +93,7 @@ class UnavailabilitiesApiTest extends TestCase
             $this->withHeaders($headers)
                 ->postJson('/api/v1/unavailabilities', $p)
                 ->assertStatus(400)
-                ->assertJson(['status' => 400, 'detail' => $msg]);
+                ->assertExactJson(['message' => $msg]);
         }
 
         // Exact 5-minute boundary succeeds

@@ -253,11 +253,11 @@ class AppointmentsApiTest extends TestCase
         // auto end is not computed when start is unparsable or the service does not exist
         $noEnd = ['start' => '2026-12-21 10:00:00', 'customerId' => $cid, 'providerId' => $pid, 'serviceId' => 9999];
         $this->withHeaders($h)->postJson('/api/v1/appointments', $noEnd)
-            ->assertStatus(400)->assertJsonPath('detail', 'Not all required fields are provided.');
+            ->assertStatus(400)->assertJsonPath('message', 'Not all required fields are provided.');
         $this->withHeaders($h)->postJson('/api/v1/appointments', ['start' => '2026-12-21T10:00', 'customerId' => $cid, 'providerId' => $pid, 'serviceId' => $sid])
-            ->assertStatus(400)->assertJsonPath('detail', 'Not all required fields are provided.');
+            ->assertStatus(400)->assertJsonPath('message', 'Not all required fields are provided.');
         $this->withHeaders($h)->postJson('/api/v1/appointments', ['customerId' => $cid, 'providerId' => $pid, 'serviceId' => $sid])
-            ->assertStatus(400)->assertJsonPath('detail', 'Not all required fields are provided.');
+            ->assertStatus(400)->assertJsonPath('message', 'Not all required fields are provided.');
     }
 
     public function test_validation_messages_and_boundaries(): void
@@ -267,27 +267,27 @@ class AppointmentsApiTest extends TestCase
         $required = 'Not all required fields are provided.';
 
         foreach ([['start' => ''], ['start' => 123], ['end' => 123], ['providerId' => null], ['customerId' => null], ['serviceId' => null]] as $o) {
-            $post($o)->assertStatus(400)->assertJsonPath('detail', $required);
+            $post($o)->assertStatus(400)->assertJsonPath('message', $required);
         }
-        $post(['start' => '2026-12-21 10:00'])->assertStatus(400)->assertJsonPath('detail', 'The appointment start date time is invalid.');
-        $post(['start' => '2026-12-21 10:00:00x'])->assertStatus(400)->assertJsonPath('detail', 'The appointment start date time is invalid.');
-        $post(['end' => '2026-12-21 10:30'])->assertStatus(400)->assertJsonPath('detail', 'The appointment end date time is invalid.');
-        $post(['end' => '2026-12-21 10:30:00x'])->assertStatus(400)->assertJsonPath('detail', 'The appointment end date time is invalid.');
-        $post(['meetingLink' => 'ftp://x.org'])->assertStatus(400)->assertJsonPath('detail', 'URL scheme not allowed.');
-        $post(['meetingLink' => 'xhttps://x.org'])->assertStatus(400)->assertJsonPath('detail', 'URL scheme not allowed.');
-        $post(['color' => 'red'])->assertStatus(400)->assertJsonPath('detail', 'The provided appointment color is invalid: red');
-        $post(['color' => '#1122334'])->assertStatus(400)->assertJsonPath('detail', 'The provided appointment color is invalid: #1122334');
-        $post(['color' => 'x#112233'])->assertStatus(400)->assertJsonPath('detail', 'The provided appointment color is invalid: x#112233');
+        $post(['start' => '2026-12-21 10:00'])->assertStatus(400)->assertJsonPath('message', 'The appointment start date time is invalid.');
+        $post(['start' => '2026-12-21 10:00:00x'])->assertStatus(400)->assertJsonPath('message', 'The appointment start date time is invalid.');
+        $post(['end' => '2026-12-21 10:30'])->assertStatus(400)->assertJsonPath('message', 'The appointment end date time is invalid.');
+        $post(['end' => '2026-12-21 10:30:00x'])->assertStatus(400)->assertJsonPath('message', 'The appointment end date time is invalid.');
+        $post(['meetingLink' => 'ftp://x.org'])->assertStatus(400)->assertJsonPath('message', 'URL scheme not allowed.');
+        $post(['meetingLink' => 'xhttps://x.org'])->assertStatus(400)->assertJsonPath('message', 'URL scheme not allowed.');
+        $post(['color' => 'red'])->assertStatus(400)->assertJsonPath('message', 'The provided appointment color is invalid: red');
+        $post(['color' => '#1122334'])->assertStatus(400)->assertJsonPath('message', 'The provided appointment color is invalid: #1122334');
+        $post(['color' => 'x#112233'])->assertStatus(400)->assertJsonPath('message', 'The provided appointment color is invalid: x#112233');
         $post(['color' => '#AbCdEf'])->assertStatus(201)->assertJsonPath('color', '#AbCdEf');
-        $post(['end' => '2026-12-21 10:04:59'])->assertStatus(400)->assertJsonPath('detail', 'The appointment duration cannot be less than 5 minutes.');
-        $post(['end' => '2026-12-21 09:30:00'])->assertStatus(400)->assertJsonPath('detail', 'The appointment duration cannot be less than 5 minutes.');
+        $post(['end' => '2026-12-21 10:04:59'])->assertStatus(400)->assertJsonPath('message', 'The appointment duration cannot be less than 5 minutes.');
+        $post(['end' => '2026-12-21 09:30:00'])->assertStatus(400)->assertJsonPath('message', 'The appointment duration cannot be less than 5 minutes.');
         $post(['end' => '2026-12-21 10:05:00'])->assertStatus(201);
-        $post(['providerId' => $cid])->assertStatus(400)->assertJsonPath('detail', 'The appointment provider ID was not found in the database: ' . $cid);
-        $post(['customerId' => $pid])->assertStatus(400)->assertJsonPath('detail', 'The appointment customer ID was not found in the database: ' . $pid);
-        $post(['serviceId' => 9999])->assertStatus(400)->assertJsonPath('detail', 'Appointment service id is invalid.');
+        $post(['providerId' => $cid])->assertStatus(400)->assertJsonPath('message', 'The appointment provider ID was not found in the database: ' . $cid);
+        $post(['customerId' => $pid])->assertStatus(400)->assertJsonPath('message', 'The appointment customer ID was not found in the database: ' . $pid);
+        $post(['serviceId' => 9999])->assertStatus(400)->assertJsonPath('message', 'Appointment service id is invalid.');
 
         Setting::query()->create(['name' => 'require_notes', 'value' => 'true']);
-        $post([])->assertStatus(400)->assertJsonPath('detail', $required);
+        $post([])->assertStatus(400)->assertJsonPath('message', $required);
         $post(['notes' => 'n'])->assertStatus(201);
         Setting::query()->where('name', 'require_notes')->update(['value' => 'false']);
         $post([])->assertStatus(201);
@@ -326,7 +326,7 @@ class AppointmentsApiTest extends TestCase
             ->assertExactJson(array_merge($before, $changes));
 
         $this->withHeaders($h)->putJson("/api/v1/appointments/{$a->id}", ['end' => '2026-12-23 08:01:00'])
-            ->assertStatus(400)->assertJsonPath('detail', 'The appointment duration cannot be less than 5 minutes.');
+            ->assertStatus(400)->assertJsonPath('message', 'The appointment duration cannot be less than 5 minutes.');
         $this->assertSame('2026-12-23 09:00:00', $a->fresh()->end_datetime);
     }
 }

@@ -280,10 +280,10 @@ class AvailabilitiesApiTest extends TestCase
 
         $this->withHeaders($headers)->get("/api/v1/availabilities?providerId=9999&serviceId={$service->id}&date=2026-12-21")
             ->assertStatus(400)
-            ->assertJsonPath('detail', 'The provided provider ID was not found in the database: 9999');
+            ->assertJsonPath('message', 'The provided provider ID was not found in the database: 9999');
         $this->withHeaders($headers)->get("/api/v1/availabilities?providerId={$provider->id}&serviceId=8888&date=2026-12-21")
             ->assertStatus(400)
-            ->assertJsonPath('detail', 'The provided service ID was not found in the database: 8888');
+            ->assertJsonPath('message', 'The provided service ID was not found in the database: 8888');
     }
 
     public function test_overlapping_and_touching_breaks(): void
