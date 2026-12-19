@@ -19,9 +19,7 @@
 - 出力を変えるもの: DEV_GUIDELINE が AI に任せているもの（「既存バグの扱い」）だけ。直したら divergences.json に `approved` で記録して `rule` に根拠の文を書き、コミットのメッセージで報告する。
 - それ以外の出力の変更と、golden が見ていない画面・バッチ・メール: divergences.json に `proposed` で記録する（判断が出るまで現行と同じ出力）か、`docs/handoff/` に問いを書く。
 
-## 現行のバグ
-- 挙動ごとに `strict`（golden と一致）か `diverged`（divergences.json に記録）に分ける。扱いは DEV_GUIDELINE の「既存バグの扱い」に従う。
-- 却下されたら記録を消し、シナリオを `strict` に戻す。
+- 現行のバグは、挙動ごとに `strict`（golden と一致）か `diverged`（divergences.json に記録）に分ける。却下されたら記録を消して `strict` に戻す。
 
 ## 並列のセッション
 - worktree で作業を始めたら `scripts/slot.sh up`、終わったら `scripts/slot.sh down`。legacy は1つを共有する（採取はロックで直列に動く）。
