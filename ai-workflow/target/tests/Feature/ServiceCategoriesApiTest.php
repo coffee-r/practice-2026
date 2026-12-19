@@ -347,11 +347,13 @@ class ServiceCategoriesApiTest extends TestCase
             ->assertStatus(400)
             ->assertJson(['message' => 'Not all required fields are provided: name is required.']);
 
-        // DIV-S01-01 判断待ちの間は現行の empty('   ') 挙動に合わせて 201 を返す。
         $this->withHeaders($headers)
             ->postJson('/api/v1/service_categories', ['name' => '   ', 'description' => 'blank'])
-            ->assertStatus(201)
-            ->assertJson(['name' => '   ', 'description' => 'blank']);
+            ->assertStatus(400)
+            ->assertHeader('Content-Type', 'application/json')
+            ->assertExactJson([
+                'message' => 'Not all required fields are provided: name is required.',
+            ]);
 
         $cat = $this->withHeaders($headers)
             ->postJson('/api/v1/service_categories', ['name' => 'Valid'])
@@ -373,14 +375,11 @@ class ServiceCategoriesApiTest extends TestCase
             ->assertStatus(400)
             ->assertJson(['message' => 'Not all required fields are provided: name is required.']);
 
-        $this->assertSame('Valid', ServiceCategory::query()->find($cat['id'])->name);
-
-        // DIV-S01-01 判断待ちの間は更新でも空白のみの name を現行どおり通す。
         $this->withHeaders($headers)
             ->putJson("/api/v1/service_categories/{$cat['id']}", ['name' => '   '])
-            ->assertOk()
-            ->assertJson(['id' => $cat['id'], 'name' => '   ']);
+            ->assertStatus(400)
+            ->assertJson(['message' => 'Not all required fields are provided: name is required.']);
 
-        $this->assertSame('   ', ServiceCategory::query()->find($cat['id'])->name);
+        $this->assertSame('Valid', ServiceCategory::query()->find($cat['id'])->name);
     }
 }

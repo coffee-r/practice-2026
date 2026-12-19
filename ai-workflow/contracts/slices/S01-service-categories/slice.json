@@ -154,7 +154,8 @@
         "name": "   ",
         "description": "blank"
       },
-      "mode": "strict"
+      "mode": "diverged",
+      "divergence_id": "DIV-S01-01"
     }
   ],
   "rules_version": "4ceb685ab6f3"

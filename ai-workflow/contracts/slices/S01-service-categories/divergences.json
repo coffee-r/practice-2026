@@ -13,7 +13,8 @@
       }
     },
     "decided_at": "2026-12-19",
-    "decision_note": "入力ミスを防ぐ"
+    "decision_note": "入力ミスを防ぐ",
+    "reflected_at": "2026-12-19"
   },
   "DIV-S01-02": {
     "scenario": "create_missing_name",
