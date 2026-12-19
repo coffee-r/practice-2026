@@ -41,11 +41,11 @@ Infection 0.35 には `--git-diff-lines`（変えた行だけ）と `--id`（指
 |---|---|---|---|
 | 方針 | エラーは RFC 9457、空白だけの名前を弾くか | 大（全スライスに効く） | 早めに1回聞いて規則にする。以後は個別に聞かない |
 | 出力の差分 | 現行のこの挙動を直すか | 小（strict のまま進めるので、直すときは1件の作業） | 1日1回まとめて聞く。止まらない |
-| セキュリティ・致命的なバグ | 500、IDOR | 中 | strict のまま進め、判断の一覧の先頭に出す（docs/human の申し送り規則） |
+| セキュリティ・致命的なバグ | 500、IDOR | 中 | strict のまま進め、判断の一覧の先頭に出す（docs/standards の申し送り規則） |
 | 進められなくなる問い | 仕様が二通りで構造が変わる | 大 | 待ち行列が詰まったときだけ通知で割り込む |
 | 内部構造・テスト・スクリプト | | なし | 事後報告もしない（git log にある） |
 
-注意: いまの AGENTS.md は「500 は AI が直してよい（approved）」だが、docs/human/DEV_GUIDELINE.md の未コミットの変更は「致命的なバグは申し送り、人間の承認後」と書いている。docs/human が優先なので、AGENTS.md を合わせる必要がある（人間の確認待ち）。
+注意: いまの AGENTS.md は「500 は AI が直してよい（approved）」だが、docs/standards/DEV_GUIDELINE.md の未コミットの変更は「致命的なバグは申し送り、人間の承認後」と書いている。docs/standards が優先なので、AGENTS.md を合わせる必要がある（人間の確認待ち）。
 
 ## 推奨案の詳細
 
@@ -88,7 +88,7 @@ Infection 0.35 には `--git-diff-lines`（変えた行だけ）と `--id`（指
 3. 常駐: `loop.sh` で worker を N 個常駐させる。nightly.sh は「重い検証だけ」に縮める。
 4. 人間向け: 日報のコミットをやめ、`today.sh` の出力（var/ に生成）にする。tasks/done と TEMPLATE の長い節を消す。
 - 消す: tasks/ready, doing, done、日報のコミット、夜間の自動起票、claim.sh。
-- 残す: contracts の形、slot.sh、ロック、capture-golden.sh、verify-slice.sh、decide.sh、docs/human の優先。
+- 残す: contracts の形、slot.sh、ロック、capture-golden.sh、verify-slice.sh、decide.sh、docs/standards の優先。
 
 ## 大きなコードベースでは
 - 変異: 10倍のコードなら full は1時間を超える。行の差分とハッシュのキャッシュがないと回らない。
@@ -115,8 +115,8 @@ Infection 0.35 には `--git-diff-lines`（変えた行だけ）と `--id`（指
 - 1回5〜10分、1日に聞くのは10件まで。急ぎでないものは翌日に回る。
 
 ### ブラウザでの確認と主ツリー
-- 主ツリー（スロット0）は人間の見る場所にする。AI はここでは作業しない。人間がここで書くのは docs/human だけ。
-- ループは worker の成果を主ツリーのブランチに取り込み、取り込むたびに主ツリーのコードが最新になる（ff のみ。docs/human の書きかけは邪魔しない）。
+- 主ツリー（スロット0）は人間の見る場所にする。AI はここでは作業しない。人間がここで書くのは docs/standards だけ。
+- ループは worker の成果を主ツリーのブランチに取り込み、取り込むたびに主ツリーのコードが最新になる（ff のみ。docs/standards の書きかけは邪魔しない）。
 - 検証は worker のスロットで流し、スロット0の DB は消さない。人間が見ている最中にデータが初期化されない。初期化は `migrate.sh show --reset` のときだけ。
 - `migrate.sh show [slice]`: シナリオごとに legacy と target の応答を左右に並べた HTML を作って開く。違うところだけ色が付く。画面のスライスが来たら、同じページから legacy と target の画面へのリンクを出す。
 
@@ -159,7 +159,7 @@ Infection 0.35 には `--git-diff-lines`（変えた行だけ）と `--id`（指
 - /decide で直さない理由: 書き手を1つに保つ（衝突しない）、主ツリーを見る専用に保つ、判断の会話の文脈を実装で膨らませない。
 
 ### UI（移行元は Bootstrap、移行先は React + shadcn）
-docs/human の規則: 画面はゴールデン不要、やりとりする情報の項目は変えない、見た目は変えてよい、input name は変えてよい。だから比べるのは見た目でなく情報と操作。
+docs/standards の規則: 画面はゴールデン不要、やりとりする情報の項目は変えない、見た目は変えてよい、input name は変えてよい。だから比べるのは見た目でなく情報と操作。
 - 画面の契約（API のゴールデンにあたる）: 画面と状態（一覧、空、入力エラーなど）ごとに、表示する項目、入力（ラベル、種類、必須、選択肢）、操作とそれが送るリクエストの項目、エラーの文言。legacy を Playwright で操作して DOM と送ったリクエストを sh が採取する。AI は legacy の項目と target の項目の対応表を書く。
 - 機械の検査（人間の前に全部通す）: target の E2E が契約の項目をすべて表示し、同じ項目のリクエストを送ること（バックエンドの API はゴールデンで一致済みなので、UI は「正しいリクエストを送るか」だけ見ればよい）。axe でアクセシビリティの違反がないこと。target 自身の前回承認したスクリーンショットとの差（legacy とは比べない。後の変更で意図せず崩れたのを拾う）。
 - E2E は薄く: 画面ごとに正常の流れ1本と入力エラー1本、それに契約の項目の有無。昼は変えた画面だけ、夜は入力のハッシュが変わった画面だけ（変異と同じキャッシュ）。部品の細かい挙動は Vitest と Testing Library で速く回す。
@@ -199,7 +199,7 @@ docs/human の規則: 画面はゴールデン不要、やりとりする情報�
 - PHPUnit 1回の起動とテスト1件: 約0.28秒。opcache を CLI で有効にすると約0.24秒（15%）。
 - スレッド 4→8: 52秒→36秒（30%）。
 - タイムアウトした変異体: 0件。待ちで遅くなってはいない。
-- 静的解析で殺す（Infection の --static-analysis-tool）: phpstan が入っていない。入れるのはパッケージの追加で、docs/human の選定基準に関わるので人間の判断。
+- 静的解析で殺す（Infection の --static-analysis-tool）: phpstan が入っていない。入れるのはパッケージの追加で、docs/standards の選定基準に関わるので人間の判断。
 - テスト DB の調整（fsync を切る等）: テストはロールバックで終わりコミットしないので、効き目は小さいと見込む（未測定）。
 
 流す量を減らす（効き目が大きい）:
@@ -220,7 +220,7 @@ fsync、synchronous_commit、full_page_writes をすべて off にして比べ�
 
 - 効かない理由: テストは1件ごとにトランザクションで包んでロールバックするので、コミットがなく、WAL を書き終わるのを待つ場面がない。データも小さい。
 - 精度: 結果の正しさには影響しない（落ちたときに DB が壊れうるだけで、壊れたらテンプレートから作り直せばよい）。ただ速くならないので、切らない。
-- Oracle: redo は完全には切れない（NOLOGGING は一部の操作だけ）。テストをロールバックで包む限り同じ理由で効き目は小さい。Oracle で遅いのは DDL（docs/ai/ORACLE.md）。
+- Oracle: redo は完全には切れない（NOLOGGING は一部の操作だけ）。テストをロールバックで包む限り同じ理由で効き目は小さい。Oracle で遅いのは DDL（docs/design/ORACLE.md）。
 
 ## 進み具合
 - 2026-12-19: `scripts/migrate.sh` の骨組み。動く: help、status、check（--fast / 既定 / --full）、golden、mutate、verify-all、decide（差分の判断と方針。tasks/inbox のチケットはこれまでの decide.sh に渡す）、night（nightly.sh）、slot、bootstrap、prepare-test-db、scan-legacy。未実装（終了コード3）: start、stop、show、next、propose、finish、integrate、usage。

@@ -7,7 +7,7 @@
   loop.py commit <msg> <path>…  主ツリーのブランチに、取り込みと同じロックの下でコミットする（nightly.sh が使う）
   loop.py run [--workers N]     ループ本体（start が裏で起こす。手で使うのは調べるときだけ）
 
-仕組み（docs/ai/REDESIGN.md の案B）:
+仕組み（docs/design/REDESIGN.md の案B）:
 - ループは状態を持たない。worker は毎回、主ツリーのブランチの先頭から始め、`migrate.sh next` で1件を取り、
   その「実行:」の行のモデルとエフォートで `claude -p` を1件1セッションで起こす。終わったら取り込む。
 - worker i は固定の worktree（var/worktrees/w<i>、ブランチ loop/w<i>）とスロット i（target のコンテナと DB）を使い回す。
@@ -23,7 +23,7 @@
   EA_ITEM_TIMEOUT   1件の上限（秒、既定 1800）。超えたらセッションを止め、WIP にする
   EA_IDLE_SECONDS   仕事がないときに次を見るまでの間（既定 120）
   CLAUDE_BIN        claude の代わりに使うコマンド（テスト用）
-  CLAUDE_SETTINGS   claude -p に --settings で渡す設定（権限）。例: docs/ai/loop-settings.example.json
+  CLAUDE_SETTINGS   claude -p に --settings で渡す設定（権限）。例: scripts/loop-settings.example.json
   CLAUDE_ARGS       claude -p に渡す追加の引数（空白で区切る）
 """
 
@@ -112,10 +112,10 @@ _integrate_lock = threading.Lock()
 def integrate(quiet=False):
     """loop/w* のコミットのうち、主ツリーのブランチにまだないもの（パッチで比べる）を順に cherry-pick する。
     衝突したらそのブランチの残りを捨てる（worker は次の1件で主ツリーの先頭から始め直し、同じ仕事はまた導かれる）。
-    主ツリーに未コミットの変更（docs/human と未追跡のファイルは除く）があれば取り込まない。"""
+    主ツリーに未コミットの変更（docs/standards と未追跡のファイルは除く）があれば取り込まない。"""
     with _integrate_lock, open(STATE / "integrate.lock", "w") as lk:
         fcntl.flock(lk, fcntl.LOCK_EX)
-        dirty = git("status", "--porcelain", "--untracked-files=no", "--", ".", ":!docs/human").stdout.strip()
+        dirty = git("status", "--porcelain", "--untracked-files=no", "--", ".", ":!docs/standards").stdout.strip()
         if dirty:
             log("INTEGRATE: 主ツリーに未コミットの変更があるので取り込まない")
             return 0

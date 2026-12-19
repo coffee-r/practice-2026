@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 移行の作業の入口。ほかの scripts/*.sh はここから呼ぶ部品。
 # 使い方: scripts/migrate.sh <コマンド> [引数]   一覧は scripts/migrate.sh help（全部は help --all）
-# 設計: docs/ai/REDESIGN.md
+# 設計: docs/design/REDESIGN.md
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 S="$ROOT_DIR/scripts"
@@ -46,9 +46,9 @@ AI が使う:
 EOF
 }
 
-# まだない。段は docs/ai/REDESIGN.md の「いまの構造からの移り方」
+# まだない。段は docs/design/REDESIGN.md の「いまの構造からの移り方」
 todo() {
-  echo "未実装: $1（docs/ai/REDESIGN.md の移り方の段$2）" >&2
+  echo "未実装: $1（docs/design/REDESIGN.md の移り方の段$2）" >&2
   exit 3
 }
 

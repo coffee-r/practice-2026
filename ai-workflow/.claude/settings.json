@@ -1,7 +1,7 @@
 {
   "permissions": {
     "deny": [
-      "Edit(/docs/human/**)"
+      "Edit(/docs/standards/**)"
     ]
   }
 }

@@ -11,7 +11,7 @@
 AI の仕事はファイルにしない（チケット、日報、自動起票はやめた）。`next` が契約と検証の結果から毎回導く。
 ループは crontab から何度流してもよい（動いていれば何もしない）。usage limit を見つけたら全員止めて待ち、落ちたセッションの作業は WIP として次のセッションに渡す。
 
-定時起動の例（crontab）。権限は設定ファイルで渡す（例: `docs/ai/loop-settings.example.json` を写して、何を許すかは利用者が決める）:
+定時起動の例（crontab）。権限は設定ファイルで渡す（例: `scripts/loop-settings.example.json` を写して、何を許すかは利用者が決める）:
 ```
 */15 * * * * cd <このディレクトリ> && CLAUDE_SETTINGS=var/loop-settings.json scripts/migrate.sh start --workers 3 >> var/loop/cron.log 2>&1
 0 2 * * * cd <このディレクトリ> && scripts/nightly.sh >> var/nightly.log 2>&1
@@ -50,4 +50,4 @@ cron は PATH が短いので、`claude` と `docker` が見つかるように c
 
 ## Oracle で使うとき
 
-`docs/ai/ORACLE.md`。
+`docs/design/ORACLE.md`。

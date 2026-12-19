@@ -9,7 +9,7 @@ description: 移行の AI の仕事を1件だけ進める（判断の反映、�
 
 ## 手順
 
-1. `AGENTS.md` を読む（規則。docs/human が最優先）。
+1. `AGENTS.md` を読む（規則。docs/standards が最優先）。
 2. `scripts/migrate.sh next` を流す。`NEXT: なし` なら、そう1行で伝えて終わる。
    ループから起こされたときは、仕事はすでに取ってあり、ITEM と指示がプロンプトにある。next は流さない。
    「前回の続き」とあれば、前のセッションの変更が作業ツリーに未コミットで残っている（`git status`、`git diff`）。
@@ -28,7 +28,7 @@ description: 移行の AI の仕事を1件だけ進める（判断の反映、�
 7. 終わったら、やったことを3行以内で伝える。
 
 ## しないこと
-- `docs/human/` の編集、push、ブランチの切り替え
+- `docs/standards/` の編集、push、ブランチの切り替え
 - 対象以外の仕事、承認されていない proposed の差分の実装
 - `golden.json` の手での編集（採取は golden コマンド）
 - 判断の記録（decision の値）を書き換えること。それは人間の /decide だけ

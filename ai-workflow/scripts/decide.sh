@@ -3,7 +3,7 @@
 # 使い方: scripts/decide.sh <チケットのファイル> <答え...> [--no-commit]
 #   例: scripts/decide.sh tasks/inbox/2026-12-19-xxx.md A
 #       scripts/decide.sh tasks/inbox/2026-12-19-xxx.md "B。ただし S02 だけ"
-# 名前、根拠の文書（docs/human/...）があれば答えに含めて書く。
+# 名前、根拠の文書（docs/standards/...）があれば答えに含めて書く。
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 cd "$ROOT_DIR"

@@ -1,8 +1,10 @@
 # AGENTS.md（CI3 -> Laravel 13 + PostgreSQL）
 
-## ドキュメント（優先順位: docs/human > AGENTS.md > docs/ai）
-- `docs/human/`: 人間専用。編集しない。変えたいときは `tasks/inbox/` に起票する。コーディングのルールは `docs/human/DEV_GUIDELINE.md`。
-- `AGENTS.md`: AI と人間が編集する。日本語で書く。`docs/ai/`: AI 専用。英語でもよい。
+## ドキュメント（優先順位: docs/standards > AGENTS.md > docs/design）
+- docs/ は書き手でなく中身で分ける。人や AI が読んで判断に使う文章だけを置き、スクリプトやコンテナが読むデータは docs/ の外に置く。
+- `docs/standards/`: 基準。人間が書く。コーディングと移行のルールは `docs/standards/DEV_GUIDELINE.md`。編集しない。変えたいときは `tasks/inbox/` に起票する。
+- `docs/design/`: 設計と運用の記録（全体の流れ、設計の検討、Oracle への持ち込み）。AI が書く。英語でもよい。
+- `AGENTS.md`: AI と人間が編集する。日本語で書く。
 - `.md` では強調文字（`**`）を使わない。
 - 人間に読ませる文章は短くする。人間向けは `scripts/migrate.sh status` の出力と、問い（`tasks/inbox/`）の `---` より上だけ。経緯や調査は `---` より下に書く。
 
@@ -11,7 +13,7 @@
 - sh: ループ（`scripts/migrate.sh start`）が仕事を契約と git から導いて1件1セッションで AI を起こし、取り込む。夜間（`scripts/nightly.sh`）はゴールデンの採取と全スライスのフル検証だけ。
 - 人間: `scripts/migrate.sh status` を見て、スキル `/decide` で答える。それ以外は読まなくてよい。
 - 長い処理（採取、フルのミューテーション）を AI のセッションで待たない。夜間に任せて、次の作業に移る。
-- 全体の流れと理由は `docs/ai/WORKFLOW.md`。
+- 全体の流れと理由は `docs/design/WORKFLOW.md`。
 
 ## 契約（contracts/slices/<slice>/）
 - `slice.json`: AI が書く。エンドポイント、現行のファイル、テスト、変異させるファイル（`mutate`）、シナリオ。
@@ -27,8 +29,8 @@
 - 却下されたら `divergences.json` から記録を消し、シナリオを `strict` に戻す。
 
 ## AI が決めてよい範囲
-- 外から見える出力（HTTP のステータス、ヘッダー、本文、DB の副作用）を変えないもの: 内部構造、テスト、スクリプト、AGENTS.md と docs/ai の運用の細部。
-- それ以外（判断が分かれる出力の変更、golden が見ていない画面、バッチ、メール、`docs/human/` の変更）は `tasks/inbox/` に問いを書く。
+- 外から見える出力（HTTP のステータス、ヘッダー、本文、DB の副作用）を変えないもの: 内部構造、テスト、スクリプト、AGENTS.md と docs/design の運用の細部。
+- それ以外（判断が分かれる出力の変更、golden が見ていない画面、バッチ、メール、`docs/standards/` の変更）は `tasks/inbox/` に問いを書く。
 
 ## 問い（tasks/inbox/）
 - AI の仕事の一覧はファイルにしない。毎回 `scripts/migrate.sh next` が契約（`contracts/slices/`）と検証の結果から導く。
@@ -43,12 +45,12 @@
 - 共通のコード（複数のスライスが使うファイル）はスライスの `mutate` に入れず、`contracts/slices/_shared/slice.json` の `mutate` に入れる。変異は `check _shared` と全体のときだけ流れ、全スライスのテストとゴールデン照合で殺す。共通のコードを変えたら `finish` が `_shared` も検証する。
 
 ## スクリプト（場当たりのコマンドは避ける。`var/reports/` は失敗したときだけ読む）
-- 入口は `scripts/migrate.sh`（一覧は `help --all`、設計は `docs/ai/REDESIGN.md`）。下の個別のスクリプトはその部品で、移行が終わるまでは直接呼んでもよい。未実装のコマンドは終了コード3を返す。
+- 入口は `scripts/migrate.sh`（一覧は `help --all`、設計は `docs/design/REDESIGN.md`）。下の個別のスクリプトはその部品で、移行が終わるまでは直接呼んでもよい。未実装のコマンドは終了コード3を返す。
 - 仕事は `scripts/migrate.sh next` で1件取り、`finish <ITEM>` で終える（手順はスキル `/migrate-item`）。人間の判断はスキル `/decide` で受ける。
 - `scripts/verify-slice.sh <slice> [--mutation off|diff|full]`: 作業中は `off`（約3秒）、区切りで既定の `diff`（変えたファイルだけ変異）。`full` は夜間に流れる。
 - `scripts/capture-golden.sh <slice>|--changed|--check`: シナリオを変えたら `--check` で確かめる。採取は夜間に任せてよい（未採取のシナリオは `PENDING_CAPTURE` になり、失敗扱いにしない）。
 - `scripts/verify-all.sh [--mutation full|off]`、`scripts/slot.sh`、`scripts/bootstrap.sh`、`scripts/prepare-test-db.sh`、`scripts/scan-legacy.sh`
-- ループ: `scripts/migrate.sh start [--workers N]`、`stop`、`integrate`（中身は `scripts/loop.py`）。worker は `var/worktrees/w<i>` とスロット i を使い回し、`--settings`（例: `docs/ai/loop-settings.example.json`）で権限を渡した `claude -p` を1件ごとに起こす。
+- ループ: `scripts/migrate.sh start [--workers N]`、`stop`、`integrate`（中身は `scripts/loop.py`）。worker は `var/worktrees/w<i>` とスロット i を使い回し、`--settings`（例: `scripts/loop-settings.example.json`）で権限を渡した `claude -p` を1件ごとに起こす。
 - 人間用: `scripts/inbox.sh`、`scripts/decide.sh`。夜間: `scripts/nightly.sh [--skip-capture]`（採取とフル検証だけ）。
 
 ## 完了の条件

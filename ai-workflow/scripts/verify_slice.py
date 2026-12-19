@@ -22,7 +22,7 @@ _shared: 共通のコード（contracts/slices/_shared/slice.json の mutate）�
 （表示して、_shared の失敗にはしない。そのスライスの仕事として next に出る）。
 
 一致確認は既定で target/tests/Golden/GoldenScenarioTest.php（PHPUnit の中で再生）。HTTP の照合と
-13スライスで同じ結果になることを確かめてから置き換えた（docs/ai/REDESIGN.md の進み具合）。
+13スライスで同じ結果になることを確かめてから置き換えた（docs/design/REDESIGN.md の進み具合）。
 
 標準出力は10〜20行。生き残った変異体は1件1行で出す（infection.log は読まなくてよい）。
 詳細は var/reports/<slice>/ にあり、失敗したときだけ読む。

@@ -157,8 +157,8 @@ def status(args):
     claims = sorted(p.name for p in (state / "claims").glob("*")) if (state / "claims").exists() else []
     if claims:
         print(f"着手中: {', '.join(claims)}")
-    if git("status", "--porcelain", "--", "docs/human").stdout.strip():
-        print("注意: docs/human に未コミットの変更がある（AI のセッションには見えない）")
+    if git("status", "--porcelain", "--", "docs/standards").stdout.strip():
+        print("注意: docs/standards に未コミットの変更がある（AI のセッションには見えない）")
 
     if "--all" in args:
         print()

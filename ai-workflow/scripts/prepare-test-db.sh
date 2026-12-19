@@ -4,7 +4,7 @@
 #   ea_target_test_1..N   Infection のスレッドごと（TEST_TOKEN）。ea_target_test をテンプレートに複製する
 # テストは EA_TEST_DB_PREPARED=1 で動かし、migrate:fresh を飛ばす（target/tests/bootstrap.php）。
 # 使い方: scripts/prepare-test-db.sh [--force]
-# Oracle では DB の代わりにスキーマ（ユーザー）をスレッドごとに作る。docs/ai/ORACLE.md を参照。
+# Oracle では DB の代わりにスキーマ（ユーザー）をスレッドごとに作る。docs/design/ORACLE.md を参照。
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
