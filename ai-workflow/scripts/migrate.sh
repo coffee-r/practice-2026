@@ -22,14 +22,16 @@ help_all() {
   cat <<'EOF'
 
 AI が使う:
-  next                      次の1件を取り、指示を出す
+  next [--peek]             次の1件を取って印を付け、指示を出す（--peek は見るだけ）
   check <slice> [--fast|--full]
                             検証する。--fast は照合と PHPUnit だけ（数秒）、既定は変えたファイルの変異まで、--full は全部
   propose                   出力の差分を提案として記録する
-  finish                    1件を終える（コミットして印を外す）
+  finish <item>             検証して通ればコミットし、印を外す
 
 内部（ループやスキルが呼ぶ。調べるときだけ手で使う）:
   golden <slice>...|--changed|--all|--check   ゴールデンを採取する
+  pending                   判断待ちの詳細（/decide が読む）
+  replay <slice> <scenario> legacy と target でシナリオを再生して並べる（DB を初期化する）
   mutate <slice>            変異をすべて流す（check --full と同じ）
   verify-all [--mutation off|diff|full]       全スライスを検証して集計する
   decide <ID> <a|b> [補足]  判断を記録する（/decide が呼ぶ）。ID は DIV-S06-03 など
@@ -61,9 +63,9 @@ case "$cmd" in
   show)   todo show 1 ;;
 
   # AI
-  next)    todo next 2 ;;
+  next)    exec python3 "$S/migrate.py" next "$@" ;;
   propose) todo propose 2 ;;
-  finish)  todo finish 2 ;;
+  finish)  exec python3 "$S/migrate.py" finish "$@" ;;
   check)
     [ $# -ge 1 ] || { echo "使い方: migrate.sh check <slice> [--fast|--full]" >&2; exit 2; }
     slice="$1"; shift
@@ -80,6 +82,8 @@ case "$cmd" in
 
   # 内部
   golden)     exec "$S/capture-golden.sh" "$@" ;;
+  pending)    exec python3 "$S/migrate.py" pending "$@" ;;
+  replay)     exec python3 "$S/migrate.py" replay "$@" ;;
   mutate)
     [ $# -ge 1 ] || { echo "使い方: migrate.sh mutate <slice>" >&2; exit 2; }
     exec "$S/verify-slice.sh" "$1" --mutation full ;;

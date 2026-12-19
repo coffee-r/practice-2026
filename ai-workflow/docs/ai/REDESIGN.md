@@ -225,3 +225,6 @@ fsync、synchronous_commit、full_page_writes をすべて off にして比べ�
 ## 進み具合
 - 2026-12-19: `scripts/migrate.sh` の骨組み。動く: help、status、check（--fast / 既定 / --full）、golden、mutate、verify-all、decide（差分の判断と方針。tasks/inbox のチケットはこれまでの decide.sh に渡す）、night（nightly.sh）、slot、bootstrap、prepare-test-db、scan-legacy。未実装（終了コード3）: start、stop、show、next、propose、finish、integrate、usage。
 - status は状態を保存せず、契約と var/reports から毎回導く。判断待ちは divergences.json の proposed と tasks/inbox の問い。未反映は rejected と、approved なのに diverged のシナリオがないもの。
+- 2026-12-19: next（判断の反映 → 検証の失敗 → MSI 不足の順に導く。印は期限2時間）、finish（検証が通ればコミット、`Item:` を末尾に）、pending、replay、スキル /decide と /migrate-item。判断の反映済みは divergences.json の `reflected_at` で見る。
+- 体験用の案件: DIV-S06-03（同じメールの POST で legacy は既存の顧客を上書き、target は 400）を判断待ちに。S02 の `q=%25`（legacy は文字どおり、target はワイルドカード）を strict のシナリオに足して、AI の仕事にした。
+- 見つけて残した案件: 300文字の名前（legacy は256文字に切り詰めて201、target は500）。顧客の `q=_` も `%` と同じ原因。

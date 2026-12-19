@@ -22,7 +22,7 @@
 ## 現行のバグ
 - 挙動ごとに `strict`（golden と一致）か `diverged`（`divergences.json` に記録）に分ける。
 - 500 エラーのような明らかなバグは AI が直してよい（`approved`、結果欄に事後報告）。
-- 判断が分かれるものは `proposed` にして現行と同じ出力のまま進め、`inbox/` に起票する。判断を待って止まらない。
+- 判断が分かれるものは `proposed` にして現行と同じ出力のまま進める（`divergences.json` に書けば `/decide` に出る。`inbox/` への起票は要らない）。判断を待って止まらない。target がすでに違う出力を返していて、現行の挙動が危険（セキュリティ、データの消失）なら、判断待ちのあいだは target の出力のままにする。
 - 却下されたら `divergences.json` から記録を消し、シナリオを `strict` に戻す。
 
 ## AI が決めてよい範囲
@@ -44,6 +44,7 @@
 
 ## スクリプト（場当たりのコマンドは避ける。`var/reports/` は失敗したときだけ読む）
 - 入口は `scripts/migrate.sh`（一覧は `help --all`、設計は `docs/ai/REDESIGN.md`）。下の個別のスクリプトはその部品で、移行が終わるまでは直接呼んでもよい。未実装のコマンドは終了コード3を返す。
+- 仕事は `scripts/migrate.sh next` で1件取り、`finish <ITEM>` で終える（手順はスキル `/migrate-item`）。人間の判断はスキル `/decide` で受ける。
 - `scripts/verify-slice.sh <slice> [--mutation off|diff|full]`: 作業中は `off`（約3秒）、区切りで既定の `diff`（変えたファイルだけ変異）。`full` は夜間に流れる。
 - `scripts/capture-golden.sh <slice>|--changed|--check`: シナリオを変えたら `--check` で確かめる。採取は夜間に任せてよい（未採取のシナリオは `PENDING_CAPTURE` になり、失敗扱いにしない）。
 - `scripts/verify-all.sh [--mutation full|off]`、`scripts/slot.sh`、`scripts/claim.sh`、`scripts/bootstrap.sh`、`scripts/prepare-test-db.sh`、`scripts/scan-legacy.sh`

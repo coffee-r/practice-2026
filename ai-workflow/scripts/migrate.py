@@ -7,18 +7,29 @@
   migrate.py decide --policy <文> [--no-commit]
                                             方針を contracts/policies.json に記録する
 
+  migrate.py pending                        判断待ちの詳細（/decide が読む）と、最近反映した判断
+  migrate.py replay <slice> <scenario>      legacy と target を初期化し、シナリオを先頭から再生して応答を並べる
+  migrate.py next [--peek]                  次の1件を選んで印を付け、指示を出す。--peek は印を付けない
+  migrate.py finish <item>                  検証して通ればコミットし、印を外す
+
 仕事の状態は契約と git から導く（保存しない）:
   判断待ち   divergences.json の decision が proposed
   未反映     decision が rejected（記録を消してシナリオを strict に戻す仕事が残っている）
+             decided_at があり reflected_at がない（判断のあと、まだ worker が反映していない）
              decision が approved なのに、その ID を diverged で使うシナリオがない
+  失敗       var/reports/<slice>/summary.json の status が FAIL
+  MSI 不足   最後の変異の MSI が 85% 未満
 """
 
 from datetime import datetime
+import json
+import os
+import socket
 import subprocess
 import sys
 import time
 
-from ea import ROOT, REPORTS_DIR, SLICES_DIR, all_slices, load_json, load_slice, scenarios_hash, write_json
+from ea import LEGACY_BASE, ROOT, REPORTS_DIR, SLICES_DIR, TARGET_BASE, all_slices, http_call, load_json, load_slice, scenarios_hash, write_json
 
 POLICIES = ROOT / "contracts" / "policies.json"
 ANSWERS = {
@@ -49,7 +60,9 @@ def collect():
         for did, d in divs.items():
             if d.get("decision") == "proposed":
                 pending.append((did, d.get("target_behavior", "")))
-            elif d.get("decision") == "rejected" or (d.get("decision") == "approved" and did not in used):
+            elif (d.get("decision") == "rejected"
+                  or (d.get("decided_at") and not d.get("reflected_at"))
+                  or (d.get("decision") == "approved" and did not in used)):
                 unreflected.append((did, d.get("decision")))
         stale = golden.get("scenarios_hash") != scenarios_hash(meta["scenarios"])
         sp = REPORTS_DIR / s / "summary.json"
@@ -167,6 +180,7 @@ def decide(args):
     before = data[did].get("decision")
     data[did]["decision"] = decision
     data[did]["decided_at"] = today
+    data[did].pop("reflected_at", None)  # 判断し直したら、反映もやり直す
     if note:
         data[did]["decision_note"] = note
     else:
@@ -177,6 +191,191 @@ def decide(args):
     print(f"DECIDED: {did} {before} -> {decision}" + (f"（{note}）" if note else ""))
 
 
+MIN_MSI = float(os.environ.get("EA_MIN_MSI", "85"))
+LEASE_SECONDS = 2 * 3600  # 印の期限。落ちたセッションの印はこれを過ぎると取り直せる
+
+
+def slice_of(div_id: str):
+    path, data = find_divergence(div_id)
+    return (path.parent.name, data[div_id]) if path else (None, None)
+
+
+def work_items():
+    """AI の仕事を優先度の順に導く: 判断の反映 → 検証の失敗 → MSI 不足。"""
+    pending, unreflected, rows, _ = collect()
+    items = []
+    for did, decision in unreflected:
+        s, d = slice_of(did)
+        label = "採用" if decision == "approved" else "却下"
+        note = f"（補足: {d['decision_note']}）" if d.get("decision_note") else ""
+        if decision == "approved":
+            todo = ("target を target_behavior のとおりにし、target_expected をその応答に合わせて締める。"
+                    "シナリオは diverged のまま。終えたら divergences.json の記録に reflected_at（日付）を足す。")
+        else:
+            todo = ("divergences.json から記録を消し、シナリオを strict に戻し、target を現行（legacy）と同じ出力にする。"
+                    "シナリオを変えたら scripts/migrate.sh golden <slice> で採取する。")
+        items.append({"key": f"{s}/decide-{did}", "slice": s,
+                      "title": f"判断 {did}（{label}）を反映する",
+                      "why": f"人間が {did} を「{label}」と決めた{note}。{d.get('legacy_behavior', '')[:100]}",
+                      "todo": todo})
+    for r in rows:
+        if r["status"] == "FAIL":
+            summ = load_json(REPORTS_DIR / r["slice"] / "summary.json", {}) or {}
+            fails = [f["scenario"] for f in summ.get("parity", {}).get("failures", [])][:5]
+            why = f"検証が FAIL。照合の失敗: {', '.join(fails)}" if fails else "検証が FAIL（PHPUnit か変異）"
+            items.append({"key": f"{r['slice']}/fail", "slice": r["slice"], "title": f"{r['slice']} の検証の失敗を直す",
+                          "why": why,
+                          "todo": "照合の失敗は target を golden に合わせる。golden が誤っていそうなら直さずに tasks/inbox に問いを書く。"
+                                  "詳細は var/reports/<slice>/summary.json の failures。"})
+    for r in rows:
+        if r["status"] != "FAIL" and r["msi"] is not None and r["msi"] < MIN_MSI:
+            items.append({"key": f"{r['slice']}/msi", "slice": r["slice"], "title": f"{r['slice']} の生き残った変異体を殺す",
+                          "why": f"MSI {r['msi']}% が {MIN_MSI:g}% 未満",
+                          "todo": "var/reports/<slice>/infection-summary.json の escaped を見て、テストを足す。"})
+    return items
+
+
+def claim_dir(key: str):
+    return shared_state_dir() / "claims" / key.replace("/", "__")
+
+
+def claim_alive(key: str) -> bool:
+    d = claim_dir(key)
+    owner = d / "owner"
+    if not d.exists():
+        return False
+    try:
+        info = json.loads(owner.read_text())
+        return time.time() - info["at"] < LEASE_SECONDS
+    except (OSError, ValueError, KeyError):
+        return time.time() - d.stat().st_mtime < LEASE_SECONDS
+
+
+def take_claim(key: str) -> bool:
+    d = claim_dir(key)
+    d.parent.mkdir(parents=True, exist_ok=True)
+    if d.exists() and not claim_alive(key):
+        for f in d.iterdir():
+            f.unlink()
+        d.rmdir()  # 期限切れの印は取り直す
+    try:
+        d.mkdir()  # 不可分
+    except FileExistsError:
+        return False
+    (d / "owner").write_text(json.dumps({"pid": os.getppid(), "host": socket.gethostname(), "at": time.time(), "tree": str(ROOT)}))
+    return True
+
+
+def release_claim(key: str):
+    d = claim_dir(key)
+    if d.exists():
+        for f in d.iterdir():
+            f.unlink()
+        d.rmdir()
+
+
+def next_item(args):
+    peek = "--peek" in args
+    items = [i for i in work_items() if not claim_alive(i["key"])]
+    if not items:
+        print("NEXT: なし（AI の仕事はない。判断待ちがあれば人間の番）")
+        return
+    item = items[0]
+    if not peek and not take_claim(item["key"]):
+        sys.exit("NEXT: ほかのセッションが同時に取った。もう一度流す")
+    meta = load_json(SLICES_DIR / item["slice"] / "slice.json")
+    print(f"ITEM: {item['key']}{'（--peek: 印は付けていない）' if peek else ''}")
+    print(f"題名: {item['title']}")
+    print(f"理由: {item['why']}")
+    print(f"やること: {item['todo']}")
+    print(f"ファイル: contracts/slices/{item['slice']}/、" + "、".join(f"target/{f}" for f in meta["mutate"] + meta["tests"]))
+    print(f"確かめる: scripts/migrate.sh check {item['slice']} --fast（作業中）")
+    print(f"終える: scripts/migrate.sh finish {item['key']}")
+    if len(items) > 1:
+        print(f"残り: {len(items) - 1}件")
+
+
+def finish(args):
+    if not args:
+        sys.exit("使い方: migrate.sh finish <item>（next が出した ITEM）")
+    key = args[0]
+    slc = key.split("/")[0]
+    item = next((i for i in work_items() if i["key"] == key), None)
+    title = item["title"] if item else key
+    r = subprocess.run([str(ROOT / "scripts" / "verify-slice.sh"), slc], cwd=ROOT, capture_output=True, text=True)
+    print(r.stdout.strip())
+    status = next((l.split(":", 1)[1].strip() for l in r.stdout.splitlines() if l.startswith("STATUS:")), "FAIL")
+    if status not in ("PASS", "PENDING_CAPTURE"):
+        sys.exit(f"FINISH: 検証が通らないのでコミットしない（{status}）。印は残す")
+    # 試作のテスト（target/tests/Golden）はまだ取り込まないので含めない
+    paths = [f"contracts/slices/{slc}", "target", ":(exclude)target/tests/Golden"]
+    git("add", "-A", "--", *paths, check=True)
+    if git("diff", "--cached", "--quiet").returncode == 0:
+        print("FINISH: 変更なし（コミットしない）")
+    else:
+        git("commit", "-q", "-m", f"ai-workflow: {title}\n\nItem: {key}", check=True)
+        print(f"FINISH: コミットした {git('log', '-1', '--format=%h').stdout.strip()}")
+    release_claim(key)
+    left = [i for i in work_items() if i["key"] != key]
+    if item and any(i["key"] == key for i in work_items()):
+        print("注意: この仕事はまだ状態に残っている（判断の反映なら reflected_at を付けたか、記録を消したか確かめる）")
+    print(f"残りの AI の仕事: {len(left)}件")
+
+
+def pending(args):
+    pend, _, _, questions = collect()
+    week = time.time() - 7 * 86400
+    done = []
+    for s in all_slices():
+        for did, d in load_slice(s)[2].items():
+            ra = d.get("reflected_at")
+            if ra and datetime.strptime(ra, "%Y-%m-%d").timestamp() >= week:
+                done.append((did, d))
+    if done:
+        print(f"最近反映した判断: {len(done)}件（scripts/migrate.sh replay で確かめられる）")
+        for did, d in done:
+            print(f"  {did} {d.get('decision')} {d.get('reflected_at')} scenario={d.get('scenario')}")
+    print(f"判断待ち: {len(pend) + len(questions)}件")
+    for did, _ in pend:
+        s, d = slice_of(did)
+        meta = load_json(SLICES_DIR / s / "slice.json")
+        sc = next((x for x in meta["scenarios"] if x["name"] == d.get("scenario")), {})
+        print(f"\n[{did}] slice={s} scenario={d.get('scenario')}")
+        print(f"  リクエスト: {sc.get('method')} {sc.get('path')} {json.dumps(sc.get('body'), ensure_ascii=False) if sc.get('body') else ''}")
+        print(f"  現行: {d.get('legacy_behavior')}")
+        print(f"  案: {d.get('target_behavior')}")
+        print(f"  理由: {d.get('reason')}")
+        print(f"  確かめる: scripts/migrate.sh replay {s} {d.get('scenario')}")
+    for q in questions:
+        print(f"\n[問い] tasks/inbox/{q}")
+
+
+def replay(args):
+    if len(args) < 2:
+        sys.exit("使い方: migrate.sh replay <slice> <scenario>")
+    slc, name = args[0], args[1]
+    meta, golden, divs = load_slice(slc)
+    names = [x["name"] for x in meta["scenarios"]]
+    if name not in names:
+        sys.exit(f"シナリオがない: {name}（{', '.join(names)}）")
+    for mode in ("legacy", "target"):
+        subprocess.run([str(ROOT / "scripts" / "bootstrap.sh"), mode], cwd=ROOT, check=True, capture_output=True)
+    out = {}
+    for sc in meta["scenarios"][: names.index(name) + 1]:
+        for label, base in (("legacy", LEGACY_BASE), ("target", TARGET_BASE)):
+            out[label] = http_call(base, sc["method"], sc["path"], sc["auth"], sc.get("body"))
+    sc = meta["scenarios"][names.index(name)]
+    print(f"{sc['method']} {sc['path']} {json.dumps(sc.get('body'), ensure_ascii=False) if sc.get('body') else ''}")
+    print(f"（先頭から {names.index(name) + 1} 件を再生。DB は両方とも初期化した）")
+    for label in ("legacy", "target"):
+        body = json.dumps(out[label]["body"], ensure_ascii=False, indent=1)
+        lines = body.splitlines()
+        print(f"--- {label}: HTTP {out[label]['status']}")
+        print("\n".join(lines[:25]) + ("\n  …" if len(lines) > 25 else ""))
+    same = out["legacy"] == out["target"]
+    print(f"=== {'同じ' if same else '違う'}（mode={sc['mode']}{', ' + sc['divergence_id'] if sc.get('divergence_id') else ''}）")
+
+
 def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
@@ -185,6 +384,14 @@ def main():
         status(args)
     elif cmd == "decide":
         decide(args)
+    elif cmd == "pending":
+        pending(args)
+    elif cmd == "replay":
+        replay(args)
+    elif cmd == "next":
+        next_item(args)
+    elif cmd == "finish":
+        finish(args)
     else:
         sys.exit(f"不明なコマンド: {cmd}")
 
