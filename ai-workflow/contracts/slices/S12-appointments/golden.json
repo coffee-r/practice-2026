@@ -1,5 +1,5 @@
 {
-  "scenarios_hash": "9a5e66f845521e6a",
+  "scenarios_hash": "7c7a7f6b04c6233d",
   "snapshots": {
     "list_initial_empty": {
       "status": 200,
@@ -9,10 +9,10 @@
       "status": 201,
       "body": {
         "id": 1,
-        "book": "2026-12-16 12:34:13",
+        "book": "2026-12-19 12:00:00",
         "start": "2026-12-21 09:00:00",
         "end": "2026-12-21 09:30:00",
-        "hash": "om9tWTlbRMLB",
+        "hash": "tuvM9Y3wSJCk",
         "color": "#7cbae8",
         "status": "Booked",
         "location": "Room 1",
@@ -29,10 +29,10 @@
       "status": 200,
       "body": {
         "id": 1,
-        "book": "2026-12-16 12:34:13",
+        "book": "2026-12-19 12:00:00",
         "start": "2026-12-21 09:00:00",
         "end": "2026-12-21 09:30:00",
-        "hash": "om9tWTlbRMLB",
+        "hash": "tuvM9Y3wSJCk",
         "color": "#7cbae8",
         "status": "Booked",
         "location": "Room 1",
@@ -45,15 +45,29 @@
         "caldavCalendarId": null
       }
     },
+    "list_invalid_query_array": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "An error occurred while processing your request. Please try again later."
+      }
+    },
+    "get_single_invalid_fields_array": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "An error occurred while processing your request. Please try again later."
+      }
+    },
     "filter_by_date_provider_service": {
       "status": 200,
       "body": [
         {
           "id": 1,
-          "book": "2026-12-16 12:34:13",
+          "book": "2026-12-19 12:00:00",
           "start": "2026-12-21 09:00:00",
           "end": "2026-12-21 09:30:00",
-          "hash": "om9tWTlbRMLB",
+          "hash": "tuvM9Y3wSJCk",
           "color": "#7cbae8",
           "status": "Booked",
           "location": "Room 1",
@@ -72,10 +86,10 @@
       "body": [
         {
           "id": 1,
-          "book": "2026-12-16 12:34:13",
+          "book": "2026-12-19 12:00:00",
           "start": "2026-12-21 09:00:00",
           "end": "2026-12-21 09:30:00",
-          "hash": "om9tWTlbRMLB",
+          "hash": "tuvM9Y3wSJCk",
           "color": "#7cbae8",
           "status": "Booked",
           "location": "Room 1",
@@ -232,10 +246,10 @@
       "status": 200,
       "body": {
         "id": 1,
-        "book": "2026-12-16 12:34:13",
+        "book": "2026-12-19 12:00:00",
         "start": "2026-12-21 09:00:00",
         "end": "2026-12-21 09:30:00",
-        "hash": "om9tWTlbRMLB",
+        "hash": "tuvM9Y3wSJCk",
         "color": "#7cbae8",
         "status": "Confirmed",
         "location": "Room 1",

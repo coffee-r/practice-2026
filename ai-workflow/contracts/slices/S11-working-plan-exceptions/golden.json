@@ -1,5 +1,5 @@
 {
-  "scenarios_hash": "ee14a5b603847b91",
+  "scenarios_hash": "e0fe338d64ff9a12",
   "snapshots": {
     "list_initial_empty": {
       "status": 200,
@@ -49,6 +49,20 @@
           }
         ],
         "providerId": 2
+      }
+    },
+    "list_invalid_query_array": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "An error occurred while processing your request. Please try again later."
+      }
+    },
+    "get_single_invalid_fields_array": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "An error occurred while processing your request. Please try again later."
       }
     },
     "filter_by_provider_and_date": {

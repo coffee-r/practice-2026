@@ -1,5 +1,5 @@
 {
-  "scenarios_hash": "961395ef1a55ff85",
+  "scenarios_hash": "e181a5351359fbf6",
   "snapshots": {
     "list_initial_empty": {
       "status": 200,
@@ -33,6 +33,20 @@
         "start": "2026-12-25 00:00:00",
         "end": "2026-12-25 23:59:59",
         "notes": "Closed all day"
+      }
+    },
+    "list_invalid_query_array": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "An error occurred while processing your request. Please try again later."
+      }
+    },
+    "get_single_invalid_fields_array": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "An error occurred while processing your request. Please try again later."
       }
     },
     "list_search_and_sort": {

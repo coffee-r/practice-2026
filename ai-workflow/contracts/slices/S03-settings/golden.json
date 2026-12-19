@@ -1,5 +1,5 @@
 {
-  "scenarios_hash": "600c32abbf4ed133",
+  "scenarios_hash": "a17e4fa70c7ec1cb",
   "snapshots": {
     "list_settings_search_company": {
       "status": 200,
@@ -71,6 +71,20 @@
     "get_invalid_setting_name_400": {
       "status": 400,
       "body": "\n<!doctype html>\n<html lang=\"en\" style=\"\n    height: 100%;\n\">\n<head>\n    <meta charset=\"utf-8\">\n    <meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1, user-scalable=no\">\n    <link rel=\"icon\" type=\"image/x-icon\" href=\"http://localhost:18080/assets/img/favicon.ico?TSJ83-475\">\n    <title>Error | Easy!Appointments</title>\n    <style>\n        #error-container {\n            background: #ffffff;\n            min-width: 450px;\n            max-width: 600px;\n            margin: auto;\n            border: 1px solid #D0D0D0;\n            font: 13px/20px normal Helvetica, Arial, sans-serif;\n            color: #4F5155;\n        }\n\n        #error-container a {\n            color: #003399;\n            background-color: transparent;\n            font-weight: normal;\n        }\n\n        #error-container h1 {\n            color: #444;\n            background-color: transparent;\n            border-bottom: 1px solid #D0D0D0;\n            font-size: 19px;\n            font-weight: normal;\n            margin: 0 0 14px 0;\n            padding: 20px;\n        }\n\n        #error-container code {\n            font-family: Consolas, Monaco, Courier New, Courier, monospace;\n            font-size: 12px;\n            background-color: #f9f9f9;\n            border: 1px solid #D0D0D0;\n            color: #002166;\n            display: block;\n            margin: 14px 0 14px 0;\n            padding: 20px;\n        }\n\n        #error-container p {\n            margin: 20px;\n        }\n    </style>\n</head>\n<body style=\"\n    height: 100%;\n    padding: 0;\n    margin: 0;\n    display: flex;\n    background: #f5f8fa;\n\">\n<div id=\"error-container\">\n    <h1>\n        An Error Was Encountered    </h1>\n\n    <p>The setting name may only contain lowercase letters, digits and underscores.</p>\n    <p>\n        <small>\n            Powered by\n            <a href=\"https://easyappointments.org\">Easy!Appointments</a>\n        </small>\n    </p>\n</div>\n</body>\n</html>\n"
+    },
+    "list_invalid_query_array": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "An error occurred while processing your request. Please try again later."
+      }
+    },
+    "list_invalid_fields_array": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "An error occurred while processing your request. Please try again later."
+      }
     }
   }
 }

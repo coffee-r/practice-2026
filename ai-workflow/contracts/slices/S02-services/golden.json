@@ -1,5 +1,5 @@
 {
-  "scenarios_hash": "35e11927b8287552",
+  "scenarios_hash": "bb372372aceead79",
   "snapshots": {
     "unauthorized_401": {
       "status": 401,
@@ -77,6 +77,20 @@
         "attendantsNumber": 2,
         "isPrivate": true,
         "serviceCategoryId": 1
+      }
+    },
+    "list_invalid_query_array": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "An error occurred while processing your request. Please try again later."
+      }
+    },
+    "get_single_invalid_fields_array": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "An error occurred while processing your request. Please try again later."
       }
     },
     "list_search_keyword": {

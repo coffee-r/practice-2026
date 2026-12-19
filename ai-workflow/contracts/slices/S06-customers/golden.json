@@ -1,5 +1,5 @@
 {
-  "scenarios_hash": "690232c1b52c330e",
+  "scenarios_hash": "3dc90bb3623a4b01",
   "snapshots": {
     "list_initial_seeded": {
       "status": 200,
@@ -67,6 +67,20 @@
         "customField4": null,
         "customField5": null,
         "ldapDn": null
+      }
+    },
+    "list_invalid_query_array": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "An error occurred while processing your request. Please try again later."
+      }
+    },
+    "get_single_invalid_fields_array": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "An error occurred while processing your request. Please try again later."
       }
     },
     "list_search_full_name": {

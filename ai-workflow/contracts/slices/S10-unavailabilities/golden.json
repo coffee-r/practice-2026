@@ -1,5 +1,5 @@
 {
-  "scenarios_hash": "4f74be44d67714d9",
+  "scenarios_hash": "1c0ef99b345b5ad2",
   "snapshots": {
     "list_initial_empty": {
       "status": 200,
@@ -9,10 +9,10 @@
       "status": 201,
       "body": {
         "id": 1,
-        "book": "2026-12-16 12:34:08",
+        "book": "2026-12-19 12:00:00",
         "start": "2026-12-21 10:00:00",
         "end": "2026-12-21 11:00:00",
-        "hash": "8UcaQdxnCZBV",
+        "hash": "hipK1CZortNq",
         "location": "Clinic B",
         "notes": "Dentist break",
         "providerId": 2,
@@ -24,15 +24,29 @@
       "status": 200,
       "body": {
         "id": 1,
-        "book": "2026-12-16 12:34:08",
+        "book": "2026-12-19 12:00:00",
         "start": "2026-12-21 10:00:00",
         "end": "2026-12-21 11:00:00",
-        "hash": "8UcaQdxnCZBV",
+        "hash": "hipK1CZortNq",
         "location": "Clinic B",
         "notes": "Dentist break",
         "providerId": 2,
         "googleCalendarId": null,
         "caldavCalendarId": null
+      }
+    },
+    "list_invalid_query_array": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "An error occurred while processing your request. Please try again later."
+      }
+    },
+    "get_single_invalid_fields_array": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "An error occurred while processing your request. Please try again later."
       }
     },
     "list_search_unavailability": {
@@ -51,10 +65,10 @@
       "status": 200,
       "body": {
         "id": 1,
-        "book": "2026-12-16 12:34:08",
+        "book": "2026-12-19 12:00:00",
         "start": "2026-12-21 10:00:00",
         "end": "2026-12-21 12:00:00",
-        "hash": "8UcaQdxnCZBV",
+        "hash": "hipK1CZortNq",
         "location": "Clinic B",
         "notes": "Extended break",
         "providerId": 2,

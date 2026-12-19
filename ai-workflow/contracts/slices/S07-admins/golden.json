@@ -1,5 +1,5 @@
 {
-  "scenarios_hash": "7b3d8366c4d192db",
+  "scenarios_hash": "a80669b98b609317",
   "snapshots": {
     "list_initial_seeded": {
       "status": 200,
@@ -73,6 +73,20 @@
           "notifications": false,
           "calendarView": "table"
         }
+      }
+    },
+    "list_invalid_query_array": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "An error occurred while processing your request. Please try again later."
+      }
+    },
+    "get_single_invalid_fields_array": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "An error occurred while processing your request. Please try again later."
       }
     },
     "update_admin": {

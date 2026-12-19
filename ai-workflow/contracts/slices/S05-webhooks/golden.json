@@ -1,5 +1,5 @@
 {
-  "scenarios_hash": "f16a62737ab61d73",
+  "scenarios_hash": "5d20f4e623ea1fb6",
   "snapshots": {
     "list_initial_empty": {
       "status": 200,
@@ -42,6 +42,20 @@
         "secretToken": "tok-123",
         "isSslVerified": false,
         "notes": "Primary hook"
+      }
+    },
+    "list_invalid_query_array": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "An error occurred while processing your request. Please try again later."
+      }
+    },
+    "get_single_invalid_fields_array": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "An error occurred while processing your request. Please try again later."
       }
     },
     "list_search_and_sort_name": {
