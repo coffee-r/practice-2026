@@ -39,9 +39,14 @@
     "decision": "approved",
     "reason": "DEV_GUIDELINE says CSRF is handled by Laravel's feature; its standard status is 419, not 403. Note: Laravel skips CSRF checks while running unit tests, so GoldenScenarioTest cannot observe this difference; only the HTTP check (verify --http) can.",
     "target_expected": {
-      "status": 403
+      "status": 419,
+      "body_contains": {
+        "success": false,
+        "message": "CSRF token mismatch."
+      }
     },
     "decided_at": "2026-12-19",
-    "decision_note": "CSRF は Laravel の機能で。419 でよい"
+    "decision_note": "CSRF は Laravel の機能で。419 でよい",
+    "reflected_at": "2026-12-19"
   }
 }

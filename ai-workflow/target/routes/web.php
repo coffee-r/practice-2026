@@ -3,7 +3,7 @@
 use App\Http\Controllers\BookingController;
 use App\Http\Controllers\LocalizationController;
 use App\Http\Controllers\ServiceCategoryController;
-use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -20,10 +20,11 @@ Route::middleware('can:manage-services')->prefix('service_categories')->group(fu
 });
 
 // 予約画面の JS が $.post で呼ぶ。legacy と同じく CSRF の対象外。
+// web グループの CSRF は PreventRequestForgery（ValidateCsrfToken はその子クラスなので、それを外しても外れない）。
 Route::post('/localization/change_language', [LocalizationController::class, 'changeLanguage'])
-    ->withoutMiddleware(ValidateCsrfToken::class);
+    ->withoutMiddleware(PreventRequestForgery::class);
 
 // 予約画面の JS が呼ぶ空き時間の JSON。公開で、legacy と同じく CSRF の対象外。
 Route::post('/booking/get_available_hours', [BookingController::class, 'getAvailableHours'])
-    ->withoutMiddleware(ValidateCsrfToken::class);
+    ->withoutMiddleware(PreventRequestForgery::class);
 Route::get('/booking/get_unavailable_dates', [BookingController::class, 'getUnavailableDates']);

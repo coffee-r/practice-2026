@@ -3,6 +3,8 @@
 namespace Tests\Golden;
 
 use App\Models\User;
+use Illuminate\Contracts\Encryption\Encrypter;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -17,11 +19,14 @@ use Tests\TestCase;
  * シナリオの auth: false（なし）、true（API の Basic 認証）、"session"（管理画面にログインした管理者。scripts/ea.py の http_call と同じ）。
  * session はシナリオごとにセッションを空にしてログインし直す（legacy の採取もシナリオごとにログインする）。
  * 「今」は contracts/clock.env の日時に固定する（Carbon::setTestNow。legacy の採取は同じ日時を libfaketime で固定する）。
- * 単体テストの実行中は Laravel が CSRF の検査を飛ばすので、CSRF の拒否はここでは見えない（verify --http でだけ見える）。
+ * CSRF: 単体テストの実行中は Laravel が CSRF の検査を飛ばすが、ここでは HTTP と同じく検査する（DIV-S16-03 の 419 を見るため）。
+ * session のシナリオは scripts/ea.py の http_call と同じくトークンを付ける。それ以外は付けない（legacy の採取と同じ）。
  */
 class GoldenScenarioTest extends TestCase
 {
     use RefreshDatabase;
+
+    private const string CSRF_TOKEN = 'golden-scenario-csrf-token';
 
     public static function slices(): array
     {
@@ -53,6 +58,15 @@ class GoldenScenarioTest extends TestCase
         // 「今」を採取（legacy-app の FAKETIME）と同じにする。空き時間のように今に依存する応答が日付とともに古くならない
         $this->freezeClock();
 
+        // 実サーバーと同じく CSRF を検査する（route の withoutMiddleware はクラス名で外すので、除外はそのまま効く）
+        $this->app->bind(PreventRequestForgery::class, fn ($app) => new class($app, $app->make(Encrypter::class)) extends PreventRequestForgery
+        {
+            protected function runningUnitTests(): bool
+            {
+                return false;
+            }
+        });
+
         // ID をゴールデンと揃える（target の bootstrap は migrate:fresh で採番が 1 から始まる）
         foreach (DB::select("select sequencename from pg_sequences where schemaname = 'public'") as $row) {
             DB::select('select setval(?, 1, false)', [$row->sequencename]);
@@ -72,6 +86,9 @@ class GoldenScenarioTest extends TestCase
             $this->authenticate($sc['auth'], $loggedIn);
             if ($sc['auth'] === true) {
                 $server['HTTP_AUTHORIZATION'] = 'Basic '.base64_encode('administrator:administrator');
+            }
+            if ($sc['auth'] === 'session') {
+                $server['HTTP_X_CSRF_TOKEN'] = self::CSRF_TOKEN;
             }
             $content = null;
             if ($sc['body'] !== null) {
@@ -131,6 +148,7 @@ class GoldenScenarioTest extends TestCase
         if ($auth === 'session') {
             $this->flushSession();
             $this->actingAs(User::query()->where('username', 'administrator')->firstOrFail());
+            $this->withSession(['_token' => self::CSRF_TOKEN]);
             $loggedIn = true;
         }
     }
