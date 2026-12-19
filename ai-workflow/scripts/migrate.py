@@ -6,6 +6,8 @@
                                             差分の判断を記録する。a=差分を採用、b=却下（現行のまま）
   migrate.py decide --policy <文> [--no-commit]
                                             方針を contracts/policies.json に記録する
+  migrate.py decide PROP-<sha> <a|b> [補足...]
+                                            保護ファイルの提案を決める。a=主ツリーに取り込んでコミット、b=捨てる
 
   migrate.py pending                        判断待ちの詳細（/decide が読む）と、最近反映した判断
   migrate.py replay <slice> <scenario>      legacy と target を初期化し、シナリオを先頭から再生して応答を並べる
@@ -13,7 +15,8 @@
   migrate.py finish <item> [--peek]         検証して通ればコミットし、印を外す。--peek は検証だけ
 
 仕事の状態は契約と git から導く（保存しない）:
-  判断待ち   divergences.json の decision が proposed
+  判断待ち   divergences.json の decision が proposed、答えのない tasks/inbox の問い、
+             保護ファイルの提案（refs/heads/proposal/*。scripts/proposals.py）
   未反映     decision が rejected（記録を消してシナリオを strict に戻す仕事が残っている）
              decided_at があり reflected_at がない（判断のあと、まだ worker が反映していない）
              decision が approved なのに、その ID を diverged で使うシナリオがない
@@ -31,6 +34,7 @@ import subprocess
 import sys
 import time
 
+import proposals
 from ea import LEGACY_BASE, ROOT, REPORTS_DIR, SHARED, SLICES_DIR, TARGET_BASE, all_slices, http_call, load_json, load_slice, scenarios_hash, write_json
 
 POLICIES = ROOT / "contracts" / "policies.json"
@@ -129,12 +133,15 @@ def status(args):
     except (OSError, ValueError):
         pass
 
-    n = len(pending) + len(questions)
-    print(f"判断待ち: {n}件" + (f"（差分 {len(pending)}、問い {len(questions)}）→ /decide で答える" if n else ""))
+    props = proposals.listing()
+    n = len(pending) + len(questions) + len(props)
+    print(f"判断待ち: {n}件" + (f"（差分 {len(pending)}、問い {len(questions)}、保護ファイルの提案 {len(props)}）→ /decide で答える" if n else ""))
     for did, what in pending[:5]:
         print(f"  {did}: {what[:60]}")
     for q in questions[:5]:
         print(f"  tasks/inbox/{q}")
+    for pr in props[:5]:
+        print(f"  {pr['id']}: {', '.join(pr['files'])[:40]}（{pr['subject'][:40]}）")
     if unreflected:
         print(f"未反映の判断: {len(unreflected)}件（AI の仕事）")
     stuck = [i["key"] for i in work_items() if run_spec(i, attempts(i["key"]) + 1) is None]
@@ -157,8 +164,9 @@ def status(args):
     claims = sorted(p.name for p in (state / "claims").glob("*")) if (state / "claims").exists() else []
     if claims:
         print(f"着手中: {', '.join(claims)}")
-    if git("status", "--porcelain", "--", "docs/standards").stdout.strip():
-        print("注意: docs/standards に未コミットの変更がある（AI のセッションには見えない）")
+    prot = list(proposals.protected())
+    if prot and git("status", "--porcelain", "--", *prot).stdout.strip():
+        print("注意: 保護ファイル（docs/standards など）に未コミットの変更がある（AI のセッションには見えない）")
 
     if "--all" in args:
         print()
@@ -198,7 +206,8 @@ def decide(args):
         if not text:
             sys.exit("使い方: migrate.sh decide --policy <文>")
         data = load_json(POLICIES, {})
-        pid = f"POL-{len(data) + 1:03d}"
+        nums = [int(k[4:]) for k in data if re.fullmatch(r"POL-\d+", k)]  # "protected" などの POL- でないキーは数えない
+        pid = f"POL-{max(nums, default=0) + 1:03d}"
         data[pid] = {"text": text, "decided_at": today}
         write_json(POLICIES, data)
         commit(POLICIES, f"ai-workflow: 方針 {pid}", do_commit)
@@ -211,6 +220,9 @@ def decide(args):
     decision = ANSWERS.get(answer)
     if decision is None:
         sys.exit(f"答えは a（差分を採用）か b（却下、現行のまま）: {args[1]}")
+    if did.startswith("PROP-"):
+        proposals.decide(did, decision, note)  # 取り込みは必ずコミットする（--no-commit は効かない）
+        return
     path, data = find_divergence(did)
     if path is None:
         sys.exit(f"見つからない: {did}（contracts/slices/*/divergences.json）")
@@ -600,7 +612,8 @@ def pending(args):
         print(f"最近反映した判断: {len(done)}件（scripts/migrate.sh replay で確かめられる）")
         for did, d in done:
             print(f"  {did} {d.get('decision')} {d.get('reflected_at')} scenario={d.get('scenario')}")
-    print(f"判断待ち: {len(pend) + len(questions)}件")
+    props = proposals.listing()
+    print(f"判断待ち: {len(pend) + len(questions) + len(props)}件")
     for did, _ in pend:
         s, d = slice_of(did)
         meta = load_json(SLICES_DIR / s / "slice.json")
@@ -613,6 +626,18 @@ def pending(args):
         print(f"  確かめる: scripts/migrate.sh replay {s} {d.get('scenario')}")
     for q in questions:
         print(f"\n[問い] tasks/inbox/{q}")
+    prot = proposals.protected()
+    for pr in props:
+        why = "、".join(sorted({prot[k] for k in prot for f in pr["files"] if proposals.is_protected(f, {k: 1})}))
+        print(f"\n[{pr['id']}] 保護ファイルの提案（{ago(pr['at'])}）: {pr['subject']}")
+        print(f"  ファイル: {', '.join(pr['files'])}")
+        if pr["why"]:
+            print("  AI の理由: " + "\n    ".join(pr["why"].splitlines()[:5]))
+        if why:
+            print(f"  保護の理由: {why}")
+        print(f"  答え: a で主ツリーに取り込む、b で捨てる（scripts/migrate.sh decide {pr['id']} a|b）")
+        print("  差分:")
+        print("\n".join("    " + l for l in proposals.show(pr).splitlines()))
 
 
 def replay(args):

@@ -25,7 +25,6 @@
       "Bash(git rm *)"
     ],
     "deny": [
-      "Edit(/docs/standards/**)",
       "Bash(git push *)"
     ]
   }

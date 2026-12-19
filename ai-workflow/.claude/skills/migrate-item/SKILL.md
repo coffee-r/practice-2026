@@ -28,7 +28,8 @@ description: 移行の AI の仕事を1件だけ進める（判断の反映、�
 7. 終わったら、やったことを3行以内で伝える。
 
 ## しないこと
-- `docs/standards/` の編集、push、ブランチの切り替え
+- push、ブランチの切り替え
+- 保護ファイル（`contracts/policies.json` の `protected`）を仕事の変更に混ぜること。変えるなら AGENTS.md の「保護ファイル」のとおり、その変更だけを別にコミットする（提案になり、人間が /decide で通す）
 - 対象以外の仕事、承認されていない proposed の差分の実装
 - `golden.json` の手での編集（採取は golden コマンド）
 - 判断の記録（decision の値）を書き換えること。それは人間の /decide だけ

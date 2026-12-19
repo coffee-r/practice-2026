@@ -41,6 +41,7 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import proposals
 from ea import ROOT
 
 STATE = None  # shared_state_dir() の結果（main で決める）
@@ -112,10 +113,14 @@ _integrate_lock = threading.Lock()
 def integrate(quiet=False):
     """loop/w* のコミットのうち、主ツリーのブランチにまだないもの（パッチで比べる）を順に cherry-pick する。
     衝突したらそのブランチの残りを捨てる（worker は次の1件で主ツリーの先頭から始め直し、同じ仕事はまた導かれる）。
-    主ツリーに未コミットの変更（docs/standards と未追跡のファイルは除く）があれば取り込まない。"""
+    保護ファイル（contracts/policies.json の protected）を変えたコミットは、その部分を提案として止め、
+    残りだけを取り込む（scripts/proposals.py。人間が /decide で通す）。
+    主ツリーに未コミットの変更（保護ファイルと未追跡のファイルは除く。人間が書きかけでよい）があれば取り込まない。"""
     with _integrate_lock, open(STATE / "integrate.lock", "w") as lk:
         fcntl.flock(lk, fcntl.LOCK_EX)
-        dirty = git("status", "--porcelain", "--untracked-files=no", "--", ".", ":!docs/standards").stdout.strip()
+        prot = proposals.protected()
+        dirty = "\n".join(l for l in git("status", "--porcelain", "--untracked-files=no", "--", ".").stdout.splitlines()
+                          if not proposals.is_protected(main_rel(l[3:].split(" -> ")[-1]), prot))
         if dirty:
             log("INTEGRATE: 主ツリーに未コミットの変更があるので取り込まない")
             return 0
@@ -125,12 +130,24 @@ def integrate(quiet=False):
         dropped_f = STATE / "loop" / "dropped.json"
         dropped = set(read_json(dropped_f, []) or [])
         for b in branches:
-            todo = [l[2:] for l in git("cherry", target, b).stdout.splitlines() if l.startswith("+ ")]
-            for c in todo:
+            for c in not_integrated(target, b):
                 if c in dropped:
                     break  # 前に衝突して捨てたもの（worker が次の1件でブランチを作り直すまで残っている）
                 if git("log", "-1", "--format=%s", c).stdout.startswith("WIP:"):
                     continue  # 途中の作業は取り込まない
+                paths = proposals.protected_paths(c, prot)
+                if paths:
+                    res = proposals.hold(c, paths, log=log)
+                    subj = git("log", "-1", "--format=%s", c).stdout.strip()
+                    if res == "conflict":
+                        dropped.add(c)
+                        write_json(dropped_f, sorted(dropped)[-200:])
+                        log(f"INTEGRATE: 衝突したので捨てた（保護ファイルの提案は残した）: {b} {c[:7]} {subj}")
+                        break
+                    if res == "taken":
+                        taken += 1
+                        log(f"INTEGRATE: 保護ファイルを除いて取り込んだ {b} {c[:7]} {subj}")
+                    continue
                 r = git("cherry-pick", "--allow-empty", c)
                 if r.returncode != 0:
                     if "nothing to commit" in r.stdout + r.stderr or "empty" in r.stdout + r.stderr:
@@ -147,6 +164,19 @@ def integrate(quiet=False):
         if not taken and not quiet:
             log("INTEGRATE: 取り込むものはない")
         return taken
+
+
+def main_rel(path: str) -> str:
+    """git status --porcelain のパス（リポジトリの先頭からの相対）を、プロジェクトからの相対にする。"""
+    path, pre = path.strip('"'), proposals.prefix()
+    return path[len(pre):] if path.startswith(pre) else path
+
+
+def not_integrated(target: str, branch: str) -> list:
+    """branch のコミットのうち target にまだないもの。保護ファイルを除いて取り込んだもの（パッチが変わるので
+    git cherry には残る）は済んだものとして数えない。"""
+    done = proposals.handled()
+    return [l[2:] for l in git("cherry", target, branch).stdout.splitlines() if l.startswith("+ ") and l[2:] not in done]
 
 
 # ---------- worker ----------
@@ -370,7 +400,7 @@ class Loop:
         self.release(i, key)
         # 自分のコミットがもう主ツリーにあれば結果を写す（別の worker の終わりの取り込みで入った場合も。
         # 写さないと主ツリーに古い FAIL が残り、済んだ仕事がまた配られる）
-        if not any(l.startswith("+ ") for l in git("cherry", main_branch(), f"loop/w{i}").stdout.splitlines()):
+        if not not_integrated(main_branch(), f"loop/w{i}"):
             self.sync_reports(i)
         log(f"w{i}: 終了 {key} rc={rc}" + (f"、{taken}件を取り込んだ" if taken else ""))
         return True

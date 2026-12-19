@@ -2,16 +2,22 @@
 
 ## ドキュメント（優先順位: docs/standards > AGENTS.md > docs/design）
 - docs/ は書き手でなく中身で分ける。人や AI が読んで判断に使う文章だけを置き、スクリプトやコンテナが読むデータは docs/ の外に置く。
-- `docs/standards/`: 基準。人間が書く。コーディングと移行のルールは `docs/standards/DEV_GUIDELINE.md`。編集しない。変えたいときは `tasks/inbox/` に起票する。
+- `docs/standards/`: 基準。コーディングと移行のルールは `docs/standards/DEV_GUIDELINE.md`。
 - `docs/design/`: 設計と運用の記録（全体の流れ、設計の検討、Oracle への持ち込み）。AI が書く。英語でもよい。
 - `AGENTS.md`: AI と人間が編集する。日本語で書く。
+
+## 保護ファイル（変えるには人間の承認が要る）
+- 一覧と理由は `contracts/policies.json` の `protected`（docs/standards、AGENTS.md、policies.json、clock.env、権限の設定など）。
+- AI が変えてよい。ただし取り込み（integrate）はその部分を main に入れず、提案（`PROP-<sha>`）として止める。status の判断待ちに出て、人間が `/decide` で通したものだけが入る。残りの変更は止めずに取り込む。
+- 変えるときは、仕事の変更と混ぜずに、その変更だけを `git commit -m "提案: <何を、なぜ>" -- <ファイル>` でコミットする（finish がコミットするのは契約、target、tasks/inbox だけ。コミットしないと WIP に残り、提案にならない）。理由はコミットの本文に書く（/decide で人間に見せる）。
+- 提案のあいだも、ほかの作業は今の中身（main）の規則で進める。
 - `.md` では強調文字（`**`）を使わない。
 - 人間に読ませる文章は短くする。人間向けは `scripts/migrate.sh status` の出力と、問い（`tasks/inbox/`）の `---` より上だけ。経緯や調査は `---` より下に書く。
 
 ## 分担（推論の要るものは AI、要らないものは sh）
 - AI: シナリオを書く、実装する、テストを書く、生き残った変異体を殺す、判断の材料をまとめる。
 - sh: ループ（`scripts/migrate.sh start`）が仕事を契約と git から導いて1件1セッションで AI を起こし、取り込む。夜間（`scripts/nightly.sh`）はゴールデンの採取と全スライスのフル検証だけ。
-- 人間: `scripts/migrate.sh status` を見て、スキル `/decide` で答える。それ以外は読まなくてよい。
+- 人間: `scripts/migrate.sh status` を見て、スキル `/decide` で答える（差分、問い、保護ファイルの提案）。それ以外は読まなくてよい。
 - 長い処理（採取、フルのミューテーション）を AI のセッションで待たない。夜間に任せて、次の作業に移る。
 - 全体の流れと理由は `docs/design/WORKFLOW.md`。
 
@@ -29,8 +35,9 @@
 - 却下されたら `divergences.json` から記録を消し、シナリオを `strict` に戻す。
 
 ## AI が決めてよい範囲
-- 外から見える出力（HTTP のステータス、ヘッダー、本文、DB の副作用）を変えないもの: 内部構造、テスト、スクリプト、AGENTS.md と docs/design の運用の細部。
-- それ以外（判断が分かれる出力の変更、golden が見ていない画面、バッチ、メール、`docs/standards/` の変更）は `tasks/inbox/` に問いを書く。
+- 外から見える出力（HTTP のステータス、ヘッダー、本文、DB の副作用）を変えないもの: 内部構造、テスト、スクリプト、docs/design の運用の細部。
+- 保護ファイルの変更は差分を作って提案にする（上の「保護ファイル」）。問いを起票しなくてよい。
+- それ以外（判断が分かれる出力の変更、golden が見ていない画面、バッチ、メール）は `tasks/inbox/` に問いを書く。
 
 ## 問い（tasks/inbox/）
 - AI の仕事の一覧はファイルにしない。毎回 `scripts/migrate.sh next` が契約（`contracts/slices/`）と検証の結果から導く。

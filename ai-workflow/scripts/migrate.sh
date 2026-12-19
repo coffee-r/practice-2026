@@ -35,9 +35,10 @@ AI が使う:
   replay <slice> <scenario> legacy と target でシナリオを再生して並べる（DB を初期化する）
   mutate <slice>            変異をすべて流す（check --full と同じ）
   verify-all [--mutation off|diff|full]       全スライスを検証して集計する
-  decide <ID> <a|b> [補足]  判断を記録する（/decide が呼ぶ）。ID は DIV-S06-03 など
+  decide <ID> <a|b> [補足]  判断を記録する（/decide が呼ぶ）。ID は DIV-S06-03、保護ファイルの提案は PROP-<sha>
   decide --policy <文>      方針を記録する（contracts/policies.json）
-  integrate                 worker のコミット（loop/w*）を主ツリーのブランチへ取り込む。衝突したら捨てる
+  integrate                 worker のコミット（loop/w*）を主ツリーのブランチへ取り込む。衝突したら捨てる。
+                            保護ファイルの変更は取り込まず提案（PROP-<sha>）にする
   release <item>            印を外す（ループの後片付け）
   night                     夜間の重い検証（採取と全スライスの full の変異。nightly.sh）
   usage [--days N] [--sessions]  1件ごとのトークンと読み込みをトランスクリプトから集計する
