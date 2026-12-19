@@ -53,7 +53,7 @@ from ea import HANDOFF_REL, ROOT, SHARED, resolve_slices
 
 STATE = None  # shared_state_dir() の結果（main で決める）
 LOG_DIR = ROOT / "var" / "drive"
-WORKER = 1  # worktree w1、スロット1
+MAX_WORKERS = 8  # worktree w1..w8、スロット1..8（9は手動検証用）
 WIP_MAX_AGE = 24 * 3600
 MAX_TAKES = 4  # 1回の drive で同じ仕事を取る上限（通ったのに状態に残り続ける仕事で回り続けないため）
 LIMIT_RE = re.compile(
@@ -66,6 +66,92 @@ GEMINI_MODELS = {
     "opus": "gemini-4-neon-high",
     "fable": "gemini-4-neon-xhigh",
 }
+_LOG_PREFIX = ""
+
+
+def item_kind(key: str) -> str:
+    part = key.split("/", 1)[1] if "/" in key else key
+    for p in ("decide-", "answer-", "rules-", "rescue-"):
+        if part.startswith(p):
+            return p.rstrip("-")
+    return part
+
+
+def fmt_dur(sec: float) -> str:
+    sec = max(0, int(round(sec)))
+    h, rem = divmod(sec, 3600)
+    m, s = divmod(rem, 60)
+    if h:
+        return f"{h}時間{m:02d}分"
+    return f"{m}分{s:02d}秒" if m else f"{s}秒"
+
+
+def estimate_duration(kind: str):
+    """過去の所要時間（durations.json）から中央値（秒）を返す。実績がなければ None。"""
+    data = read_json(STATE / "durations.json", {}) or {}
+    vals = data.get(kind) or data.get("_all") or []
+    if not vals:
+        return None
+    s = sorted(float(x) for x in vals)
+    return s[len(s) // 2]
+
+
+def record_duration(kind: str, seconds: float):
+    if seconds < 1:
+        return
+    p = STATE / "durations.json"
+    with open(STATE / "durations.lock", "w") as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        data = read_json(p, {}) or {}
+        for k in (kind, "_all"):
+            arr = list(data.get(k) or [])
+            arr.append(round(seconds, 1))
+            data[k] = arr[-20:]
+        write_json(p, data)
+
+
+def active_drives() -> list:
+    """生存中の全 z-drive の状態（drive-w*.json と旧 drive.json）。"""
+    out, seen = [], set()
+    files = sorted(STATE.glob("drive-w*.json")) + ([STATE / "drive.json"] if (STATE / "drive.json").exists() else [])
+    for f in files:
+        d = read_json(f)
+        if not isinstance(d, dict) or not pid_alive(d.get("pid")) or d["pid"] in seen:
+            continue
+        seen.add(d["pid"])
+        d = dict(d)
+        d.setdefault("worker", 1)
+        d["_file"] = f
+        out.append(d)
+    return out
+
+
+def busy_slices(exclude_pid: int) -> set:
+    """ほかの動作中 z-drive がいま処理しているスライス。"""
+    out = set()
+    for d in active_drives():
+        if d.get("pid") != exclude_pid and d.get("item"):
+            out.add(str(d["item"]).split("/")[0])
+    return out
+
+
+def acquire_worker():
+    """空いている worker 番号（1..MAX_WORKERS）のロックを取る。戻り値 (worker_id, [lock_files])。"""
+    for n in range(1, MAX_WORKERS + 1):
+        locks = []
+        try:
+            if n == 1:
+                old = open(STATE / "drive.lock", "w")
+                fcntl.flock(old, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                locks.append(old)
+            lk = open(STATE / f"drive-w{n}.lock", "w")
+            fcntl.flock(lk, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            locks.append(lk)
+            return n, locks
+        except OSError:
+            for f in locks:
+                f.close()
+    return None, []
 
 
 def git(*args, cwd=ROOT, check=False):
@@ -85,7 +171,7 @@ def main_dir() -> Path:
 
 
 def log(msg):
-    print(f"{datetime.now():%F %T} {msg}", flush=True)
+    print(f"{datetime.now():%F %T} {_LOG_PREFIX}{msg}", flush=True)
 
 
 def pid_alive(pid) -> bool:
@@ -202,10 +288,10 @@ def not_integrated(target: str, branch: str) -> list:
 # ---------- worker ----------
 
 class Worker:
-    """1件1セッションで AI CLI（claude -p または agy -p）を起こす。worktree は var/worktrees/w1、スロット1。"""
+    """1件1セッションで AI CLI（claude -p または agy -p）を起こす。worktree は var/worktrees/w<N>、スロット<N>。"""
 
-    def __init__(self, provider: str = "claude"):
-        self.i = WORKER
+    def __init__(self, worker_id: int = 1, provider: str = "claude"):
+        self.i = worker_id
         self.provider = provider
         self.main = main_dir()
         self.proc = None
@@ -366,7 +452,7 @@ class Worker:
             return f"[{name}] {detail}"
         return f"[{name}]"
 
-    def _run_session(self, cmd, logf: Path, key: str, timeout: int, stream: bool = False) -> int:
+    def _run_session(self, cmd, logf: Path, key: str, timeout: int, stream: bool = False, est=None) -> int:
         """セッションを実行する。フォアグラウンド（stream=True）は stream-json を読みながら端末へリアルタイム表示する。"""
         started = time.time()
         last_out = [started]
@@ -471,10 +557,12 @@ class Worker:
             def heartbeat():
                 while not done.wait(30):
                     if time.time() - last_out[0] >= 29:
-                        sec = int(time.time() - started)
-                        m, s = divmod(sec, 60)
-                        dur = f"{m}分{s:02d}秒" if m else f"{s}秒"
-                        log(f"  実行中 {key}（経過 {dur}）")
+                        elapsed = time.time() - started
+                        eta_s = ""
+                        if est:
+                            eta_t = datetime.fromtimestamp(started + est).strftime("%H:%M")
+                            eta_s = f" / 目安 {fmt_dur(est)}・終了予測 {eta_t}"
+                        log(f"  実行中 {key}（経過 {fmt_dur(elapsed)}{eta_s}）")
 
             t_pump = threading.Thread(target=pump, daemon=True)
             t_beat = threading.Thread(target=heartbeat, daemon=True)
@@ -521,19 +609,27 @@ class Worker:
         cmd = self.agent_cmd(out, prompt, stream=stream)
         (LOG_DIR / "sessions").mkdir(parents=True, exist_ok=True)
         logf = LOG_DIR / "sessions" / f"{datetime.now():%Y%m%d-%H%M%S}-{key.replace('/', '__')}.log"
-        log(f"着手 {key}（{self.provider}: {' '.join(shlex.quote(a) for a in cmd[3:])}）")
+        kind = item_kind(key)
+        est = estimate_duration(kind)
+        eta_ts = (time.time() + est) if est else None
+        eta_msg = f"（目安 {fmt_dur(est)}・終了予測 {datetime.fromtimestamp(eta_ts):%H:%M}）" if eta_ts else ""
+        log(f"着手 {key}（{self.provider}: {' '.join(shlex.quote(a) for a in cmd[3:])}）{eta_msg}")
         if stream:
             log(f"  ログ: {logf.relative_to(ROOT)}")
         if on_start:
-            on_start(key, logf, base)
+            on_start(key, logf, base, eta_ts)
         timeout = int(os.environ.get("EA_ITEM_TIMEOUT", "1800"))
-        rc = self._run_session(cmd, logf, key, timeout, stream=stream)
+        t0 = time.time()
+        rc = self._run_session(cmd, logf, key, timeout, stream=stream, est=est)
+        elapsed = time.time() - t0
         text = logf.read_text(errors="replace")
         limited = rc != 0 and LIMIT_RE.search(text[-4000:]) is not None
         if limited or self.stopping:
             undo_attempt(key)  # 止めたセッションの試行は数えない
             self.save_wip(key)
             return ("limited" if limited else "stopped"), key
+        if rc == 0:
+            record_duration(kind, elapsed)
         self.commit_questions(key)
         # 印は取り込みのあとで外す
         self.save_wip(key, release=False)  # finish まで行かなかった変更があれば WIP に
@@ -542,7 +638,7 @@ class Worker:
         left = not_integrated(main_branch(), f"loop/w{self.i}")
         if not left:
             self.sync_reports()
-        log(f"終了 {key} rc={rc}" + (f"、{taken}件を取り込んだ" if taken else ""))
+        log(f"終了 {key} rc={rc}（{fmt_dur(elapsed)}）" + (f"、{taken}件を取り込んだ" if taken else ""))
         if left and main_dirty():
             return "unintegrated", key
         return "done", key
@@ -624,23 +720,24 @@ def register(controller: Path) -> str:
 
 
 def cmd_drive(args):
-    if "--stop" in args:
-        return drive_stop()
+    global _LOG_PREFIX
+    stop_arg = next((a for a in args if a == "--stop" or a.startswith("--stop=")), None)
+    if stop_arg is not None:
+        target = stop_arg.split("=", 1)[1] if "=" in stop_arg else None
+        return drive_stop(target)
     spec, tmo = opt(args, "--slices"), opt(args, "--timeout")
     if not spec or not tmo:
         sys.exit("使い方: z-drive.sh --slices=<コントローラー,...> --timeout=<3h|90m> [--provider=claude|gemini] [--background]\n"
-                 "       z-drive.sh --stop")
+                 "       z-drive.sh --stop[=pid|wN]")
     prov_raw = (opt(args, "--provider") or "claude").lower()
     provider = PROVIDERS.get(prov_raw)
     if not provider:
         sys.exit(f"DRIVE: --provider は claude か gemini（指定: {prov_raw}）")
     timeout = parse_duration(tmo)
-    lk = open(STATE / "drive.lock", "w")
-    try:
-        fcntl.flock(lk, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        st = read_json(STATE / "drive.json", {}) or {}
-        sys.exit(f"DRIVE: もう動いている（pid {st.get('pid')}）。止めるなら z-drive.sh --stop")
+    worker_id, _locks = acquire_worker()
+    if worker_id is None:
+        sys.exit(f"DRIVE: 空いているスロット（1..{MAX_WORKERS}）がない。止めるなら z-drive.sh --stop")
+    _LOG_PREFIX = f"[w{worker_id}] "
     if main_dirty():
         sys.exit("DRIVE: 主ツリーに未コミットの変更がある（取り込めないので始めない）。コミットするか戻してから流す")
 
@@ -653,20 +750,21 @@ def cmd_drive(args):
         if sid not in slices:
             slices.append(sid)
 
-    w = Worker(provider=provider)
+    w = Worker(worker_id=worker_id, provider=provider)
     deadline = time.time() + timeout
-    state_f = STATE / "drive.json"
-    state = {"pid": os.getpid(), "since": time.time(), "deadline": deadline, "slices": slices, "provider": provider, "item": None}
+    state_f = STATE / f"drive-w{worker_id}.json"
+    state = {"worker": worker_id, "pid": os.getpid(), "since": time.time(), "deadline": deadline,
+             "slices": slices, "provider": provider, "item": None}
     write_json(state_f, state)
 
-    def on_start(key, logf, _base):
-        state.update(item=key, log=str(logf.relative_to(ROOT)), item_since=time.time())
+    def on_start(key, logf, _base, eta_ts=None):
+        state.update(item=key, log=str(logf.relative_to(ROOT)), item_since=time.time(), eta=eta_ts)
         write_json(state_f, state)
 
     for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         signal.signal(sig, lambda *_: w.stop())
 
-    log(f"DRIVE: 開始 pid={os.getpid()} provider={provider} 終わり={datetime.fromtimestamp(deadline):%m-%d %H:%M} "
+    log(f"DRIVE: 開始 pid={os.getpid()} worker=w{worker_id} provider={provider} 終わり={datetime.fromtimestamp(deadline):%m-%d %H:%M} "
         f"スライス={', '.join(slices)}")
     results = {}
     end_reason = "指定したスライスを一巡した"
@@ -685,8 +783,11 @@ def cmd_drive(args):
                 if time.time() >= deadline:
                     end_reason = "時間切れ（--timeout）"
                     break
+                if s in busy_slices(os.getpid()):
+                    log(f"{s}: ほかの z-drive が実行中なので飛ばす")
+                    break
                 res, key = w.run_one(s, on_start)
-                state.update(item=None)
+                state.update(item=None, eta=None)
                 write_json(state_f, state)
                 if res == "none":
                     break
@@ -713,18 +814,25 @@ def cmd_drive(args):
         print(f"  {s}: セッション {results[s][0]} 件、{results[s][1] or '-'}")
 
 
-def drive_stop():
-    st = read_json(STATE / "drive.json", {}) or {}
-    pid = st.get("pid")
-    if not pid or not pid_alive(pid):
+def drive_stop(target=None):
+    running = active_drives()
+    if target:
+        t = target.lstrip("w")
+        running = [d for d in running if str(d.get("pid")) == target or str(d.get("worker")) == t]
+    if not running:
         print("DRIVE: 動いていない")
         return
-    os.kill(int(pid), signal.SIGTERM)
+    for d in running:
+        try:
+            os.kill(int(d["pid"]), signal.SIGTERM)
+        except OSError:
+            pass
     for _ in range(120):
-        if not pid_alive(pid):
+        if not any(pid_alive(d["pid"]) for d in running):
             break
         time.sleep(0.5)
-    print(f"DRIVE: 止めた（pid {pid}）。作業中だった変更は WIP に残り、次の drive が続きから始める")
+    stopped = ", ".join(f"w{d.get('worker', 1)} pid {d['pid']}" for d in running)
+    print(f"DRIVE: 止めた（{stopped}）。作業中だった変更は WIP に残り、次の drive が続きから始める")
 
 
 def cmd_commit(args):

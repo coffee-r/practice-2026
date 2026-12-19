@@ -126,6 +126,45 @@ def inbox_questions():
     return out
 
 
+def active_drives(state=None) -> list:
+    """生存中の全 z-drive の状態（drive-w*.json と旧 drive.json）。"""
+    state = state or shared_state_dir()
+    out, seen = [], set()
+    files = sorted(state.glob("drive-w*.json")) + ([state / "drive.json"] if (state / "drive.json").exists() else [])
+    for f in files:
+        try:
+            d = json.loads(f.read_text())
+        except (OSError, ValueError):
+            continue
+        if not isinstance(d, dict) or not pid_alive(d.get("pid")) or d["pid"] in seen:
+            continue
+        seen.add(d["pid"])
+        d = dict(d)
+        d.setdefault("worker", 1)
+        out.append(d)
+    return out
+
+
+def active_mutate(state=None):
+    state = state or shared_state_dir()
+    try:
+        mj = json.loads((state / "mutate.json").read_text())
+        if isinstance(mj, dict) and pid_alive(mj.get("pid")):
+            return mj
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def item_stage_index(item_key: str) -> int:
+    part = item_key.split("/", 1)[1] if "/" in item_key else item_key
+    if part in ("scenario", "cover"):
+        return stages.SCENARIO
+    if part == "review":
+        return stages.REVIEW
+    return stages.IMPL
+
+
 def status(args):
     """z-status: 進捗の表（board）と、動いているもの、判断待ちの件数だけ。"""
     pending, _, rows, questions = collect()
@@ -134,20 +173,18 @@ def status(args):
         return
     state = shared_state_dir()
     print()
-    try:
-        d = json.loads((state / "drive.json").read_text())
-        if pid_alive(d.get("pid")):
-            now = f"。いま {d['item']}（{d.get('log', '')}）" if d.get("item") else ""
-            prov = f"、{d['provider']}" if d.get("provider") else ""
-            print(f"z-drive: 動作中（pid {d['pid']}{prov}、{datetime.fromtimestamp(d['deadline']):%m-%d %H:%M} まで）{now}")
-    except (OSError, ValueError, KeyError):
-        pass
-    try:
-        mj = json.loads((state / "mutate.json").read_text())
-        if pid_alive(mj.get("pid")):
-            print(f"z-golden-mutate: 動作中（{mj['slice']} を {ago(mj['since'])}から）")
-    except (OSError, ValueError, KeyError):
-        pass
+    for d in active_drives(state):
+        now = ""
+        if d.get("item"):
+            eta = f"、終了予測 {datetime.fromtimestamp(d['eta']):%H:%M}" if d.get("eta") else ""
+            now = f"。いま {d['item']}（{d.get('log', '')}{eta}）"
+        prov = f"、{d['provider']}" if d.get("provider") else ""
+        w = f"w{d.get('worker', 1)} " if d.get("worker") else ""
+        print(f"z-drive({w.strip()}): 動作中（pid {d['pid']}{prov}、{datetime.fromtimestamp(d['deadline']):%m-%d %H:%M} まで）{now}")
+    mj = active_mutate(state)
+    if mj:
+        eta = f"、終了予測 {datetime.fromtimestamp(mj['eta']):%H:%M}" if mj.get("eta") else ""
+        print(f"z-golden-mutate: 動作中（{mj['slice']} を {ago(mj['since'])}から{eta}）")
     n = len(pending) + len(questions) + len(proposals.listing())
     if n:
         print(f"判断待ち: {n}件 → /z-decide")
@@ -926,15 +963,36 @@ def next_steps(rows=None) -> dict:
 
 
 def board(args, rows=None):
-    """スライスごとの5工程の状態（✓ 済、再 再実行が必要、空欄 未着手）と、右端に次に流すもの（next_steps）。
+    """スライスごとの5工程の状態（✓ 済、再 再実行が必要、実行中、空欄 未着手）と、右端に次に流すもの（next_steps）。
     既定は端末で揃えて見る形、--tsv は Excel に貼れる形。status もこの表を出す（rows を渡す）。"""
     if rows is None:
         rows = collect()[2]
     nxt = next_steps(rows)
+    state = shared_state_dir()
+    running_drive = {}
+    for d in active_drives(state):
+        if d.get("item"):
+            slc = str(d["item"]).split("/")[0]
+            running_drive[slc] = (item_stage_index(str(d["item"])), d.get("worker", 1))
+    mj = active_mutate(state)
+    running_mutate = mj.get("slice") if mj else None
     head = ["スライス"] + stages.STAGES + ["次"]
     table = [head]
     for r in rows:
-        table.append([r["slice"]] + r["state"]["stages"] + [nxt[r["slice"]]])
+        slc = r["slice"]
+        cells = list(r["state"]["stages"])
+        next_col = nxt[slc]
+        flags = []
+        if slc in running_drive:
+            idx, wid = running_drive[slc]
+            cells[idx] = "実行中"
+            flags.append(f"drive w{wid}")
+        if slc == running_mutate:
+            cells[stages.MUTATE] = "実行中"
+            flags.append("mutate")
+        if flags:
+            next_col = f"実行中({', '.join(flags)})"
+        table.append([slc] + cells + [next_col])
     if "--tsv" in args:
         for row in table:
             print("\t".join(row))

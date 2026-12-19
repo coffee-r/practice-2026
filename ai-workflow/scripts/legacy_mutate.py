@@ -30,6 +30,7 @@ import subprocess
 import sys
 import time
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 
 import mutation_gate
@@ -290,7 +291,10 @@ def full(slice_id, quiet=False):
             else:
                 surv.append(survivor(m, res))
             if not quiet and (n % 10 == 0 or n == len(ms)):
-                note(f"  {n}/{len(ms)}（殺した {killed}、生き残り {len(surv)}、{int(time.time() - t0)}秒）")
+                elapsed = time.time() - t0
+                rem = (elapsed / n) * (len(ms) - n) if n < len(ms) else 0
+                eta = f"、残り約{int(rem)}秒・終了予測 {datetime.fromtimestamp(time.time() + rem):%H:%M}" if rem >= 1 else ""
+                note(f"  {n}/{len(ms)}（殺した {killed}、生き残り {len(surv)}、{int(elapsed)}秒経過{eta}）")
     rec = {"version": VERSION, "legacy_hash": legacy_hash(tg), "scenarios_hash": scenarios_hash(meta["scenarios"]),
            "at": time.time(), "seconds": round(time.time() - t0), "total": len(ms), "killed": killed,
            "unstable": sorted(unstable), "survivors": surv}
@@ -331,7 +335,10 @@ def recheck(slice_id):
             else:
                 surv.append(survivor(m, res))
             if idx % 10 == 0 or idx == len(before):
-                note(f"  recheck {idx}/{len(before)}（新しく殺した {newly}、残り {len(surv)}、{int(time.time() - t0)}秒）")
+                elapsed = time.time() - t0
+                rem = (elapsed / idx) * (len(before) - idx) if idx < len(before) else 0
+                eta = f"、残り約{int(rem)}秒・終了予測 {datetime.fromtimestamp(time.time() + rem):%H:%M}" if rem >= 1 else ""
+                note(f"  recheck {idx}/{len(before)}（新しく殺した {newly}、残り {len(surv)}、{int(elapsed)}秒経過{eta}）")
     rec.update({"scenarios_hash": scenarios_hash(meta["scenarios"]), "unstable": sorted(unstable), "survivors": surv,
                 "killed": rec["killed"] + newly, "rechecked_at": time.time()})
     write_json(record_path(slice_id), rec)

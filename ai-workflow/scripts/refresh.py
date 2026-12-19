@@ -169,6 +169,12 @@ def mutate(args):
     state_f = shared_state_dir() / "mutate.json"
     done, left = [], []
     jobs = mutate_jobs(states(), only, force)
+    known = [x["mutation"]["seconds"] for x in jobs if (x.get("mutation") or {}).get("seconds")]
+    avg_sec = (sum(known) / len(known)) if known else 180
+    if jobs and sys.stdout.isatty():
+        total_est = sum(((x.get("mutation") or {}).get("seconds") or avg_sec) for x in jobs)
+        eta_all = datetime.fromtimestamp(time.time() + total_est).strftime("%H:%M")
+        note(f"MUTATE: 対象 {len(jobs)} スライス（目安 約{max(1, int(round(total_est / 60)))}分・全体終了予測 {eta_all}）")
     for n, x in enumerate(jobs):
         s = x["slice"]
         est = (x["mutation"] or {}).get("seconds") or 0
@@ -176,8 +182,11 @@ def mutate(args):
             left = [j["slice"] for j in jobs[n:]]
             note(f"MUTATE: {s} は前回 {est // 60} 分かかったので、終わりの時刻までに終わらない。ここで止める")
             break
-        note(f"MUTATE: {s}（前回 {est // 60} 分）")
-        write_json(state_f, {"slice": s, "since": time.time(), "pid": os.getpid()})
+        est_s = est or avg_sec
+        eta_ts = time.time() + est_s
+        prev_label = f"前回 {est // 60} 分" if est else f"初回・目安 約{max(1, int(round(avg_sec / 60)))} 分"
+        note(f"MUTATE: [{n + 1}/{len(jobs)}] {s}（{prev_label}・終了予測 {datetime.fromtimestamp(eta_ts):%H:%M}）")
+        write_json(state_f, {"slice": s, "since": time.time(), "pid": os.getpid(), "eta": eta_ts})
         r = run([sys.executable, str(ROOT / "scripts" / "legacy_mutate.py"), "full", s], None, log_dir / f"{s}.log",
                 stream=sys.stdout.isatty())
         line = next((l for l in r.stdout.splitlines() if l.startswith("LEGACY_MUTATION:")), None)

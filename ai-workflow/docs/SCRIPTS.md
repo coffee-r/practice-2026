@@ -26,7 +26,7 @@
 
 ## z-drive と z-golden-mutate の補足
 
-- z-drive は主ツリーに未コミットの変更（保護ファイルと未追跡を除く）があると始めない。作業は worktree（var/worktrees/w1、スロット1）でし、1件ごとに主ツリーのブランチへ取り込む。
+- z-drive は主ツリーに未コミットの変更（保護ファイルと未追跡を除く）があると始めない。別コマンドで複数本を同時に流せる（空いている worktree `var/worktrees/w1..w8`・スロット 1..8 を自動確保し、他が実行中のスライスは飛ばす）。1件ごとに主ツリーのブランチへ取り込む。止めるのは `--stop`（全件）または `--stop=w2` / `--stop=<pid>`。
 - z-drive のログ: var/drive/drive.log（`--background`）、セッションごとは var/drive/sessions/。環境変数: `EA_ITEM_TIMEOUT`（1件の上限、既定1800秒）、`CLAUDE_SETTINGS`（z-drive にだけ足す設定）、`CLAUDE_ARGS`、`AGY_BIN` / `AGY_SETTINGS` / `AGY_ARGS`（`--provider=gemini` のとき）。
 - z-golden-mutate は変異用の legacy コンテナ（採取用と別の compose プロジェクト: 全体用 18085、流し直し用 18086。OPcache 無効）で流すため、z-drive と同時に動かせる。ログ: var/drive/mutate.log、スライスごとは var/reports/refresh/<日付>/。`EA_NOTIFY_CMD` に結果の1行を渡せる。
 - cron に登録するときは先頭で PATH（claude と docker のあるディレクトリ）を書く。登録は人間がする。
