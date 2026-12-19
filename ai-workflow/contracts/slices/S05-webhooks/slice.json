@@ -59,6 +59,24 @@
       "mode": "strict"
     },
     {
+      "name": "list_invalid_query_array",
+      "method": "GET",
+      "path": "/api/v1/webhooks?q[]=a",
+      "auth": true,
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S05-05"
+    },
+    {
+      "name": "get_single_invalid_fields_array",
+      "method": "GET",
+      "path": "/api/v1/webhooks/1?fields[]=id",
+      "auth": true,
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S05-06"
+    },
+    {
       "name": "list_search_and_sort_name",
       "method": "GET",
       "path": "/api/v1/webhooks?q=Primary&sort=-id&fields=id,name,url,isSslVerified",

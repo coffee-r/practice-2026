@@ -51,6 +51,24 @@
       "mode": "strict"
     },
     {
+      "name": "list_invalid_query_array",
+      "method": "GET",
+      "path": "/api/v1/appointments?q[]=a",
+      "auth": true,
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S12-03"
+    },
+    {
+      "name": "get_single_invalid_fields_array",
+      "method": "GET",
+      "path": "/api/v1/appointments/1?fields[]=id",
+      "auth": true,
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S12-04"
+    },
+    {
       "name": "filter_by_date_provider_service",
       "method": "GET",
       "path": "/api/v1/appointments?date=2026-12-21&providerId=2&serviceId=1&customerId=3",

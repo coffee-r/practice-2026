@@ -58,6 +58,24 @@
       "mode": "strict"
     },
     {
+      "name": "list_invalid_query_array",
+      "method": "GET",
+      "path": "/api/v1/blocked_periods?q[]=a",
+      "auth": true,
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S04-04"
+    },
+    {
+      "name": "get_single_invalid_fields_array",
+      "method": "GET",
+      "path": "/api/v1/blocked_periods/1?fields[]=id",
+      "auth": true,
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S04-05"
+    },
+    {
       "name": "list_search_and_sort",
       "method": "GET",
       "path": "/api/v1/blocked_periods?q=Maint&sort=-start&fields=id,name,start,end",

@@ -47,6 +47,24 @@
       "mode": "strict"
     },
     {
+      "name": "list_invalid_query_array",
+      "method": "GET",
+      "path": "/api/v1/customers?q[]=a",
+      "auth": true,
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S06-04"
+    },
+    {
+      "name": "get_single_invalid_fields_array",
+      "method": "GET",
+      "path": "/api/v1/customers/4?fields[]=id",
+      "auth": true,
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S06-05"
+    },
+    {
       "name": "list_search_full_name",
       "method": "GET",
       "path": "/api/v1/customers?q=Alice%20Smith&fields=id,firstName,lastName,email",

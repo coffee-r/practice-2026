@@ -85,6 +85,24 @@
       "body": null,
       "mode": "diverged",
       "divergence_id": "DIV-S03-02"
+    },
+    {
+      "name": "list_invalid_query_array",
+      "method": "GET",
+      "path": "/api/v1/settings?q[]=a",
+      "auth": true,
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S03-03"
+    },
+    {
+      "name": "list_invalid_fields_array",
+      "method": "GET",
+      "path": "/api/v1/settings?fields[]=name",
+      "auth": true,
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S03-04"
     }
   ],
   "rules_version": "4ceb685ab6f3"

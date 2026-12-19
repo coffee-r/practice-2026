@@ -53,6 +53,24 @@
       "mode": "strict"
     },
     {
+      "name": "list_invalid_query_array",
+      "method": "GET",
+      "path": "/api/v1/secretaries?q[]=a",
+      "auth": true,
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S08-03"
+    },
+    {
+      "name": "get_single_invalid_fields_array",
+      "method": "GET",
+      "path": "/api/v1/secretaries/4?fields[]=id",
+      "auth": true,
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S08-04"
+    },
+    {
       "name": "list_search_secretary",
       "method": "GET",
       "path": "/api/v1/secretaries?q=Sara&fields=id,firstName,providers",

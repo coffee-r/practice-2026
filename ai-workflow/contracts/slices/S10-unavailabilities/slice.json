@@ -50,6 +50,24 @@
       "mode": "strict"
     },
     {
+      "name": "list_invalid_query_array",
+      "method": "GET",
+      "path": "/api/v1/unavailabilities?q[]=a",
+      "auth": true,
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S10-05"
+    },
+    {
+      "name": "get_single_invalid_fields_array",
+      "method": "GET",
+      "path": "/api/v1/unavailabilities/1?fields[]=id",
+      "auth": true,
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S10-06"
+    },
+    {
       "name": "list_search_unavailability",
       "method": "GET",
       "path": "/api/v1/unavailabilities?q=Dentist&fields=id,start,end,providerId,notes",
