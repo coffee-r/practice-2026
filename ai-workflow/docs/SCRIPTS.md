@@ -9,7 +9,7 @@
 |---|---|---|
 | 進捗を見る | `scripts/migrate/z-status.sh`（Excel へは `--tsv \| pbcopy`） | スライスごとの6工程（✓ 済、再 やり直し、空欄 未着手）と「次」の列。下に、動いている z-drive と z-golden-mutate、判断待ちの件数 |
 | AI に作業させる | `scripts/migrate/z-drive.sh --slices=<a,b,...> --timeout=<3h> [--background]` | 下の「z-drive」 |
-| 変異を流す | `scripts/migrate/z-golden-mutate.sh [--all] [--slices=...] [--until HH:MM] [--background]` | 下の「z-golden-mutate」 |
+| 変異を流す | `scripts/migrate/z-golden-mutate.sh [--recreate] [--slices=...] [--until HH:MM] [--background]` | 下の「z-golden-mutate」 |
 | 判断に答える | Claude Code で `/z-decide` | 申し送りの問い、差分、保護ファイルの提案を1件ずつ聞かれる |
 
 「次」の列: `z-drive`（AI の仕事がある）、`z-golden-mutate`（変異の待ち）、`/z-decide`（答え待ち。`/z-decide（中断）` はバグの問いでスライスを止めている）、`人間の番`（AI が上のモデルまで試して通せなかった）、`完了`。
@@ -45,7 +45,7 @@
 4 変異（ミューテーションの全体）を1スライスずつ流す。トークンは使わない。1スライスで1時間かかることもあるので夜に流す。
 
 - 既定: 3 実装が ✓、6 レビューが済んで直す指摘がなく、変異の結果がない（追加）か実装が変わったスライスだけ。順は結果の古い順。
-- `--all`: 結果が新しくても、3 実装が ✓ のスライスを全部流し直す（キャッシュを使わない）。
+- `--recreate`: 結果を作り直す。結果が新しくても、3 実装が ✓ のスライスを全部流し直す（キャッシュを使わない。レビューの済み具合も見ない）。`--slices` と合わせれば、そのスライスだけ作り直す。
 - `--slices`: そのスライスだけ（z-drive と同じ書き方）。
 - `--until HH:MM`: 前回かかった時間で見積もり、その時刻を過ぎそうなら次のスライスに入らない。続きは次の回。
 - 生き残りはここでは扱わない。殺すか理由を書く（許可リスト）のは z-drive の 5 finalize で、生き残りだけの流し直しは数秒で終わる。

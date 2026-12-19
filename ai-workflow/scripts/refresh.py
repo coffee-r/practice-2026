@@ -7,12 +7,12 @@
       採取した golden.json は、z-drive の取り込みと同じロックの下でコミットする。
       z-drive は仕事を取る前に毎回これを流す。--list は流さずに一覧だけ出す。
 
-  refresh.py mutate [--all] [--slices=<a,b,...>] [--until HH:MM]
+  refresh.py mutate [--recreate] [--slices=<a,b,...>] [--until HH:MM]
       4 変異（scripts/migrate/z-golden-mutate.sh の中身）: 3 実装が ✓ で、6 レビューが済んで直す指摘がなく、
       変異の結果がない、または実装が変わったスライスを、1スライスずつ full で流す。
       レビューの前のスライスは流さない（レビューで実装を直すと変異をやり直すことになるので）。
       長い（1スライスで1時間かかることもある）ので夜に流す。
-      --all: 結果が新しくても、3 実装が ✓ のスライスを全部流し直す（キャッシュを使わない。レビューの済み具合も見ない）。
+      --recreate: 結果を作り直す。結果が新しくても、3 実装が ✓ のスライスを全部流し直す（キャッシュを使わない。レビューの済み具合も見ない）。
       --slices: そのスライスだけ（legacy のコントローラー、スライスの名前、番号。scripts/ea.py の resolve_slices）。
       --until: その時刻を過ぎて終わりそうなら次のスライスに入らない（前回かかった時間で見積もる）。続きは次の回。
       生き残りは流さない。殺すか理由を書くのは z-drive の 5 finalize（生き残りだけの流し直しは数秒）。
@@ -137,7 +137,7 @@ def mutate_jobs(st, only=None, force=False):
 
 
 def mutate(args):
-    until, force, only = None, "--all" in args, []
+    until, force, only = None, "--recreate" in args, []
     for n, a in enumerate(args):
         if a == "--until" and n + 1 < len(args):
             until = parse_until(args[n + 1])

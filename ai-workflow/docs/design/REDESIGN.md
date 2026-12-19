@@ -443,7 +443,7 @@ fsync、synchronous_commit、full_page_writes をすべて off にして比べ�
 - 昼はトークンと人間の時間、夜は CPU の時間に分ける。人間は朝に判断と受け入れテスト、帰る前に `z-drive ... ; z-golden-mutate ...` を1行で流す。z-drive が usage limit か時間切れで終わると、残りの夜を変異が使う。
 - z-drive: スライスを legacy のコントローラーで明示し、その順に直列で進める。worker は1つ（worktree w1、スロット1）。先に `_shared` の仕事。次が変異（sh）になったスライス、答え待ちで中断したスライスは飛ばして次へ。`--timeout` を過ぎたら次の `claude -p` を起こさない。usage limit では待たずに終わる（待つと朝の人間の `/z-decide` の分まで使ってしまう）。
 - 採取は数秒なので z-drive の中で流す（止めると1スライスを通すのに z-drive が3回要る）。止めるのは変異の前だけ。
-- z-golden-mutate: 既定は結果の古いスライスだけ（追加も実装の変更も同じ扱い）、`--all` で全部流し直し、`--slices` で絞る。レビューの前のスライスは流さない。生き残りは扱わない（finalize は z-drive の AI の仕事）。
+- z-golden-mutate: 既定は結果の古いスライスだけ（追加も実装の変更も同じ扱い）、`--recreate` で作り直し（`--slices` と合わせればそのスライスだけ）、`--slices` で絞る。レビューの前のスライスは流さない。生き残りは扱わない（finalize は z-drive の AI の仕事）。
 - スライスの登録は z-drive が引き受ける。どのスライスの legacy_files にもないコントローラーを渡すと slice.json を作る。人間が slice.json を書く手順はなくした。
 - z-status の右端は「次に流すもの」（z-drive / z-golden-mutate / /z-decide / 人間の番 / 完了）。表を見れば、どの入口を使えばいいか分かる。
 

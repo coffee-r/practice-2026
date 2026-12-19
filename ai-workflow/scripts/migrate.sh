@@ -12,7 +12,7 @@ help_human() {
   scripts/migrate/z-status.sh [--tsv]       進捗の表（6工程と、次に流すもの）
   scripts/migrate/z-drive.sh --slices=<legacy のコントローラー,...> --timeout=<3h> [--background] | --stop
                                             AI の作業を、指定したスライスの順に直列で進める
-  scripts/migrate/z-golden-mutate.sh [--all] [--slices=...] [--until HH:MM] [--background]
+  scripts/migrate/z-golden-mutate.sh [--recreate] [--slices=...] [--until HH:MM] [--background]
                                             4 変異を待ちのスライスに流す（夜に）
   /z-decide                                 申し送りと差分の判断に答える
 このファイル（migrate.sh）は AI とスクリプトが使う部品。一覧は help --all。

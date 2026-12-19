@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # 4 変異（ミューテーションの全体）を、待ちのスライスに1つずつ流す。トークンは使わない。長いので夜に。
-# 使い方: scripts/migrate/z-golden-mutate.sh [--all] [--slices=<a,b,...>] [--until HH:MM] [--background]
+# 使い方: scripts/migrate/z-golden-mutate.sh [--recreate] [--slices=<a,b,...>] [--until HH:MM] [--background]
 #   既定      3 実装が ✓、6 レビューが済んで直す指摘がなく、変異の結果がない（追加）か実装が変わったスライスだけ
-#   --all     結果が新しくても、3 実装が ✓ のスライスを全部流し直す（キャッシュを使わない）
+#   --recreate  結果を作り直す。結果が新しくても、3 実装が ✓ のスライスを全部流し直す（キャッシュを使わない）。
+#               --slices と合わせれば、そのスライスだけ作り直す
 #   --slices  そのスライスだけ（legacy のコントローラー、スライスの名前、番号）
 #   --until   その時刻までに終わりそうにないスライスには入らない（前回かかった時間で見積もる）
 #   --background  裏で流す。ログは var/drive/mutate.log
