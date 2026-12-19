@@ -149,9 +149,9 @@
   ],
   "rules_version": "7b526c7ea11f",
   "rules_impact": {
-    "version": "4ceb685ab6f3",
-    "rule": "レガシーリプレイスメント留意 > 既存バグの扱い（現行が 500 を返す挙動は、4xx で弾くか内部情報の漏れを止める形なら AI の判断で修正して良い。成功させる形に変えるものは申し送りにする）",
-    "todo": "DIV-S05-01（?sort=action の 500→200、人間承認記録なし）は現行 500 を成功へ変える修正のため、既存バグの扱いに従い proposed に戻して申し送るか、4xx で弾く形に見直す（RFC 9457 対応は解消済み）。",
+    "version": "8526a58c1d5a",
+    "rule": "レガシー移行の注意点 > 既存バグの扱い: 現行が 500 を返す挙動は、4xx で弾くか内部情報の漏えいを防ぐ形なら AI の判断で修正してよい。成功レスポンスに変える場合は人間への確認事項として出す",
+    "todo": "DIV-S05-01（?sort=action の 500→200、rule も人間の承認の記録もない）は成功レスポンスへの変更なので、proposed に戻して確認事項を出すか、4xx で弾く形に見直す。",
     "where": "target/app/Http/Controllers/Api/V1/WebhookController.php:19; contracts/slices/S05-webhooks/divergences.json:2"
   }
 }
