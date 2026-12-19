@@ -1,10 +1,60 @@
 {
   "slice": "S19-admins-web",
-  "endpoints": [],
+  "endpoints": [
+    "/admins",
+    "/admins/search",
+    "/admins/store",
+    "/admins/find",
+    "/admins/update",
+    "/admins/destroy"
+  ],
   "legacy_files": [
     "Admins.php"
   ],
   "tests": [],
   "mutate": [],
-  "scenarios": []
+  "scenarios": [
+    {"name": "search_initial_default", "method": "POST", "path": "/admins/search", "auth": "session", "body": {}, "mode": "strict"},
+    {"name": "search_unauthenticated", "method": "POST", "path": "/admins/search", "auth": false, "body": {}, "mode": "strict"},
+    {"name": "search_keyword_not_string", "method": "POST", "path": "/admins/search", "auth": "session", "body": {"keyword": 123}, "mode": "strict"},
+
+    {"name": "store_unauthenticated", "method": "POST", "path": "/admins/store", "auth": false, "body": {"admin": {"first_name": "No", "last_name": "Auth", "email": "noauth@example.org", "settings": {"username": "noauth", "password": "password1"}}}, "mode": "strict"},
+    {"name": "store_missing_admin", "method": "POST", "path": "/admins/store", "auth": "session", "body": {}, "mode": "strict"},
+    {"name": "store_missing_settings", "method": "POST", "path": "/admins/store", "auth": "session", "body": {"admin": {"first_name": "No", "last_name": "Settings", "email": "nosettings@example.org"}}, "mode": "strict"},
+    {"name": "store_missing_last_name", "method": "POST", "path": "/admins/store", "auth": "session", "body": {"admin": {"first_name": "Half", "email": "half@example.org", "settings": {"username": "half_admin"}}}, "mode": "strict"},
+    {"name": "store_invalid_email", "method": "POST", "path": "/admins/store", "auth": "session", "body": {"admin": {"first_name": "Bad", "last_name": "Mail", "email": "not-an-email", "settings": {"username": "badmail_admin", "password": "password1"}}}, "mode": "strict"},
+    {"name": "store_duplicate_username_provider", "method": "POST", "path": "/admins/store", "auth": "session", "body": {"admin": {"first_name": "Dup", "last_name": "User", "email": "dup@example.org", "settings": {"username": "janedoe", "password": "password1"}}}, "mode": "strict"},
+    {"name": "store_password_too_short", "method": "POST", "path": "/admins/store", "auth": "session", "body": {"admin": {"first_name": "Short", "last_name": "Pass", "email": "short@example.org", "settings": {"username": "short_admin", "password": "abcdef"}}}, "mode": "strict"},
+    {"name": "store_password_missing", "method": "POST", "path": "/admins/store", "auth": "session", "body": {"admin": {"first_name": "No", "last_name": "Pass", "email": "nopass@example.org", "settings": {"username": "nopass_admin"}}}, "mode": "strict"},
+    {"name": "store_invalid_calendar_view", "method": "POST", "path": "/admins/store", "auth": "session", "body": {"admin": {"first_name": "Bad", "last_name": "View", "email": "badview@example.org", "settings": {"username": "badview_admin", "password": "password1", "calendar_view": "month"}}}, "mode": "strict"},
+    {"name": "store_duplicate_admin_email", "method": "POST", "path": "/admins/store", "auth": "session", "body": {"admin": {"first_name": "Dup", "last_name": "Mail", "email": "john@example.org", "settings": {"username": "dupmail_admin", "password": "password1"}}}, "mode": "strict"},
+    {"name": "store_admin_min_password", "method": "POST", "path": "/admins/store", "auth": "session", "body": {"admin": {"first_name": "Clara", "last_name": "Admin", "email": "clara@example.org", "phone_number": "+15550201", "timezone": "UTC", "language": "english", "settings": {"username": "clara_admin", "password": "abcdefg", "notifications": true, "calendar_view": "table"}}}, "mode": "strict"},
+    {"name": "store_admin_all_fields", "method": "POST", "path": "/admins/store", "auth": "session", "body": {"admin": {"first_name": "Bob", "last_name": "Zeta", "email": "bob@example.org", "mobile_number": "+15559999", "phone_number": "+15550202", "address": "1 Main St", "city": "Tokyo", "state": "Kanto", "zip_code": "100-0001", "notes": "night shift", "timezone": "Asia/Tokyo", "language": "japanese", "ldap_dn": "cn=bob,dc=example,dc=org", "settings": {"username": "bob_admin", "password": "password1", "notifications": false, "calendar_view": "default"}}}, "mode": "strict"},
+    {"name": "store_ignores_unknown_fields_provider_email", "method": "POST", "path": "/admins/store", "auth": "session", "body": {"admin": {"first_name": "Eve", "last_name": "Extra", "email": "jane@example.org", "id_roles": 3, "create_datetime": "2000-01-01 00:00:00", "timezone": "UTC", "language": "english", "settings": {"username": "eve_admin", "password": "password1", "salt": "fixedsalt", "google_token": "tok", "sync_past_days": 99}}}, "mode": "strict"},
+
+    {"name": "find_ignored_fields_admin", "method": "GET", "path": "/admins/find?admin_id=6", "auth": "session", "body": null, "mode": "strict"},
+    {"name": "find_provider_id", "method": "GET", "path": "/admins/find?admin_id=2", "auth": "session", "body": null, "mode": "strict"},
+    {"name": "find_not_found", "method": "GET", "path": "/admins/find?admin_id=999", "auth": "session", "body": null, "mode": "strict"},
+    {"name": "find_non_numeric_id", "method": "GET", "path": "/admins/find?admin_id=abc", "auth": "session", "body": null, "mode": "strict"},
+    {"name": "find_zero_id", "method": "GET", "path": "/admins/find?admin_id=0", "auth": "session", "body": null, "mode": "strict"},
+    {"name": "find_unauthenticated", "method": "GET", "path": "/admins/find?admin_id=1", "auth": false, "body": null, "mode": "strict"},
+
+    {"name": "update_unauthenticated", "method": "POST", "path": "/admins/update", "auth": false, "body": {"admin": {"id": 4, "first_name": "Clara", "last_name": "Hacked", "email": "clara@example.org", "settings": {"username": "clara_admin"}}}, "mode": "strict"},
+    {"name": "update_admin", "method": "POST", "path": "/admins/update", "auth": "session", "body": {"admin": {"id": 4, "first_name": "Clara", "last_name": "Updated", "email": "clara@example.org", "phone_number": "+15550299", "timezone": "Europe/Berlin", "language": "german", "settings": {"username": "clara_admin", "notifications": false, "calendar_view": "default"}}}, "mode": "strict"},
+    {"name": "update_non_admin_id", "method": "POST", "path": "/admins/update", "auth": "session", "body": {"admin": {"id": 2, "first_name": "Jane", "last_name": "Admin", "email": "jane@example.org", "settings": {"username": "janedoe"}}}, "mode": "strict"},
+    {"name": "update_duplicate_email", "method": "POST", "path": "/admins/update", "auth": "session", "body": {"admin": {"id": 4, "first_name": "Clara", "last_name": "Updated", "email": "bob@example.org", "settings": {"username": "clara_admin"}}}, "mode": "strict"},
+    {"name": "update_duplicate_username", "method": "POST", "path": "/admins/update", "auth": "session", "body": {"admin": {"id": 4, "first_name": "Clara", "last_name": "Updated", "email": "clara@example.org", "settings": {"username": "bob_admin"}}}, "mode": "strict"},
+
+    {"name": "search_keyword_full_name", "method": "POST", "path": "/admins/search", "auth": "session", "body": {"keyword": "Clara Updated"}, "mode": "strict"},
+    {"name": "search_order_multiple_columns", "method": "POST", "path": "/admins/search", "auth": "session", "body": {"order_by": "language ASC, id DESC"}, "mode": "strict"},
+    {"name": "search_limit_zero_offset_negative", "method": "POST", "path": "/admins/search", "auth": "session", "body": {"order_by": "id DESC", "limit": 0, "offset": -3}, "mode": "strict"},
+
+    {"name": "destroy_unauthenticated", "method": "POST", "path": "/admins/destroy", "auth": false, "body": {"admin_id": 4}, "mode": "strict"},
+    {"name": "destroy_self", "method": "POST", "path": "/admins/destroy", "auth": "session", "body": {"admin_id": 1}, "mode": "strict"},
+    {"name": "destroy_admin", "method": "POST", "path": "/admins/destroy", "auth": "session", "body": {"admin_id": 5}, "mode": "strict"},
+    {"name": "destroy_admin_string_id", "method": "POST", "path": "/admins/destroy", "auth": "session", "body": {"admin_id": "4"}, "mode": "strict"},
+    {"name": "destroy_admin_last_other", "method": "POST", "path": "/admins/destroy", "auth": "session", "body": {"admin_id": 6}, "mode": "strict"},
+    {"name": "destroy_last_admin_guard", "method": "POST", "path": "/admins/destroy", "auth": "session", "body": {"admin_id": 2}, "mode": "strict"}
+  ],
+  "rules_version": "4ceb685ab6f3"
 }

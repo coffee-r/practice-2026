@@ -1,0 +1,565 @@
+{
+  "scenarios_hash": "1095aa43aa245398",
+  "snapshots": {
+    "search_initial_default": {
+      "status": 200,
+      "body": [
+        {
+          "id": 1,
+          "create_datetime": "2026-12-19 12:00:00",
+          "update_datetime": "2026-12-19 12:00:00",
+          "first_name": "John",
+          "last_name": "Doe",
+          "email": "john@example.org",
+          "mobile_number": null,
+          "phone_number": "+10000000000",
+          "address": null,
+          "city": null,
+          "state": null,
+          "zip_code": null,
+          "notes": null,
+          "timezone": "UTC",
+          "language": "english",
+          "custom_field_1": null,
+          "custom_field_2": null,
+          "custom_field_3": null,
+          "custom_field_4": null,
+          "custom_field_5": null,
+          "is_private": "0",
+          "ldap_dn": null,
+          "id_roles": 1,
+          "settings": {
+            "username": "administrator",
+            "working_plan": null,
+            "working_plan_exceptions": null,
+            "notifications": "1",
+            "google_sync": null,
+            "google_calendar": null,
+            "caldav_sync": "0",
+            "caldav_url": null,
+            "sync_past_days": "30",
+            "sync_future_days": "90",
+            "calendar_view": "default"
+          }
+        }
+      ]
+    },
+    "search_unauthenticated": {
+      "status": 403,
+      "body": "\n<!doctype html>\n<html lang=\"en\" style=\"\n    height: 100%;\n\">\n<head>\n    <meta charset=\"utf-8\">\n    <meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1, user-scalable=no\">\n    <link rel=\"icon\" type=\"image/x-icon\" href=\"assets/img/favicon.ico\">\n    <title>Error | Easy!Appointments</title>\n    <style>\n        #error-container {\n            background: #ffffff;\n            min-width: 450px;\n            max-width: 600px;\n            margin: auto;\n            border: 1px solid #D0D0D0;\n            font: 13px/20px normal Helvetica, Arial, sans-serif;\n            color: #4F5155;\n        }\n\n        #error-container a {\n            color: #003399;\n            background-color: transparent;\n            font-weight: normal;\n        }\n\n        #error-container h1 {\n            color: #444;\n            background-color: transparent;\n            border-bottom: 1px solid #D0D0D0;\n            font-size: 19px;\n            font-weight: normal;\n            margin: 0 0 14px 0;\n            padding: 20px;\n        }\n\n        #error-container code {\n            font-family: Consolas, Monaco, Courier New, Courier, monospace;\n            font-size: 12px;\n            background-color: #f9f9f9;\n            border: 1px solid #D0D0D0;\n            color: #002166;\n            display: block;\n            margin: 14px 0 14px 0;\n            padding: 20px;\n        }\n\n        #error-container p {\n            margin: 20px;\n        }\n    </style>\n</head>\n<body style=\"\n    height: 100%;\n    padding: 0;\n    margin: 0;\n    display: flex;\n    background: #f5f8fa;\n\">\n<div id=\"error-container\">\n    <h1>\n        An Error Was Encountered    </h1>\n\n    <p>The action you have requested is not allowed.</p>\n    <p>\n        <small>\n            Powered by\n            <a href=\"https://easyappointments.org\">Easy!Appointments</a>\n        </small>\n    </p>\n</div>\n</body>\n</html>\n"
+    },
+    "search_keyword_not_string": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "Request parameter 'keyword' must be of type string."
+      }
+    },
+    "store_unauthenticated": {
+      "status": 403,
+      "body": "\n<!doctype html>\n<html lang=\"en\" style=\"\n    height: 100%;\n\">\n<head>\n    <meta charset=\"utf-8\">\n    <meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1, user-scalable=no\">\n    <link rel=\"icon\" type=\"image/x-icon\" href=\"assets/img/favicon.ico\">\n    <title>Error | Easy!Appointments</title>\n    <style>\n        #error-container {\n            background: #ffffff;\n            min-width: 450px;\n            max-width: 600px;\n            margin: auto;\n            border: 1px solid #D0D0D0;\n            font: 13px/20px normal Helvetica, Arial, sans-serif;\n            color: #4F5155;\n        }\n\n        #error-container a {\n            color: #003399;\n            background-color: transparent;\n            font-weight: normal;\n        }\n\n        #error-container h1 {\n            color: #444;\n            background-color: transparent;\n            border-bottom: 1px solid #D0D0D0;\n            font-size: 19px;\n            font-weight: normal;\n            margin: 0 0 14px 0;\n            padding: 20px;\n        }\n\n        #error-container code {\n            font-family: Consolas, Monaco, Courier New, Courier, monospace;\n            font-size: 12px;\n            background-color: #f9f9f9;\n            border: 1px solid #D0D0D0;\n            color: #002166;\n            display: block;\n            margin: 14px 0 14px 0;\n            padding: 20px;\n        }\n\n        #error-container p {\n            margin: 20px;\n        }\n    </style>\n</head>\n<body style=\"\n    height: 100%;\n    padding: 0;\n    margin: 0;\n    display: flex;\n    background: #f5f8fa;\n\">\n<div id=\"error-container\">\n    <h1>\n        An Error Was Encountered    </h1>\n\n    <p>The action you have requested is not allowed.</p>\n    <p>\n        <small>\n            Powered by\n            <a href=\"https://easyappointments.org\">Easy!Appointments</a>\n        </small>\n    </p>\n</div>\n</body>\n</html>\n"
+    },
+    "store_missing_admin": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "Request parameter 'admin' is required and cannot be empty."
+      }
+    },
+    "store_missing_settings": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "An error occurred while processing your request. Please try again later."
+      }
+    },
+    "store_missing_last_name": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "Not all required fields are provided: Array\n(\n    [first_name] => Half\n    [email] => half@example.org\n    [settings] => Array\n        (\n            [username] => half_admin\n        )\n\n)\n"
+      }
+    },
+    "store_invalid_email": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "Invalid email address provided: not-an-email"
+      }
+    },
+    "store_duplicate_username_provider": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "The provided username is already in use, please use a different one."
+      }
+    },
+    "store_password_too_short": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "The admin password must be at least 7 characters long."
+      }
+    },
+    "store_password_missing": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "The admin password cannot be empty when inserting a new record."
+      }
+    },
+    "store_invalid_calendar_view": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "The provided calendar view is invalid: month"
+      }
+    },
+    "store_duplicate_admin_email": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "The provided email address is already in use, please use a different one."
+      }
+    },
+    "store_admin_min_password": {
+      "status": 200,
+      "body": {
+        "success": true,
+        "id": 4
+      }
+    },
+    "store_admin_all_fields": {
+      "status": 200,
+      "body": {
+        "success": true,
+        "id": 5
+      }
+    },
+    "store_ignores_unknown_fields_provider_email": {
+      "status": 200,
+      "body": {
+        "success": true,
+        "id": 6
+      }
+    },
+    "find_ignored_fields_admin": {
+      "status": 200,
+      "body": {
+        "id": 6,
+        "create_datetime": "2026-12-19 12:00:00",
+        "update_datetime": "2026-12-19 12:00:00",
+        "first_name": "Eve",
+        "last_name": "Extra",
+        "email": "jane@example.org",
+        "mobile_number": null,
+        "phone_number": null,
+        "address": null,
+        "city": null,
+        "state": null,
+        "zip_code": null,
+        "notes": null,
+        "timezone": "UTC",
+        "language": "english",
+        "custom_field_1": null,
+        "custom_field_2": null,
+        "custom_field_3": null,
+        "custom_field_4": null,
+        "custom_field_5": null,
+        "is_private": "0",
+        "ldap_dn": null,
+        "id_roles": 1,
+        "settings": {
+          "username": "eve_admin",
+          "working_plan": null,
+          "working_plan_exceptions": null,
+          "notifications": null,
+          "google_sync": null,
+          "google_calendar": null,
+          "caldav_sync": "0",
+          "caldav_url": null,
+          "sync_past_days": "30",
+          "sync_future_days": "90",
+          "calendar_view": "default"
+        }
+      }
+    },
+    "find_provider_id": {
+      "status": 200,
+      "body": {
+        "id": 2,
+        "create_datetime": "2026-12-19 12:00:00",
+        "update_datetime": "2026-12-19 12:00:00",
+        "first_name": "Jane",
+        "last_name": "Doe",
+        "email": "jane@example.org",
+        "mobile_number": null,
+        "phone_number": "+10000000000",
+        "address": null,
+        "city": null,
+        "state": null,
+        "zip_code": null,
+        "notes": null,
+        "timezone": "UTC",
+        "language": "english",
+        "custom_field_1": null,
+        "custom_field_2": null,
+        "custom_field_3": null,
+        "custom_field_4": null,
+        "custom_field_5": null,
+        "is_private": "0",
+        "ldap_dn": null,
+        "id_roles": 2,
+        "settings": {
+          "username": "janedoe",
+          "working_plan": "{\"monday\":{\"start\":\"09:00\",\"end\":\"18:00\",\"breaks\":[{\"start\":\"14:30\",\"end\":\"15:00\"}]},\"tuesday\":{\"start\":\"09:00\",\"end\":\"18:00\",\"breaks\":[{\"start\":\"14:30\",\"end\":\"15:00\"}]},\"wednesday\":{\"start\":\"09:00\",\"end\":\"18:00\",\"breaks\":[{\"start\":\"14:30\",\"end\":\"15:00\"}]},\"thursday\":{\"start\":\"09:00\",\"end\":\"18:00\",\"breaks\":[{\"start\":\"14:30\",\"end\":\"15:00\"}]},\"friday\":{\"start\":\"09:00\",\"end\":\"18:00\",\"breaks\":[{\"start\":\"14:30\",\"end\":\"15:00\"}]},\"saturday\":{\"start\":\"09:00\",\"end\":\"18:00\",\"breaks\":[{\"start\":\"14:30\",\"end\":\"15:00\"}]},\"sunday\":{\"start\":\"09:00\",\"end\":\"18:00\",\"breaks\":[{\"start\":\"14:30\",\"end\":\"15:00\"}]}}",
+          "working_plan_exceptions": null,
+          "notifications": "1",
+          "google_sync": "0",
+          "google_calendar": null,
+          "caldav_sync": "0",
+          "caldav_url": null,
+          "sync_past_days": "30",
+          "sync_future_days": "90",
+          "calendar_view": "default"
+        }
+      }
+    },
+    "find_not_found": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "The provided admin ID was not found in the database: 999"
+      }
+    },
+    "find_non_numeric_id": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "Request parameter 'admin_id' must be of type numeric."
+      }
+    },
+    "find_zero_id": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "Invalid admin ID provided."
+      }
+    },
+    "find_unauthenticated": {
+      "status": 403,
+      "body": "\n<!doctype html>\n<html lang=\"en\" style=\"\n    height: 100%;\n\">\n<head>\n    <meta charset=\"utf-8\">\n    <meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1, user-scalable=no\">\n    <link rel=\"icon\" type=\"image/x-icon\" href=\"http://localhost:18080/assets/img/favicon.ico?TSJ83-475\">\n    <title>Error | Easy!Appointments</title>\n    <style>\n        #error-container {\n            background: #ffffff;\n            min-width: 450px;\n            max-width: 600px;\n            margin: auto;\n            border: 1px solid #D0D0D0;\n            font: 13px/20px normal Helvetica, Arial, sans-serif;\n            color: #4F5155;\n        }\n\n        #error-container a {\n            color: #003399;\n            background-color: transparent;\n            font-weight: normal;\n        }\n\n        #error-container h1 {\n            color: #444;\n            background-color: transparent;\n            border-bottom: 1px solid #D0D0D0;\n            font-size: 19px;\n            font-weight: normal;\n            margin: 0 0 14px 0;\n            padding: 20px;\n        }\n\n        #error-container code {\n            font-family: Consolas, Monaco, Courier New, Courier, monospace;\n            font-size: 12px;\n            background-color: #f9f9f9;\n            border: 1px solid #D0D0D0;\n            color: #002166;\n            display: block;\n            margin: 14px 0 14px 0;\n            padding: 20px;\n        }\n\n        #error-container p {\n            margin: 20px;\n        }\n    </style>\n</head>\n<body style=\"\n    height: 100%;\n    padding: 0;\n    margin: 0;\n    display: flex;\n    background: #f5f8fa;\n\">\n<div id=\"error-container\">\n    <h1>\n        An Error Was Encountered    </h1>\n\n    <p>Forbidden</p>\n    <p>\n        <small>\n            Powered by\n            <a href=\"https://easyappointments.org\">Easy!Appointments</a>\n        </small>\n    </p>\n</div>\n</body>\n</html>\n"
+    },
+    "update_unauthenticated": {
+      "status": 403,
+      "body": "\n<!doctype html>\n<html lang=\"en\" style=\"\n    height: 100%;\n\">\n<head>\n    <meta charset=\"utf-8\">\n    <meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1, user-scalable=no\">\n    <link rel=\"icon\" type=\"image/x-icon\" href=\"assets/img/favicon.ico\">\n    <title>Error | Easy!Appointments</title>\n    <style>\n        #error-container {\n            background: #ffffff;\n            min-width: 450px;\n            max-width: 600px;\n            margin: auto;\n            border: 1px solid #D0D0D0;\n            font: 13px/20px normal Helvetica, Arial, sans-serif;\n            color: #4F5155;\n        }\n\n        #error-container a {\n            color: #003399;\n            background-color: transparent;\n            font-weight: normal;\n        }\n\n        #error-container h1 {\n            color: #444;\n            background-color: transparent;\n            border-bottom: 1px solid #D0D0D0;\n            font-size: 19px;\n            font-weight: normal;\n            margin: 0 0 14px 0;\n            padding: 20px;\n        }\n\n        #error-container code {\n            font-family: Consolas, Monaco, Courier New, Courier, monospace;\n            font-size: 12px;\n            background-color: #f9f9f9;\n            border: 1px solid #D0D0D0;\n            color: #002166;\n            display: block;\n            margin: 14px 0 14px 0;\n            padding: 20px;\n        }\n\n        #error-container p {\n            margin: 20px;\n        }\n    </style>\n</head>\n<body style=\"\n    height: 100%;\n    padding: 0;\n    margin: 0;\n    display: flex;\n    background: #f5f8fa;\n\">\n<div id=\"error-container\">\n    <h1>\n        An Error Was Encountered    </h1>\n\n    <p>The action you have requested is not allowed.</p>\n    <p>\n        <small>\n            Powered by\n            <a href=\"https://easyappointments.org\">Easy!Appointments</a>\n        </small>\n    </p>\n</div>\n</body>\n</html>\n"
+    },
+    "update_admin": {
+      "status": 200,
+      "body": {
+        "success": true,
+        "id": 4
+      }
+    },
+    "update_non_admin_id": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "The provided admin ID does not exist in the database: 2"
+      }
+    },
+    "update_duplicate_email": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "The provided email address is already in use, please use a different one."
+      }
+    },
+    "update_duplicate_username": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "The provided username is already in use, please use a different one."
+      }
+    },
+    "search_keyword_full_name": {
+      "status": 200,
+      "body": [
+        {
+          "id": 4,
+          "create_datetime": "2026-12-19 12:00:00",
+          "update_datetime": "2026-12-19 12:00:00",
+          "first_name": "Clara",
+          "last_name": "Updated",
+          "email": "clara@example.org",
+          "mobile_number": null,
+          "phone_number": "+15550299",
+          "address": null,
+          "city": null,
+          "state": null,
+          "zip_code": null,
+          "notes": null,
+          "timezone": "Europe/Berlin",
+          "language": "german",
+          "custom_field_1": null,
+          "custom_field_2": null,
+          "custom_field_3": null,
+          "custom_field_4": null,
+          "custom_field_5": null,
+          "is_private": "0",
+          "ldap_dn": null,
+          "id_roles": 1,
+          "settings": {
+            "username": "clara_admin",
+            "working_plan": null,
+            "working_plan_exceptions": null,
+            "notifications": "0",
+            "google_sync": null,
+            "google_calendar": null,
+            "caldav_sync": "0",
+            "caldav_url": null,
+            "sync_past_days": "30",
+            "sync_future_days": "90",
+            "calendar_view": "default"
+          }
+        }
+      ]
+    },
+    "search_order_multiple_columns": {
+      "status": 200,
+      "body": [
+        {
+          "id": 6,
+          "create_datetime": "2026-12-19 12:00:00",
+          "update_datetime": "2026-12-19 12:00:00",
+          "first_name": "Eve",
+          "last_name": "Extra",
+          "email": "jane@example.org",
+          "mobile_number": null,
+          "phone_number": null,
+          "address": null,
+          "city": null,
+          "state": null,
+          "zip_code": null,
+          "notes": null,
+          "timezone": "UTC",
+          "language": "english",
+          "custom_field_1": null,
+          "custom_field_2": null,
+          "custom_field_3": null,
+          "custom_field_4": null,
+          "custom_field_5": null,
+          "is_private": "0",
+          "ldap_dn": null,
+          "id_roles": 1,
+          "settings": {
+            "username": "eve_admin",
+            "working_plan": null,
+            "working_plan_exceptions": null,
+            "notifications": null,
+            "google_sync": null,
+            "google_calendar": null,
+            "caldav_sync": "0",
+            "caldav_url": null,
+            "sync_past_days": "30",
+            "sync_future_days": "90",
+            "calendar_view": "default"
+          }
+        },
+        {
+          "id": 1,
+          "create_datetime": "2026-12-19 12:00:00",
+          "update_datetime": "2026-12-19 12:00:00",
+          "first_name": "John",
+          "last_name": "Doe",
+          "email": "john@example.org",
+          "mobile_number": null,
+          "phone_number": "+10000000000",
+          "address": null,
+          "city": null,
+          "state": null,
+          "zip_code": null,
+          "notes": null,
+          "timezone": "UTC",
+          "language": "english",
+          "custom_field_1": null,
+          "custom_field_2": null,
+          "custom_field_3": null,
+          "custom_field_4": null,
+          "custom_field_5": null,
+          "is_private": "0",
+          "ldap_dn": null,
+          "id_roles": 1,
+          "settings": {
+            "username": "administrator",
+            "working_plan": null,
+            "working_plan_exceptions": null,
+            "notifications": "1",
+            "google_sync": null,
+            "google_calendar": null,
+            "caldav_sync": "0",
+            "caldav_url": null,
+            "sync_past_days": "30",
+            "sync_future_days": "90",
+            "calendar_view": "default"
+          }
+        },
+        {
+          "id": 4,
+          "create_datetime": "2026-12-19 12:00:00",
+          "update_datetime": "2026-12-19 12:00:00",
+          "first_name": "Clara",
+          "last_name": "Updated",
+          "email": "clara@example.org",
+          "mobile_number": null,
+          "phone_number": "+15550299",
+          "address": null,
+          "city": null,
+          "state": null,
+          "zip_code": null,
+          "notes": null,
+          "timezone": "Europe/Berlin",
+          "language": "german",
+          "custom_field_1": null,
+          "custom_field_2": null,
+          "custom_field_3": null,
+          "custom_field_4": null,
+          "custom_field_5": null,
+          "is_private": "0",
+          "ldap_dn": null,
+          "id_roles": 1,
+          "settings": {
+            "username": "clara_admin",
+            "working_plan": null,
+            "working_plan_exceptions": null,
+            "notifications": "0",
+            "google_sync": null,
+            "google_calendar": null,
+            "caldav_sync": "0",
+            "caldav_url": null,
+            "sync_past_days": "30",
+            "sync_future_days": "90",
+            "calendar_view": "default"
+          }
+        },
+        {
+          "id": 5,
+          "create_datetime": "2026-12-19 12:00:00",
+          "update_datetime": "2026-12-19 12:00:00",
+          "first_name": "Bob",
+          "last_name": "Zeta",
+          "email": "bob@example.org",
+          "mobile_number": "+15559999",
+          "phone_number": "+15550202",
+          "address": "1 Main St",
+          "city": "Tokyo",
+          "state": "Kanto",
+          "zip_code": "100-0001",
+          "notes": "night shift",
+          "timezone": "Asia/Tokyo",
+          "language": "japanese",
+          "custom_field_1": null,
+          "custom_field_2": null,
+          "custom_field_3": null,
+          "custom_field_4": null,
+          "custom_field_5": null,
+          "is_private": "0",
+          "ldap_dn": "cn=bob,dc=example,dc=org",
+          "id_roles": 1,
+          "settings": {
+            "username": "bob_admin",
+            "working_plan": null,
+            "working_plan_exceptions": null,
+            "notifications": "0",
+            "google_sync": null,
+            "google_calendar": null,
+            "caldav_sync": "0",
+            "caldav_url": null,
+            "sync_past_days": "30",
+            "sync_future_days": "90",
+            "calendar_view": "default"
+          }
+        }
+      ]
+    },
+    "search_limit_zero_offset_negative": {
+      "status": 200,
+      "body": [
+        {
+          "id": 6,
+          "create_datetime": "2026-12-19 12:00:00",
+          "update_datetime": "2026-12-19 12:00:00",
+          "first_name": "Eve",
+          "last_name": "Extra",
+          "email": "jane@example.org",
+          "mobile_number": null,
+          "phone_number": null,
+          "address": null,
+          "city": null,
+          "state": null,
+          "zip_code": null,
+          "notes": null,
+          "timezone": "UTC",
+          "language": "english",
+          "custom_field_1": null,
+          "custom_field_2": null,
+          "custom_field_3": null,
+          "custom_field_4": null,
+          "custom_field_5": null,
+          "is_private": "0",
+          "ldap_dn": null,
+          "id_roles": 1,
+          "settings": {
+            "username": "eve_admin",
+            "working_plan": null,
+            "working_plan_exceptions": null,
+            "notifications": null,
+            "google_sync": null,
+            "google_calendar": null,
+            "caldav_sync": "0",
+            "caldav_url": null,
+            "sync_past_days": "30",
+            "sync_future_days": "90",
+            "calendar_view": "default"
+          }
+        }
+      ]
+    },
+    "destroy_unauthenticated": {
+      "status": 403,
+      "body": "\n<!doctype html>\n<html lang=\"en\" style=\"\n    height: 100%;\n\">\n<head>\n    <meta charset=\"utf-8\">\n    <meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1, user-scalable=no\">\n    <link rel=\"icon\" type=\"image/x-icon\" href=\"assets/img/favicon.ico\">\n    <title>Error | Easy!Appointments</title>\n    <style>\n        #error-container {\n            background: #ffffff;\n            min-width: 450px;\n            max-width: 600px;\n            margin: auto;\n            border: 1px solid #D0D0D0;\n            font: 13px/20px normal Helvetica, Arial, sans-serif;\n            color: #4F5155;\n        }\n\n        #error-container a {\n            color: #003399;\n            background-color: transparent;\n            font-weight: normal;\n        }\n\n        #error-container h1 {\n            color: #444;\n            background-color: transparent;\n            border-bottom: 1px solid #D0D0D0;\n            font-size: 19px;\n            font-weight: normal;\n            margin: 0 0 14px 0;\n            padding: 20px;\n        }\n\n        #error-container code {\n            font-family: Consolas, Monaco, Courier New, Courier, monospace;\n            font-size: 12px;\n            background-color: #f9f9f9;\n            border: 1px solid #D0D0D0;\n            color: #002166;\n            display: block;\n            margin: 14px 0 14px 0;\n            padding: 20px;\n        }\n\n        #error-container p {\n            margin: 20px;\n        }\n    </style>\n</head>\n<body style=\"\n    height: 100%;\n    padding: 0;\n    margin: 0;\n    display: flex;\n    background: #f5f8fa;\n\">\n<div id=\"error-container\">\n    <h1>\n        An Error Was Encountered    </h1>\n\n    <p>The action you have requested is not allowed.</p>\n    <p>\n        <small>\n            Powered by\n            <a href=\"https://easyappointments.org\">Easy!Appointments</a>\n        </small>\n    </p>\n</div>\n</body>\n</html>\n"
+    },
+    "destroy_self": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "You cannot delete your own account."
+      }
+    },
+    "destroy_admin": {
+      "status": 200,
+      "body": {
+        "success": true
+      }
+    },
+    "destroy_admin_string_id": {
+      "status": 200,
+      "body": {
+        "success": true
+      }
+    },
+    "destroy_admin_last_other": {
+      "status": 200,
+      "body": {
+        "success": true
+      }
+    },
+    "destroy_last_admin_guard": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "Record could not be deleted as the app requires at least one admin user."
+      }
+    }
+  }
+}
