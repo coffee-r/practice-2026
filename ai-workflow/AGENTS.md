@@ -30,4 +30,4 @@
 - 「今」は `contracts/clock.env` の1つ。target で今を読むコードは Carbon で読む（`new DateTime('now')`、`date()` は固定されない）。シナリオの日付はこの日時から見て書く。
 - 長い処理（ミューテーション）をセッションで流さない。夜の sh（`scripts/migrate/z-golden-mutate.sh`）に任せて次に移る。
 - 場当たりのコマンドを避け、`scripts/migrate.sh` を使う。`var/reports/` は失敗したときだけ読む。
-- 1件の完了は `scripts/migrate.sh finish <ITEM>` が通ること。スライスの完了は、`scripts/migrate/z-status.sh` で6工程がすべて ✓ になること（変異の生き残りは全部「殺した」か「許可リストに理由がある」。載せてよい条件は `/migrate-item`）。
+- 1件の完了は `scripts/migrate.sh finish <ITEM>` が通ること。スライスの完了は、`scripts/migrate/z-status.sh` で5工程がすべて ✓ になること（変異の生き残りは全部「殺した」か「許可リストに理由がある」。載せてよい条件は `/migrate-item`）。
