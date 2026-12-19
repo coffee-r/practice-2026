@@ -12,6 +12,7 @@ help_human() {
   start [--workers N]  AI のループを動かす（何度流しても壊れない。既定 N=2、EA_WORKERS でも指定）
   stop     AI のループを止める
   status   いまの状態（判断待ち、失敗、ループ）を短く出す
+  board    スライスごとに工程のどれが済んだかを TSV で出す（Excel に貼れる。| pbcopy でクリップボードへ）
   show [<slice>...] [--diff]  legacy と target の応答を並べたページを開く（--diff は違うものだけ）
 判断はスキル /decide で答える。ほかのコマンドは help --all。
 EOF
@@ -66,6 +67,7 @@ case "$cmd" in
 
   # 人間
   status) exec python3 "$S/migrate.py" status "$@" ;;
+  board)  exec python3 "$S/migrate.py" board "$@" ;;
   start)  exec python3 "$S/loop.py" start "$@" ;;
   stop)   exec python3 "$S/loop.py" stop "$@" ;;
   show)   exec python3 "$S/show.py" "$@" ;;

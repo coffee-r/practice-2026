@@ -823,12 +823,71 @@ def replay(args):
     print(f"=== {'同じ' if same else '違う'}（mode={sc['mode']}{', ' + sc['divergence_id'] if sc.get('divergence_id') else ''}）")
 
 
+BOARD_KIND = {"scenario": "シナリオを書く", "fail": "実装", "decide-approved": "判断の反映", "decide-rejected": "判断の反映",
+              "answer": "答えの反映", "msi": "変異を殺す", "rules": "規則の洗い出し", "rules-conform": "規則に合わせる",
+              "rescue": "付け直し"}
+
+
+def board(args):
+    """スライスごとに、進め方の工程のどれが済んだかを TSV で出す（Excel にそのまま貼れる）。"""
+    pending_, unreflected, rows, _ = collect()
+    rows = {r["slice"]: r for r in rows}
+    items = work_items()
+    halted = halted_slices()
+    rcur, runchecked, rimpacted = rules.stale()
+    head = ["スライス", "1 シナリオ", "2 採取", "3 実装", "4 人間の判断", "5 反映", "6 変異", "7 規則の版", "完了",
+            "照合", "MSI", "次の AI の仕事", "止まっている理由"]
+    print("\t".join(head))
+    for s in all_slices():
+        meta, golden, divs = load_slice(s)
+        r = rows.get(s, {})
+        mine = [i for i in items if i["slice"] == s]
+        kinds = {i["kind"] for i in mine}
+        proposed = sum(1 for d in divs.values() if d.get("decision") == "proposed")
+        unref = [did for did, _ in unreflected if did.startswith(f"DIV-{s[:3]}-")]
+        msi = r.get("msi")
+        if r.get("status") == "未検証":
+            impl = mut = "未検証"
+        else:
+            impl = "済" if r.get("status") == "PASS" else "未"
+            mut = "未検証" if msi is None else ("未" if "msi" in kinds else "済")
+        rv = meta.get("rules_version")
+        rule = "-" if not rv else "済" if rv == rcur else "未（直す）" if s in rimpacted else "未（洗い出し）"
+        cols = ["済" if meta["scenarios"] and "scenario" not in kinds else "未",
+                "未" if r.get("stale") or not golden else "済",
+                impl,
+                f"待ち {proposed}件" if proposed else "済",
+                "未" if unref or kinds & {"decide-approved", "decide-rejected", "answer"} else "済",
+                mut, rule]
+        done = all(c in ("済", "-") for c in cols)
+        why = []
+        if s in halted:
+            why.append(f"中断: バグの問い {halted[s]} の答え待ち")
+        if proposed:
+            why.append("人間の判断待ち（/decide）")
+        if "未検証" in cols and not mine:
+            why.append("検証の結果がない（check か夜間の検証が要る）")
+        if rule.startswith("未（洗い出し"):
+            why.append("全体の仕事「規則の洗い出し」待ち")
+        elif not done and not mine and not proposed and s not in halted and "未検証" not in cols:
+            why.append("仕事が出ていない")
+        print("\t".join([s] + cols + ["済" if done else "未", f"{r.get('status', '未検証')}",
+                                       "-" if msi is None else f"{msi:g}",
+                                       "、".join(BOARD_KIND.get(i["kind"], i["kind"]) for i in mine) or "-",
+                                       "。".join(why) or "-"]))
+    shared = [i for i in items if i["slice"] == SHARED]
+    if shared:
+        print("\t".join(["全体"] + ["-"] * 10 + ["、".join(BOARD_KIND.get(i["kind"], i["kind"]) for i in shared), "-"]))
+
+
 def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
     cmd, args = sys.argv[1], sys.argv[2:]
     if cmd == "status":
         status(args)
+    elif cmd == "board":
+        board(args)
     elif cmd == "decide":
         decide(args)
     elif cmd == "pending":
