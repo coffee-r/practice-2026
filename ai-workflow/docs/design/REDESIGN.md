@@ -223,6 +223,35 @@ fsync、synchronous_commit、full_page_writes をすべて off にして比べ�
 - 精度: 結果の正しさには影響しない（落ちたときに DB が壊れうるだけで、壊れたらテンプレートから作り直せばよい）。ただ速くならないので、切らない。
 - Oracle: redo は完全には切れない（NOLOGGING は一部の操作だけ）。テストをロールバックで包む限り同じ理由で効き目は小さい。Oracle で遅いのは DDL（docs/design/ORACLE.md）。
 
+## ガイドラインが変わったとき（2026-12-19）
+
+人間が DEV_GUIDELINE（か policies.json の方針）を変えたあと、すでに移したスライスをどうするか。
+
+| 案 | やり方 | 費用 | 漏れ | 向き |
+|---|---|---|---|---|
+| A 全部作り直す | 全スライスを scenario から流し直す | 最大（16スライス × 実装と変異。数時間〜1日、トークンも最大） | ない | 規則が根本から変わったとき（言語やフレームワークの乗り換え） |
+| B 影響を洗い出して該当だけ直す（採用） | 1セッションで差分を読み、スライスごとに影響あり／なしを決める。ありのものだけ worker が直す | 洗い出しは1件（grep で済む規則なら数分）。直すのは該当の数だけ | AI の読み違い（規則があいまいだと起きる） | ふつうの規則の追加や変更 |
+| C これから作るものだけ従う | 何もしない | 0 | 既存は規則に沿わないまま残る。移し終えたスライスは二度と触らないので、自然には直らない | 見た目や命名など、混ざっても困らない規則 |
+| D 規則を検査にする | grep、静的解析、アーキテクチャのテストを verify に足す | 検査を書く1回 | 検査にできる規則なら漏れも再発もない | 禁止の関数、層の依存、hidden の付け忘れなど |
+
+- 採用は B。検査にできる規則は、B の洗い出しで使った grep をそのまま D の検査として verify に足すのが次の一歩（まだ作っていない）。
+- 作り直し（A）をしない理由: 過去の判断の反映（divergences）と変異で足したテストを捨てることになり、ゴールデンの一致からやり直しになる。規則の差分に関係ないところまで壊す危険のほうが大きい。
+
+仕組み（scripts/rules.py）:
+- 規則の版: DEV_GUIDELINE と policies.json の方針（POL-*。保護ファイルの一覧は入れない）のハッシュ12桁。版のコミットは git の履歴から探す（`migrate.sh rules base <版>`）。
+- スライスの slice.json に `rules_version`（確かめた版）を持つ。導入時に全スライスへいまの版を付けた。新しいスライスは初めての finish で付く。
+- 版が違うスライスがあると、next が `_shared/rules-<版>` を導く（影響の洗い出し。opus/high から）。AI は差分を読み、影響なしは rules_version を上げ、影響ありは `rules_impact`（version、rule、todo、where）を書く。コードは直さない。
+- `rules_impact` のあるスライスは `<slice>/rules-<版>` として、判断の反映のすぐあとに導かれる。直したら rules_version を上げて rules_impact を消す。出力が変わるなら divergences.json に proposed と `rule` を書き、/decide は同じ規則のものをまとめて1回で聞く（規則は人間が決めたが、出力の変化は個別に見えるようにする）。
+- 洗い出しの途中でまた規則が変わったら、確かめた版ごとに差分の起点を分けて渡す。前の版の rules_impact が残るスライスは書き直させる。
+- 2つの印は変異のキャッシュの鍵（ea.input_hash）に入れない。S14、S15、S16 の slice.json は write_json の書式でないので、鍵が一度だけ変わる。
+- AGENTS.md は版に入れていない（AI の進め方の規則で、出力の規則ではない）。docs/reference も入れていない（前提の資料。変わったら人間が判断する）。
+
+試したこと（別の clone。DEV_GUIDELINE に「日時は Carbon で扱い、DateTime、date()、strtotime() は使わない」を足した）:
+- status に「規則の変更: 洗い出しがまだ 16件」、next に `_shared/rules-e65d0142` と差分の起点（1d74af9）が出た。
+- 洗い出し（私が AI の役で）: `grep -nE '\bDateTime(Immutable)?\b|\bdate\(|\bstrtotime\('` を各スライスの mutate に流して0.1秒。影響あり6（S04 2か所、S10 3、S11 5、S12 7、S13 23、S15 3）、なし10（_shared も0）。S10 の `book_datetime => date(...)` は固定した時計を通らない（clock.env の規則にも反する）ので、検査が本物の問題を見つけた。
+- 影響ありの6件が `<slice>/rules-e65d0142` として、DIV-S06-03 の反映の次に並んだ。S04 を直して印を上げると一覧から消えた（検証と finish は docker が要るので流していない）。
+- もう一度規則を変えると、S04 を含む直したスライスは新しい差分だけ、残っていた5件は2つ分の差分を、と起点を分けて渡した。
+
 ## 進み具合
 - 2026-12-19: `scripts/migrate.sh` の骨組み。動く: help、status、check（--fast / 既定 / --full）、golden、mutate、verify-all、decide（差分の判断と方針。tasks/inbox のチケットはこれまでの decide.sh に渡す）、night（nightly.sh）、slot、bootstrap、prepare-test-db、scan-legacy。未実装（終了コード3）: start、stop、show、next、propose、finish、integrate、usage。
 - status は状態を保存せず、契約と var/reports から毎回導く。判断待ちは divergences.json の proposed と tasks/inbox の問い。未反映は rejected と、approved なのに diverged のシナリオがないもの。
@@ -297,3 +326,9 @@ fsync、synchronous_commit、full_page_writes をすべて off にして比べ�
   - 申し送り（AI から人間への問い）は `tasks/inbox/` から `docs/handoff/` へ。形は `docs/handoff/TEMPLATE.md`。問いとして数えるのは `YYYY-MM-DD-` で始まるファイルだけ（`ea.handoff_files()`）。tasks/ は空になったので消した。tasks.py は handoff.py に。docs/handoff/ は保護ファイルではない。
   - 確かめたこと（別の clone）: status と inbox.sh に申し送りが出る（TEMPLATE は出ない）。1件置くと判断待ちに出て、decide.sh で答えると `answer-` の仕事として導かれる（todo の git rm の先も docs/handoff）。worker が DEV_GUIDELINE と申し送りを同じコミットで変えると、integrate は DEV_GUIDELINE だけを PROP として止め、申し送りは取り込む。ループの問いのコミットは docs/handoff の新しいファイルを拾う。
   - 未確認: finish のコミット（docker の検証が要る。パスの一覧を docs/handoff に変えただけ）。
+
+- 2026-12-19 申し送りの理由と、規則が変わったときの運用（人間の依頼: 申し送りに自律で決められなかった理由を書かせてガイドラインの更新を促す、ガイドラインが変わったときの運用を試す）:
+  - 申し送りに `- 決められなかった理由:`（規則がない / あいまい / 矛盾 / 権限の外 / 確かめられない と、見た規則）と `- ガイドラインに足す案:`（次から AI が決められる1文）。`handoff.py lint` で見て、finish は欠けていれば止める（ループの問いのコミットは届けるのを優先してログだけ）。status、pending、inbox に理由と案が出る。答えに「ガイドラインに足す」を添えると、answer- の仕事が案を DEV_GUIDELINE か policies.json への提案（PROP）にする。/decide は規則が足りない問いのあとに聞く。
+  - 規則が変わったときの運用は上の「ガイドラインが変わったとき」。`migrate.sh rules version|diff|stale|stamp`。
+  - 確かめたこと: lint（欠け、分類の誤り、規則の問いで案が「なし」）、finish が変えた申し送りだけを見る、status の表示、規則の版の導出と洗い出しの試し（上）。
+  - 未確認: finish の全体（docker が要る）。本物のループでの洗い出しのセッション。
