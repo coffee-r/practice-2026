@@ -6,6 +6,8 @@
       "Write",
       "Glob",
       "Grep",
+      "Bash(./scripts/migrate.sh *)",
+      "Bash(scripts/migrate.sh *)",
       "Bash(scripts/verify-slice.sh *)",
       "Bash(./scripts/verify-slice.sh *)",
       "Bash(scripts/capture-golden.sh *)",

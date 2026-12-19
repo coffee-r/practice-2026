@@ -103,6 +103,9 @@ def status(args):
         print(f"  tasks/inbox/{q}")
     if unreflected:
         print(f"未反映の判断: {len(unreflected)}件（AI の仕事）")
+    stuck = [i["key"] for i in work_items() if run_spec(i, attempts(i["key"]) + 1) is None]
+    if stuck:
+        print(f"AI が上の段まで試して通せなかった: {', '.join(stuck)}（人間の番。やり直すなら var/state/attempts/ の該当を消す）")
 
     ok = [r for r in rows if r["status"] in ("PASS", "PENDING_CAPTURE")]
     times = [r["mtime"] for r in rows if r["mtime"]]
@@ -214,7 +217,7 @@ def work_items():
         else:
             todo = ("divergences.json から記録を消し、シナリオを strict に戻し、target を現行（legacy）と同じ出力にする。"
                     "シナリオを変えたら scripts/migrate.sh golden <slice> で採取する。")
-        items.append({"key": f"{s}/decide-{did}", "slice": s,
+        items.append({"key": f"{s}/decide-{did}", "slice": s, "kind": f"decide-{decision}",
                       "title": f"判断 {did}（{label}）を反映する",
                       "why": f"人間が {did} を「{label}」と決めた{note}。{d.get('legacy_behavior', '')[:100]}",
                       "todo": todo})
@@ -223,16 +226,49 @@ def work_items():
             summ = load_json(REPORTS_DIR / r["slice"] / "summary.json", {}) or {}
             fails = [f["scenario"] for f in summ.get("parity", {}).get("failures", [])][:5]
             why = f"検証が FAIL。照合の失敗: {', '.join(fails)}" if fails else "検証が FAIL（PHPUnit か変異）"
-            items.append({"key": f"{r['slice']}/fail", "slice": r["slice"], "title": f"{r['slice']} の検証の失敗を直す",
+            items.append({"key": f"{r['slice']}/fail", "slice": r["slice"], "kind": "fail", "title": f"{r['slice']} の検証の失敗を直す",
                           "why": why,
                           "todo": "照合の失敗は target を golden に合わせる。golden が誤っていそうなら直さずに tasks/inbox に問いを書く。"
                                   "詳細は var/reports/<slice>/summary.json の failures。"})
     for r in rows:
         if r["status"] != "FAIL" and r["msi"] is not None and r["msi"] < MIN_MSI:
-            items.append({"key": f"{r['slice']}/msi", "slice": r["slice"], "title": f"{r['slice']} の生き残った変異体を殺す",
+            items.append({"key": f"{r['slice']}/msi", "slice": r["slice"], "kind": "msi", "title": f"{r['slice']} の生き残った変異体を殺す",
                           "why": f"MSI {r['msi']}% が {MIN_MSI:g}% 未満",
                           "todo": "var/reports/<slice>/infection-summary.json の escaped を見て、テストを足す。"})
     return items
+
+
+# claude -p に渡すモデルとエフォートの段。試行が通らないたびに1段上げ、段が尽きたら人間の番にする。
+LADDER = [("sonnet", "medium"), ("opus", "high"), ("fable", "xhigh")]
+# 仕事の種類ごとの最初の段。手順が決まっていて機械的なものは下から、legacy を読んで考えるものは中から。
+START_RUNG = {
+    "decide-approved": 0,  # target_expected を締める、小さな変更
+    "msi": 0,              # 生き残りの一覧に対してテストを足す
+    "decide-rejected": 1,  # legacy の挙動を読んで実装し直す
+    "fail": 1,             # golden との違いの原因を legacy から探す
+    "scenario": 1,         # （まだない）シナリオを書く。後の全部の質を決める
+    "global": 2,           # （まだない）共通コードの作業。影響が広い
+}
+BUDGET_USD = {"sonnet": 3, "opus": 10, "fable": 20}  # 1試行の上限。超えたら失敗として次の段へ
+
+
+def attempts_file(key: str):
+    return ROOT / "var" / "state" / "attempts" / key.replace("/", "__")
+
+
+def attempts(key: str) -> int:
+    f = attempts_file(key)
+    return int(f.read_text()) if f.exists() else 0
+
+
+def run_spec(item, attempt: int):
+    """attempt は1から。段が尽きたら None（人間の番）。"""
+    rung = START_RUNG.get(item.get("kind"), 1) + attempt - 1
+    if rung >= len(LADDER):
+        return None
+    model, effort = LADDER[rung]
+    # 混んでいるときの代わりは1段下のモデル（いちばん下の段には代わりを付けない）
+    return {"model": model, "effort": effort, "budget": BUDGET_USD[model], "fallback": LADDER[rung - 1][0] if rung > 0 else None}
 
 
 def claim_dir(key: str):
@@ -276,13 +312,18 @@ def release_claim(key: str):
 
 def next_item(args):
     peek = "--peek" in args
-    items = [i for i in work_items() if not claim_alive(i["key"])]
+    items = [i for i in work_items() if not claim_alive(i["key"]) and run_spec(i, attempts(i["key"]) + 1)]
     if not items:
-        print("NEXT: なし（AI の仕事はない。判断待ちがあれば人間の番）")
+        print("NEXT: なし（AI が進められる仕事はない。判断待ちや、AI が通せなかった仕事は status に出る）")
         return
     item = items[0]
     if not peek and not take_claim(item["key"]):
         sys.exit("NEXT: ほかのセッションが同時に取った。もう一度流す")
+    n = attempts(item["key"]) + 1
+    if not peek:
+        attempts_file(item["key"]).parent.mkdir(parents=True, exist_ok=True)
+        attempts_file(item["key"]).write_text(str(n))
+    spec = run_spec(item, n)
     meta = load_json(SLICES_DIR / item["slice"] / "slice.json")
     print(f"ITEM: {item['key']}{'（--peek: 印は付けていない）' if peek else ''}")
     print(f"題名: {item['title']}")
@@ -291,6 +332,9 @@ def next_item(args):
     print(f"ファイル: contracts/slices/{item['slice']}/、" + "、".join(f"target/{f}" for f in meta["mutate"] + meta["tests"]))
     print(f"確かめる: scripts/migrate.sh check {item['slice']} --fast（作業中）")
     print(f"終える: scripts/migrate.sh finish {item['key']}")
+    fb = f" --fallback-model {spec['fallback']}" if spec["fallback"] else ""
+    print(f"実行: claude -p --model {spec['model']} --effort {spec['effort']}{fb} "
+          f"--max-budget-usd {spec['budget']}（試行 {n}/{len(LADDER) - START_RUNG.get(item.get('kind'), 1)}。ループが使う）")
     if len(items) > 1:
         print(f"残り: {len(items) - 1}件")
 
@@ -316,6 +360,7 @@ def finish(args):
         git("commit", "-q", "-m", f"ai-workflow: {title}\n\nItem: {key}", check=True)
         print(f"FINISH: コミットした {git('log', '-1', '--format=%h').stdout.strip()}")
     release_claim(key)
+    attempts_file(key).unlink(missing_ok=True)
     left = [i for i in work_items() if i["key"] != key]
     if item and any(i["key"] == key for i in work_items()):
         print("注意: この仕事はまだ状態に残っている（判断の反映なら reflected_at を付けたか、記録を消したか確かめる）")

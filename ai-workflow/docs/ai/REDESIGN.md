@@ -228,3 +228,15 @@ fsync、synchronous_commit、full_page_writes をすべて off にして比べ�
 - 2026-12-19: next（判断の反映 → 検証の失敗 → MSI 不足の順に導く。印は期限2時間）、finish（検証が通ればコミット、`Item:` を末尾に）、pending、replay、スキル /decide と /migrate-item。判断の反映済みは divergences.json の `reflected_at` で見る。
 - 体験用の案件: DIV-S06-03（同じメールの POST で legacy は既存の顧客を上書き、target は 400）を判断待ちに。S02 の `q=%25`（legacy は文字どおり、target はワイルドカード）を strict のシナリオに足して、AI の仕事にした。
 - 見つけて残した案件: 300文字の名前（legacy は256文字に切り詰めて201、target は500）。顧客の `q=_` も `%` と同じ原因。
+
+## claude -p のモデルとエフォート
+- いままで: nightly.sh は指定せず、利用者の既定を使っていた。
+- 決め方: 仕事の種類は sh（next）が知っているので、推論なしで決めて渡す。`next` の `実行:` の行に出し、ループがそのまま使う。表は scripts/migrate.py の `LADDER` と `START_RUNG`。
+- 段: sonnet/medium → opus/high → fable/xhigh。最初の段は種類で決める。
+  - 下から: 判断の反映（採用）、MSI 不足。手順が決まっていて機械的。
+  - 中から: 判断の反映（却下）、検証の失敗、シナリオを書く。legacy を読んで原因を考える。シナリオは後の全部の質を決めるので下げない。
+  - 上から: 共通コードの作業。影響が広い。
+- 格上げ: 通らないたびに1段上げる（試行の回数は var/state/attempts/、finish が通ると消える）。上の段まで通らなければ next は渡さず、status に「人間の番」として出る。セッションの中の「3回直して通らなければ打ち切る」はその内側の規則。
+- 守り: `--max-budget-usd` で1試行の上限（sonnet 3、opus 10、fable 20 ドル）。超えたら失敗として次の段へ。`--fallback-model` は1段下のモデル（混んでいるとき）。
+- 人間が自分のセッションで /migrate-item を流すときは、そのセッションのモデルで動く（`実行:` の行は使わない）。
+- 見直し: `migrate.sh usage`（未実装）で、種類 × モデルごとの通過率とトークンを集計し、週1で表を直す。下の段で通る率が高い種類は下げ、上げてばかりの種類は最初の段を上げる。
