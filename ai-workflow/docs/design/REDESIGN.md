@@ -297,3 +297,14 @@ fsync、synchronous_commit、full_page_writes をすべて off にして比べ�
   - 申し送り（AI から人間への問い）は `tasks/inbox/` から `docs/handoff/` へ。形は `docs/handoff/TEMPLATE.md`。問いとして数えるのは `YYYY-MM-DD-` で始まるファイルだけ（`ea.handoff_files()`）。tasks/ は空になったので消した。tasks.py は handoff.py に。docs/handoff/ は保護ファイルではない。
   - 確かめたこと（別の clone）: status と inbox.sh に申し送りが出る（TEMPLATE は出ない）。1件置くと判断待ちに出て、decide.sh で答えると `answer-` の仕事として導かれる（todo の git rm の先も docs/handoff）。worker が DEV_GUIDELINE と申し送りを同じコミットで変えると、integrate は DEV_GUIDELINE だけを PROP として止め、申し送りは取り込む。ループの問いのコミットは docs/handoff の新しいファイルを拾う。
   - 未確認: finish のコミット（docker の検証が要る。パスの一覧を docs/handoff に変えただけ）。
+
+- 2026-12-19 現行の地図（legacy map）を関数と行の範囲の単位に（人間の問い: 関数レベルではないのか、何行目から何行目までが要るか）:
+  - それまで: `scan-legacy` はコントローラーごとに読み込むモデル、ライブラリ、ヘルパーを正規表現で拾い、被参照数を数えるだけ（ファイル単位）。関数も行もなく、next も読んでいなかった。
+  - いま: `scripts/legacy_index.php`（nikic/php-parser v5。target の composer.lock にあるので target/vendor を借りる）が controllers、models、libraries、helpers、core、hooks の 773 関数を、ファイル、開始行（docblock から）、終了行、呼び出しにする。`scripts/scan_legacy.py` が呼び出しを関数に解決する: `$this->x_model->m()`、`$this->m()` と親クラス、`parent::`、ヘルパー関数、`load->model/library`（コンストラクターが動く）、`load->view`、config/hooks.php のフック、CSRF の検査（EA_Security）、`show_error` のエラーページ。クエリビルダーの続けて呼ぶ形は db として数える。地図は主ツリーの `var/inventory/legacy-map.json` に1つ（legacy は変わらないので一度作れば使い回す。worker の作業ツリーと共有）。ホストに PHP 8.1 以上がなければ target-app のコンテナで作る。
+  - `scripts/migrate.sh where <slice>|<名前>`: スライスなら入口のアクションからたどれる関数を、ファイルごとの行の範囲で出す。名前なら場所、呼ぶもの、呼ばれるもの。
+  - 入口: slice.json の `legacy_entries`（例 `["Booking::get_available_hours"]`）。なければ legacy_files のコントローラーのうち endpoints の2つ目の部分と同じ名前の public メソッド、合わなければ public メソッド全部（/api/v1 は CRUD 全部）。
+  - next の指示の「現行」の行: ファイルごとに「開始-終了 関数名」の1行。5スライス以上が通る関数と core/、hooks/ は「共通」として1行にまとめる（target の共通コードにあるはず）。/migrate-item は範囲だけを Read の offset と limit で読む。
+  - 読む量（共通を除く。範囲／ファイル全体）: S01 450/579、S06 716/848、S09 1266/1964、S12 4807/11448、S13 1248/4939、S14 205/830、S15 1861/9286、S16 676/1557。API の CRUD はアクションを全部使うので少ししか減らない。効くのは大きなコントローラーやライブラリの一部だけを使うスライス（S12、S13、S15）。
+  - 確かめたこと: S15 の範囲だけを読ませた別のセッションが、7シナリオ（存在しない provider と service、時刻付きの日付、manage_mode の型、appointment_id の型、過去の日付、予約停止の 403）の legacy の応答を予想し、7件とも golden と一致した。範囲の外を見たのは2件（初期データの attendants_number、定数 ANY_PROVIDER）。過去の S14〜S16 の移植の divergences が引く関数（method、abort、cannot、Providers_model::find）はすべて範囲に入っていた。
+  - たどれないもの（正直に）: CodeIgniter 本体（system/。クエリビルダーの意味、入力の扱い）、config/ の設定（csrf_exclude_uris、rate_limiting、言語の一覧。S14 の言語の判定はここ）、定数、言語ファイル、初期データ（Installation と Instance::seed。where で探せる）、ビューの中の PHP、JS、ルーティング（入口は推定）。受け手が変数の呼び出しは、アプリに1つしかない名前なら推定で辿り（Api の `$this->model->db_field()`）、ほかは「たどれなかった呼び出し」に出す（いまは S12 の Google カレンダーの1件だけ。DateTime::add のように組み込みと同じ名前は数えない）。読み込んだライブラリのコンストラクターは実際に動くので入れている（S15 は Google_sync などの生成も範囲に出る）。
+  - 未確認: target-app のコンテナで作る道（この環境に docker がない）。本物の worker のセッションで読む量が減るか（`migrate.sh usage` で前後を比べる）。この環境の legacy は Easy!Appointments の 1.6.1 のタグを GitHub から取ったもので、手元の legacy/ と違えば行番号がずれる（地図を作り直せばよい）。

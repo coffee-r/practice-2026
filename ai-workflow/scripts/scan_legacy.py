@@ -50,6 +50,13 @@ FRAMEWORK_PROPS = {
     "dbforge": "EA_DB_forge", "dbutil": "EA_DB_utility", "migration": "EA_Migration",
 }
 SHARED_DIRS = ("core/", "hooks/")  # 全部のリクエストに効く共通の部分
+# CodeIgniter 本体がリクエストのたびにコントローラーより先に呼ぶ、EA の上書き（CSRF の検査など）
+FRAMEWORK_IMPLICIT = ["EA_Security::csrf_verify", "EA_Security::csrf_set_cookie"]
+# CodeIgniter 本体の関数のうち、application/ のビューを描くもの（本体はたどらないので、ここで足す）
+FRAMEWORK_VIEWS = {
+    "show_error": "errors/html/error_general",   # abort() もこれ。HTML のエラーページ
+    "show_404": "errors/html/error_404",
+}
 
 
 # ---- ファイル単位（はじめからあるもの） -------------------------------------------------------
@@ -248,9 +255,13 @@ def resolve(idx: dict) -> dict:
                 elif c["what"] == "view":
                     views.append(arg)
                     edge(f"view:{arg}", line, "view")
+                    if "EA_Loader::view" in syms:
+                        edge("EA_Loader::view", line, "framework")
             elif t == "func":
                 fid = funcs.get(c["f"].lower())
                 edge(fid, line, "func") if fid else framework.update([f"{c['f']}()"])
+                if not fid and c["f"].lower() in FRAMEWORK_VIEWS:
+                    edge(f"view:{FRAMEWORK_VIEWS[c['f'].lower()]}", line, "view")
             elif t == "unknown":
                 # 受け手の型が分からない。アプリにその名前のメソッドがあるときだけ、取りこぼしの候補として残す
                 if methods_by_name.get(c["m"].lower()):
@@ -359,10 +370,15 @@ def closure(data, entries):
         if c and c not in seen:
             seen[c] = (1, f"{e} のクラスの生成")
             q.append(c)
-    for h in data.get("hooks", []):
-        if h["function"] in syms and h["function"] not in seen:
-            seen[h["function"]] = (1, f"フック {h['point']}")
-            q.append(h["function"])
+    if entries:
+        for h in data.get("hooks", []):
+            if h["function"] in syms and h["function"] not in seen:
+                seen[h["function"]] = (1, f"フック {h['point']}")
+                q.append(h["function"])
+        for f in FRAMEWORK_IMPLICIT:
+            if f in syms and f not in seen:
+                seen[f] = (1, "CodeIgniter 本体が毎回呼ぶ")
+                q.append(f)
     while q:
         cur = q.popleft()
         d = seen[cur][0]
@@ -521,8 +537,8 @@ def where(args):
                 print(f"{title}:")
                 for (at, what, _), lines in g:
                     print(f"  {files_of[at]}:{','.join(map(str, lines))}  {at}: {what}")
-        print("たどっていないもの: CodeIgniter 本体（system/）、ビューの中の PHP、config/ と定数、JS、"
-              "フックは config/hooks.php の関数だけ")
+        print("たどっていないもの: CodeIgniter 本体（system/。ただし CSRF の検査と show_error のエラーページは入れた）、"
+              "ビューの中の PHP、config/ の設定と定数（ANY_PROVIDER など）、言語ファイル、JS、ルーティング（config/routes.php）")
         return 0
     ql = q.lower()
     hits = [s for s in data["symbols"] if s["id"].lower() == ql or s["name"].lower() == ql
