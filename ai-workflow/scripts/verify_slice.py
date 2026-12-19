@@ -123,13 +123,17 @@ def mutation(meta, mode, base, report_dir):
         f"php -d pcov.enabled=1 ./vendor/bin/infection {' '.join(files)} "
         f"--threads={THREADS} --min-msi={MIN_MSI} --min-covered-msi={MIN_MSI} --only-covering-test-cases --no-progress --show-mutations"
     )
+    for name in ("infection-summary.json", "infection.log"):
+        (report_dir / name).unlink(missing_ok=True)  # 失敗したときに前回の結果を読まないように
     r = sh("docker", "compose", "exec", "-T", "-e", "EA_TEST_DB_PREPARED=1", "target-app", "sh", "-c", cmd, capture_output=True, text=True)
     (report_dir / "infection-stdout.log").write_text(r.stdout + r.stderr, encoding="utf-8")
     for name in ("infection-summary.json", "infection.log"):
         sh("docker", "compose", "cp", f"target-app:/tmp/{name}", str(report_dir / name), capture_output=True)
     stats = (load_json(report_dir / "infection-summary.json", {}) or {}).get("stats", {})
     total = stats.get("totalMutantsCount", 0)
+    initial_failed = "Project tests must be in a passing state" in r.stdout + r.stderr or (r.returncode != 0 and total == 0)
     return {
+        "initial_tests_failed": initial_failed,
         "ok": r.returncode == 0 and total > 0,
         "mode": mode,
         "files": files,
@@ -172,6 +176,8 @@ def main():
     if "skipped" in mu:
         print(f"MUTATION: SKIP ({mu['skipped']})")
     else:
+        if mu.get("initial_tests_failed"):
+            print("  MUTATION_ERROR: Infection の初回のテスト実行が失敗した（どこかのテストが落ちている）。var/reports/<slice>/infection-stdout.log")
         print(f"MUTATION({mu['mode']}): MSI {mu['msi']}% covered {mu['covered_msi']}% (killed={mu['killed']}, escaped={mu['escaped']}, uncovered={mu['not_covered']}, total={mu['total']}, min={MIN_MSI:g}%) {'PASS' if mu['ok'] else 'FAIL'}")
     print(f"REPORT: var/reports/{a.slice}/summary.json")
     print(f"STATUS: {status}")

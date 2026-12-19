@@ -133,9 +133,15 @@ def followups(date: str):
             lines.append(f"- 一致確認: {f['scenario']}（{f['mode']}）{f.get('reason', '')}")
         if not pu["ok"]:
             lines.append("- PHPUnit が失敗")
-        if not mu.get("ok", True):
+        if mu.get("initial_tests_failed"):
+            lines.append("- Infection の初回のテスト実行が失敗した（このスライス以外のテストが落ちている可能性がある。`infection-stdout.log` の FAILURES を見る）")
+        elif not mu.get("ok", True):
             lines.append(f"- MSI {mu.get('msi')}%（escaped={mu.get('escaped')}、uncovered={mu.get('not_covered')}、total={mu.get('total')}）。下限 85%")
         name = f"{date}-{sl}-検証失敗.md"
+        n = 2
+        while any((TASKS / box / name).exists() for box in ("done", "ready", "doing", "inbox")):
+            name = f"{date}-{sl}-検証失敗-{n}.md"  # 同じ日に2回目の失敗。done/ のものと名前を重ねない
+            n += 1
         (TASKS / "ready" / name).write_text(FOLLOWUP_TMPL.format(slice=sl, sid=sid, date=date, details="\n".join(lines)), encoding="utf-8")
         made.append(name)
     for n in made:

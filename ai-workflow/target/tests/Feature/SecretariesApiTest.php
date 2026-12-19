@@ -177,7 +177,7 @@ class SecretariesApiTest extends TestCase
     public function test_index_eager_loads_relations(): void
     {
         ['headers' => $headers, 'providerId' => $pid] = $this->seedUsers();
-        $this->createSecretary($headers, ['providers' => [$pid]]);
+        $first = $this->createSecretary($headers, ['providers' => [$pid]]);
 
         $count = function () use ($headers): int {
             \DB::flushQueryLog();
@@ -191,14 +191,16 @@ class SecretariesApiTest extends TestCase
 
         $one = $count();
         $this->createSecretary($headers, ['providers' => [$pid]]);
-        $this->createSecretary($headers);
+        $last = $this->createSecretary($headers);
 
         $this->assertSame($one, $count());
-        $this->withHeaders($headers)->get('/api/v1/secretaries')
+        // 一覧は並び順を指定していない。PostgreSQL は ORDER BY がないと順番を保証しないので、id で引いて確かめる
+        $byId = collect($this->withHeaders($headers)->get('/api/v1/secretaries')
             ->assertOk()
             ->assertJsonCount(3)
-            ->assertJsonPath('0.settings.notifications', true)
-            ->assertJsonPath('0.providers', [$pid])
-            ->assertJsonPath('2.providers', []);
+            ->json())->keyBy('id');
+        $this->assertTrue($byId[$first['id']]['settings']['notifications']);
+        $this->assertSame([$pid], $byId[$first['id']]['providers']);
+        $this->assertSame([], $byId[$last['id']]['providers']);
     }
 }
