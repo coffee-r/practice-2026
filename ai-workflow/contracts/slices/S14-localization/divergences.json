@@ -3,7 +3,7 @@
     "scenario": "unknown_language",
     "legacy_behavior": "An unsupported language (unknown, wrong case such as 'English', or symbols-only input that sanitizes to '') throws RuntimeException, so json_exception returns HTTP 500 {success: false, message: 'Translations for the given language does not exist.'}. Same for scenarios case_sensitive_capitalized_unknown and sanitized_symbols_only_unknown.",
     "target_behavior": "Return HTTP 400 (client input error) with the same JSON envelope {success: false, message} and the same message.",
-    "decision": "proposed",
+    "decision": "approved",
     "reason": "Invalid client input is not a server error; json_exception already maps InvalidArgumentException to 400. Kept as proposed because the error body format for this non-API endpoint (envelope vs RFC 9457) is undecided.",
     "target_expected": {
       "status": 400,
@@ -11,7 +11,9 @@
         "success": false,
         "message": "Translations for the given language does not exist."
       }
-    }
+    },
+    "decided_at": "2026-12-19",
+    "decision_note": "対応していない言語は 400。本文は {success, message} のまま"
   },
   "DIV-S14-02": {
     "scenario": "get_method_not_allowed",
