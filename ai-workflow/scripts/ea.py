@@ -1,6 +1,7 @@
 """capture_golden.py / verify_slice.py / verify_all.py の共通部品。"""
 
 import base64
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -8,6 +9,7 @@ from pathlib import Path
 import re
 import http.cookiejar
 import subprocess
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -30,6 +32,27 @@ SHARED = "_shared"
 # 申し送り（AI から人間への問い）の置き場。1件1ファイルで YYYY-MM-DD-題名.md。TEMPLATE.md は問いでない
 HANDOFF_REL = "docs/handoff"
 HANDOFF_DIR = ROOT / HANDOFF_REL
+
+
+@contextmanager
+def legacy_lock():
+    """legacy は1つを共有する。初期化と呼び出しは、scripts/lib.sh の with_lock legacy と同じロックの中でする。"""
+    d = shared_state_dir() / "locks" / "legacy"
+    d.parent.mkdir(parents=True, exist_ok=True)
+    waited = 0
+    while True:
+        try:
+            d.mkdir()
+            break
+        except FileExistsError:
+            if waited >= 1800:
+                raise SystemExit(f"ロック待ちが30分を超えた: {d}")
+            time.sleep(2)
+            waited += 2
+    try:
+        yield
+    finally:
+        d.rmdir()
 
 
 def handoff_files():

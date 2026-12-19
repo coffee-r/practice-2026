@@ -34,6 +34,11 @@ description: 移行の AI の仕事を1件だけ進める（シナリオ、実�
    - シナリオを書く（<slice>/scenario）: z-drive が登録したばかりのスライスは endpoints も空なので、コントローラーの入口の URL を書く。`slice.json` の `scenarios` に、現行のコードを読んで境界値、エラー、並べ替え、絞り込みを網羅して書く。実装はしない。`auth` は `false`（なし）、`true`（API の Basic 認証）、`"session"`（管理画面に管理者でログインしたセッション。legacy はシナリオごとに `/login` と `/login/validate` でログインし、cookie と CSRF のトークン（`X-CSRF`）を付ける。target の照合は `actingAs`。`--http` の照合で target を見るには、target にも同じパスのログインが要る）。
    - 規則の変更の洗い出し（_shared/rules-）: 人間が DEV_GUIDELINE か方針を変えた。差分（`scripts/migrate.sh rules diff <版>`）を読み、指示に出たスライスごとに影響を決めて slice.json に書く（影響なしは rules_version を上げる、影響ありは rules_impact）。コードは直さない。全部作り直させない。
    - 規則に合わせる（<slice>/rules-）: slice.json の rules_impact のとおりに直す。出力が変わるなら divergences.json に proposed で記録し、`"rule"` に規則の文を書く。終えたら rules_version を上げて rules_impact を消す。
+   - 時刻や期間で分かれる処理（どの仕事でも）: legacy の時刻は採取で `contracts/clock.env` の1点にしか固定できない。シナリオでは他の時刻を試せないので、境界はゴールデンでなく target の手書きの PHPUnit で確かめる。
+     - シナリオを書くとき: 現行のコードに `date()`、`time()`、`strtotime()` などと比べる条件（「11時から12時は受け付けない」「予約の何時間前まで」など）があれば、`slice.json` の `time_logic` に書く: `[{"where": "Booking.php:120", "rule": "11:00 <= 今 < 12:00 は受け付けない"}]`。
+     - 実装するとき: `time_logic` の境界ごとに、`$this->freezeClock('2026-12-19 10:59:59')` のように時刻を固定したテストを書く（前後の時刻、日付の変わり目）。期待値は legacy のコードを読んで決め、テストの名前か注釈に `time_logic` の where を書く。
+     - finalize で時刻の比較の変異体が生き残ったら、同じ形のテストで殺す。時刻で応答が変わるので「外から見えない」（unobservable）として許可リストに載せない。
+     - レビューでは、`time_logic` の境界にテストがなければ `action: fix` で指摘する。
 4. 作業中は `scripts/migrate.sh check <slice>`（照合と PHPUnit、数秒）を回す。変異の全体（`check --full`）は流さない（z-golden-mutate の sh の工程）。
 5. 現行のバグに気づいたら、docs/DEV_GUIDELINE.md の「既存バグの扱い」に従う。
    - ガイドラインが AI に任せているもの（セキュリティの規則に反するもの、500 を 4xx で弾くか漏れを止めるもの）: 直して divergences.json に `approved` で記録し、`rule` に根拠の文を書く。

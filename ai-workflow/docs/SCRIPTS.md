@@ -91,6 +91,8 @@ z-drive と z-golden-mutate は、引数なし（か `-h`）で説明を出す�
 ## 気をつけること
 
 - スロット0は主ツリー（人が画面で見ている DB）。スロットの DB を初期化するコマンド（`replay`、`bootstrap target`、`scripts/verify-slice.sh <slice> --http`）を手で流すときは `EA_SLOT=9` を付ける。z-drive はスロット1、z-golden-mutate はスロット9を使う。
+- legacy-app の「今」は `contracts/clock.env` の日時から始まり、時刻を読むたびに 100ns だけ進む（止めると PHP の `uniqid()` が止まる）。コンテナは `source scripts/lib.sh && dc_legacy up -d legacy-app` で作る（lib.sh が `EA_FAKETIME` を渡す。素の `docker compose up` では時刻が固定されず、採取の前の検査で止まる）。
+- legacy の時刻は1点にしか固定できない。時間帯や期間で分かれる処理の境界は、ゴールデンでなく target の PHPUnit（`freezeClock($at)`）で確かめる（slice.json の `time_logic`、手順は `/migrate-item`）。
 - 終了コード: 0 は成功、0 以外は失敗（使い方の誤りは 2）。3 はまだ作っていないコマンド（`propose`）。
 - 状態は `$(git rev-parse --git-common-dir)/ai-workflow/`（drive.json、claims/、attempts/、stages/）。AI が通せなかった仕事をやり直させるときは attempts/ の該当を消す。
 

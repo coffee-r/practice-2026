@@ -48,7 +48,7 @@ import mutation_gate
 import proposals
 import rules
 import stages
-from ea import HANDOFF_REL, LEGACY_BASE, ROOT, REPORTS_DIR, SHARED, SLICES_DIR, TARGET_BASE, all_slices, handoff_files, http_call, load_json, load_slice, scenarios_hash, write_json
+from ea import HANDOFF_REL, LEGACY_BASE, ROOT, REPORTS_DIR, SHARED, SLICES_DIR, TARGET_BASE, all_slices, handoff_files, http_call, legacy_lock, load_json, load_slice, scenarios_hash, write_json
 
 POLICIES = ROOT / "contracts" / "policies.json"
 ANSWERS = {
@@ -270,7 +270,10 @@ def work_items():
                           "title": f"{s} のシナリオを書いて採取する",
                           "why": f"slice.json にシナリオがない（現行: {', '.join(meta.get('legacy_files', []))}）",
                           "todo": "現行のコードを読み（「現行」の行の範囲。入口がずれていれば slice.json に legacy_entries を書く）、"
-                                  "slice.json の scenarios を書く（正常、境界値、エラー、権限）。endpoints が空なら、"
+                                  "slice.json の scenarios を書く（正常、境界値、エラー、権限）。現行が時刻や期間で分かれる処理"
+                                  "（date()、time()、strtotime() と比べる条件）を持っていたら、シナリオは clock.env の日時の1点でしか"
+                                  "採取できないので、slice.json の time_logic に場所と条件を書いておく（実装のときに手書きのテストで境界を確かめる）。"
+                                  "endpoints が空なら、"
                                   "コントローラーの入口の URL を書く。"
                                   "scripts/migrate.sh golden <slice> で採取してから finish する。実装はしない"
                                   "（採取のあと照合の失敗として次の仕事に導かれる。finish はこの仕事では自分のスライスの"
@@ -285,7 +288,9 @@ def work_items():
                           "title": f"{r['slice']} の検証の失敗を直す", "why": why,
                           "todo": "照合の失敗は target を golden に合わせる。golden が誤っていそうなら直さずに docs/handoff に問いを書く。"
                                   "詳細は var/reports/<slice>/summary.json の failures。slice.json の mutate（target の実装のファイル）と"
-                                  "tests（足したテスト）が空なら、作ったファイルを書く（変異とレビューの対象になる）。"})
+                                  "tests（足したテスト）が空なら、作ったファイルを書く（変異とレビューの対象になる）。"
+                                  "slice.json に time_logic があれば、その境界（前後の時刻、日付の変わり目）を freezeClock($at) の"
+                                  "PHPUnit のテストで確かめる（期待値は legacy のコードを読んで決める）。"})
     for q in inbox_questions():
         if q["answer"]:
             items.append({"key": f"{q['slice']}/answer-{Path(q['name']).stem}", "slice": q["slice"], "kind": "answer",
@@ -332,6 +337,8 @@ def work_items():
                           "todo": f"読むだけでコードは変えない。scripts/migrate.sh lint {r['slice']} を流して機械の指摘を見たうえで、"
                                   f"{since}slice.json の mutate のファイルを docs/DEV_GUIDELINE.md と一般的なプラクティス"
                                   "（IDOR、N+1、一括代入、生 SQL、hidden、置き場所、型注釈、例外の扱い、Laravel の標準の書き方）に照らして読む。"
+                                  "現行に時刻や期間で分かれる処理があるのに、その境界を確かめる手書きのテストがなければ（slice.json の time_logic）、"
+                                  "action: fix で指摘する。"
                                   f"結果を {stages.review_path(r['slice']).relative_to(ROOT)} に書く（形は /migrate-item の手順。"
                                   f"impl_hash は {st['impl_hash']}）。"
                                   "直せるものは action: fix（次の仕事になる）、判断が要るものは action: ask にして docs/handoff に問いを書く、"
@@ -347,7 +354,9 @@ def work_items():
                       "why": st["why"][4] + (f"（MSI は参考で {r['msi']}%）" if r["msi"] is not None else ""),
                       "todo": "scripts/migrate.sh check <slice> --survivors が生き残りを流し直し、説明のないものを1件1行で出す"
                               "（infection.log は読まない。実装は変えない。変えると z-golden-mutate の変異からやり直しになる）。"
-                              "1件ずつ、シナリオかテストを足して殺す。" + (
+                              "1件ずつ、シナリオかテストを足して殺す。時刻の比較の変異体は、freezeClock($at) で境界の時刻に"
+                              "固定した PHPUnit のテストで殺す（legacy の時刻は変えられないので、シナリオでは殺せない。"
+                              "時刻で応答が変わるので「外から見えない」には当たらない）。" + (
                                   "殺せないものだけ、等価（どの入力でも振る舞いが同じ）か外から見えない（HTTP の応答、DB、"
                                   "外部への呼び出しに出ない）ことを確かめ、scripts/migrate.sh allow <slice> <key> "
                                   "<equivalent|unobservable> <理由> で許可リストに載せる。出力が変わるのにテストで捕まえられないなら、"
@@ -844,12 +853,14 @@ def replay(args):
     names = [x["name"] for x in meta["scenarios"]]
     if name not in names:
         sys.exit(f"シナリオがない: {name}（{', '.join(names)}）")
-    for mode in ("legacy", "target"):
-        subprocess.run([str(ROOT / "scripts" / "bootstrap.sh"), mode], cwd=ROOT, check=True, capture_output=True)
     out = {}
-    for sc in meta["scenarios"][: names.index(name) + 1]:
-        for label, base in (("legacy", LEGACY_BASE), ("target", TARGET_BASE)):
-            out[label] = http_call(base, sc["method"], sc["path"], sc["auth"], sc.get("body"))
+    # legacy は1つを共有するので、採取と同じロックの中で初期化して流す（採取の途中の DB を壊さない）
+    with legacy_lock():
+        for mode in ("legacy", "target"):
+            subprocess.run([str(ROOT / "scripts" / "bootstrap.sh"), mode], cwd=ROOT, check=True, capture_output=True)
+        for sc in meta["scenarios"][: names.index(name) + 1]:
+            for label, base in (("legacy", LEGACY_BASE), ("target", TARGET_BASE)):
+                out[label] = http_call(base, sc["method"], sc["path"], sc["auth"], sc.get("body"))
     sc = meta["scenarios"][names.index(name)]
     print(f"{sc['method']} {sc['path']} {json.dumps(sc.get('body'), ensure_ascii=False) if sc.get('body') else ''}")
     print(f"（先頭から {names.index(name) + 1} 件を再生。DB は両方とも初期化した）")

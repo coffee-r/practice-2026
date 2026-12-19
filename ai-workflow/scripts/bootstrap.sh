@@ -11,10 +11,13 @@ if [[ "$MODE" == "legacy" || "$MODE" == "both" ]]; then
   got="$(dc_legacy exec -T legacy-app date -u '+%Y-%m-%d %H:%M:%S')"
   if [ "$got" != "$want" ]; then
     echo "legacy-app の時刻が固定されていない（${got}、期待は contracts/clock.env の ${want}）。" >&2
-    echo "メインの作業ツリーで docker compose up -d --build legacy-app を流して作り直す" >&2
+    echo "メインの作業ツリーで scripts/bootstrap.sh を流す前に、source scripts/lib.sh && dc_legacy up -d --build legacy-app で作り直す（EA_FAKETIME を渡すため素の docker compose では作らない）" >&2
     exit 1
   fi
   dc_legacy exec -T legacy-app php index.php console install >/dev/null
+  # 回数制限（120秒に100回、rate_limit_helper.php）の記録を消す。期限を偽の時刻で数えるので、時計がほぼ止まった
+  # 採取では期限が切れず、たまると全部 429 になる。初期化のたびに数え直す（1スライスは100回まで）
+  dc_legacy exec -T legacy-app sh -c 'rm -f storage/cache/rate_limit_*'
 fi
 if [[ "$MODE" == "target" || "$MODE" == "both" ]]; then
   dc exec -T target-app php artisan migrate:fresh --seed --force >/dev/null

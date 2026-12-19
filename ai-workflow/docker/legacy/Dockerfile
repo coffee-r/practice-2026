@@ -7,7 +7,7 @@ RUN install-php-extensions mysqli gd intl zip curl mbstring \
     && a2enmod rewrite
 
 # 採取の「今」を固定する（DEV_GUIDELINE: コンテナでシステム時刻を固定）。時刻は環境変数 FAKETIME で渡す
-# （docker-compose.yml が contracts/clock.env から読む）。FAKETIME がなければ実時刻のまま。
+# （docker-compose.yml が contracts/clock.env の日時から作る）。FAKETIME がなければ実時刻のまま。
 # 単調時計は本物のままにして、待ちやタイムアウトが止まらないようにする。
 RUN apt-get update && apt-get install -y --no-install-recommends libfaketime \
     && rm -rf /var/lib/apt/lists/* \

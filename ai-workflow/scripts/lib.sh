@@ -42,6 +42,9 @@ else
   export COMPOSE_PROJECT_NAME="ea-s$EA_SLOT"
 fi
 export TARGET_PORT="$((18081 + 10 * EA_SLOT))"
+# legacy-app の「今」（docker-compose.yml の FAKETIME が使う）
+EA_FAKETIME="$(sed -n 's/^FAKETIME=//p' "$ROOT_DIR/contracts/clock.env")"
+export EA_FAKETIME
 export EA_VENDOR_DIR="${EA_VENDOR_DIR:-$MAIN_DIR/target/vendor}"
 export EA_TARGET_ENV="${EA_TARGET_ENV:-$MAIN_DIR/target/.env}"
 
