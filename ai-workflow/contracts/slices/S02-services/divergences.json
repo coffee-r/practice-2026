@@ -3,7 +3,7 @@
     "scenario": "create_zero_duration",
     "legacy_behavior": "Services_model::validate checks !empty($service['duration']), so duration=0 bypasses minimum duration (>=5) check and returns HTTP 201.",
     "target_behavior": "Reject duration < 5 (including 0) with HTTP 400 Laravel default JSON error ({message}).",
-    "decision": "proposed",
+    "decision": "approved",
     "reason": "PHP empty(0) bug causes infinite loop / zero-length slot corruption in booking calendar. Reverted to proposed pending human decision under the updated 既存バグの扱い rule (legacy returns 201, not 500, and this is not a DEV_GUIDELINE security violation).",
     "rule": "レガシーリプレイスメント留意 > 既存バグの扱い（セキュリティ違反または現行500の4xx化・漏れ止め以外は申し送り）",
     "target_expected": {
@@ -11,7 +11,9 @@
       "body_contains": {
         "message": "The service duration cannot be less than 5 minutes long."
       }
-    }
+    },
+    "decided_at": "2026-12-19",
+    "decision_note": "入力ミスを防ぐ"
   },
   "DIV-S02-02": {
     "scenario": "unauthorized_401",
