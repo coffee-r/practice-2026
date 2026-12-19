@@ -12,7 +12,7 @@ help_human() {
   start [--workers N]  AI のループを動かす（何度流しても壊れない。既定 N=2、EA_WORKERS でも指定）
   stop     AI のループを止める
   status   いまの状態（判断待ち、失敗、ループ）を短く出す
-  show     legacy と target の応答を並べたページを開く
+  show [<slice>...] [--diff]  legacy と target の応答を並べたページを開く（--diff は違うものだけ）
 判断はスキル /decide で答える。ほかのコマンドは help --all。
 EOF
 }
@@ -40,7 +40,7 @@ AI が使う:
   integrate                 worker のコミット（loop/w*）を主ツリーのブランチへ取り込む。衝突したら捨てる
   release <item>            印を外す（ループの後片付け）
   night                     夜間の重い検証（採取と全スライスの full の変異。nightly.sh）
-  usage                     1件ごとのトークンと読み込みを集計する
+  usage [--days N] [--sessions]  1件ごとのトークンと読み込みをトランスクリプトから集計する
   slot up|down|info         作業ツリーのスロット
   bootstrap [legacy|target|both]、prepare-test-db、scan-legacy
 EOF
@@ -62,7 +62,7 @@ case "$cmd" in
   status) exec python3 "$S/migrate.py" status "$@" ;;
   start)  exec python3 "$S/loop.py" start "$@" ;;
   stop)   exec python3 "$S/loop.py" stop "$@" ;;
-  show)   todo show 1 ;;
+  show)   exec python3 "$S/show.py" "$@" ;;
 
   # AI
   next)    exec python3 "$S/migrate.py" next "$@" ;;
@@ -99,7 +99,7 @@ case "$cmd" in
     exec python3 "$S/migrate.py" decide "$@" ;;
   integrate)  exec python3 "$S/loop.py" integrate "$@" ;;
   night)      exec "$S/nightly.sh" "$@" ;;
-  usage)      todo usage 2 ;;
+  usage)      exec python3 "$S/usage.py" "$@" ;;
   slot)       exec "$S/slot.sh" "$@" ;;
   bootstrap)  exec "$S/bootstrap.sh" "$@" ;;
   prepare-test-db) exec "$S/prepare-test-db.sh" "$@" ;;

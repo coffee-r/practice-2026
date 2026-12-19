@@ -12,6 +12,7 @@ use Tests\TestCase;
  * HTTP サーバーを介さないので速く、Infection がこのテストで変異体を殺せる。手書きのテストは残りを殺す分だけでよい。
  * 契約の場所: 環境変数 EA_CONTRACTS_DIR、なければ target の隣の contracts/（コンテナでは読み取り専用でマウント）。
  * EA_GOLDEN_SLICES=S01-...,S02-... で絞る。EA_GOLDEN_REPORT=<ファイル> で結果を JSON に書く（verify_slice.py が読む）。
+ * EA_GOLDEN_ACTUALS=1 なら、全シナリオの target の応答も書く（migrate.sh show）。
  */
 class GoldenScenarioTest extends TestCase
 {
@@ -73,6 +74,9 @@ class GoldenScenarioTest extends TestCase
             $status = $response->getStatusCode();
 
             $actual = ['status' => $status, 'body' => $body];
+            if (getenv('EA_GOLDEN_ACTUALS')) {
+                $res['actuals'][$sc['name']] = $actual; // migrate.sh show が legacy と並べる
+            }
             if ($sc['mode'] === 'strict') {
                 $res['strict'][1]++;
                 $exp = $golden[$sc['name']];

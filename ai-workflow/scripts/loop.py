@@ -225,7 +225,7 @@ class Loop:
         proj = self.proj(i)
         if git("status", "--porcelain", "--", "tasks/inbox", cwd=proj).stdout.strip():
             git("add", "-A", "--", "tasks/inbox", cwd=proj)
-            git("commit", "-q", "--no-verify", "-m", f"ai-workflow: 問い（{key}）\n\nItem: {key}", "--", "tasks/inbox", cwd=proj)
+            git("commit", "-q", "--no-verify", "-m", f"ai-workflow: 問い（{key}）", "--", "tasks/inbox", cwd=proj)
 
     def save_wip(self, i: int):
         """worker の作業ツリーに変更が残っていれば、wip/<仕事> のブランチにコミットして残す。"""

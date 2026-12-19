@@ -122,7 +122,7 @@ def test_names(paths):
     return [os.path.splitext(os.path.basename(t))[0] for t in paths]
 
 
-def run_phpunit(slices, tests, report_dir, tag="phpunit"):
+def run_phpunit(slices, tests, report_dir, tag="phpunit", extra_env=None):
     """ゴールデン照合（slices に絞る）と tests を1回の PHPUnit で流す。tests が None なら全テスト。
     戻り値: (照合の結果 {slice: parity}, PHPUnit の結果 {ok, passed, failed, failed_tests})"""
     tmp = f"/tmp/ea-{tag}-{os.getpid()}"
@@ -134,7 +134,7 @@ def run_phpunit(slices, tests, report_dir, tag="phpunit"):
     r = dc_exec(
         f"rm -f {tmp}.json {tmp}.xml; php vendor/bin/phpunit --no-progress --colors=never {flt} --log-junit {tmp}.xml; "
         f"rc=$?; echo '@@JUNIT@@'; cat {tmp}.xml 2>/dev/null; echo '@@GOLDEN@@'; cat {tmp}.json 2>/dev/null; rm -f {tmp}.json {tmp}.xml; exit $rc",
-        env={"EA_GOLDEN_SLICES": ",".join(slices) or "-", "EA_GOLDEN_REPORT": f"{tmp}.json"},
+        env={"EA_GOLDEN_SLICES": ",".join(slices) or "-", "EA_GOLDEN_REPORT": f"{tmp}.json", **(extra_env or {})},
     )
     out, _, rest = r.stdout.partition("@@JUNIT@@")
     junit, _, gold = rest.partition("@@GOLDEN@@")
