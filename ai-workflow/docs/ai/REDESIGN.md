@@ -247,3 +247,7 @@ fsync、synchronous_commit、full_page_writes をすべて off にして比べ�
   - スレッド8（verify_slice.py と prepare-test-db.sh）。
   - 確かめていないこと: 流し直しで殺せた変異体を数えること（S01 の生き残り7件は等価で、テストでは殺せなかった。殺される ID を一覧に混ぜて確かめる途中で止めた）。
   - 残り: 段1の確認とコミットのあと、段2（_shared、キャッシュ、finish で全スライスの Golden）、段3（start/stop/integrate）、段4。
+- 2026-12-19 段1の確認（クラウドの検証環境。legacy は無いので採取はせず、target だけをスロット9で流した）:
+  - S01 の full は 162件、生き残り7件で、手元の Mac と同じ ID が出た。
+  - 殺される変異体3件（ServiceCategoryController、LegacyApiAuthMiddleware、ServiceCategory の PublicVisibility）を mutants.json の survivors に混ぜて `check S01-service-categories` を流した: 「生き残り 10 件を流し直して 3 件を殺した」と出て、survivors は元の7件に戻り、MSI は 95.68% のまま。流し直しで殺せた変異体は数えられ、一覧から外れる。約9秒。
+  - 段1はこれで終わり。
