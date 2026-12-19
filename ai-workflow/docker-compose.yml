@@ -16,6 +16,9 @@ services:
     build:
       context: ./docker/legacy
     image: ea-legacy-app
+    # 採取の「今」（FAKETIME）。変えたら docker compose up -d --build legacy-app で作り直す
+    env_file:
+      - ./contracts/clock.env
     ports:
       - "18080:80"
     volumes:

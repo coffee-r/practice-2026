@@ -213,6 +213,10 @@ class Loop:
             if r.returncode != 0:
                 log(f"w{i}: worktree を作れない: {r.stderr.strip()}")
                 return False
+        # legacy/ は .gitignore にあるので worktree に来ない。AI が現行のコードを読めるよう主ツリーのものを指す
+        link, src = self.proj(i) / "legacy", self.main / "legacy"
+        if src.is_dir() and not link.exists():
+            link.symlink_to(src)
         r = subprocess.run([str(self.proj(i) / "scripts" / "slot.sh"), "up"], cwd=self.proj(i), env=self.env(i),
                            capture_output=True, text=True)
         if r.returncode != 0:
@@ -227,8 +231,9 @@ class Loop:
             git("add", "-A", "--", "tasks/inbox", cwd=proj)
             git("commit", "-q", "--no-verify", "-m", f"ai-workflow: 問い（{key}）", "--", "tasks/inbox", cwd=proj)
 
-    def save_wip(self, i: int):
-        """worker の作業ツリーに変更が残っていれば、wip/<仕事> のブランチにコミットして残す。"""
+    def save_wip(self, i: int, release=True):
+        """worker の作業ツリーに変更が残っていれば、wip/<仕事> のブランチにコミットして残す。
+        release=False のときは印を外さない（取り込みのあとで外すため）。"""
         st = read_json(STATE / "loop" / f"w{i}.json", {}) or {}
         wt = self.wt(i)
         if not wt.exists():
@@ -242,10 +247,13 @@ class Loop:
             git("branch", "-f", ref, "HEAD", cwd=wt)
             git("reset", "-q", "--hard", "HEAD~1", cwd=wt)  # WIP は loop/w<i> に残さない（取り込まれないように）
             log(f"w{i}: 終わらなかった作業を {ref} に残した")
-        if key:
-            subprocess.run([sys.executable, str(ROOT / "scripts" / "migrate.py"), "release", key], cwd=ROOT,
-                           capture_output=True, env=self.env(i))
+        if key and release:
+            self.release(i, key)
         write_json(STATE / "loop" / f"w{i}.json", {"state": "idle", "at": time.time()})
+
+    def release(self, i: int, key: str):
+        subprocess.run([sys.executable, str(ROOT / "scripts" / "migrate.py"), "release", key], cwd=ROOT,
+                       capture_output=True, env=self.env(i))
 
     def sync_reports(self, i: int):
         """取り込んだ worker の検証の結果（finish が書いたもの）を主ツリーの var/reports へ写す。
@@ -351,13 +359,18 @@ class Loop:
             self.pause(text[-4000:])
             return True
         self.commit_questions(i, key)
-        self.save_wip(i)  # finish まで行かなかった変更があれば WIP に
+        # 印は取り込みのあとで外す。先に外すと、まだ主ツリーに入っていない仕事がほかの worker にまた配られる
+        self.save_wip(i, release=False)  # finish まで行かなかった変更があれば WIP に
         if interrupted:
+            self.release(i, key)
             log(f"w{i}: 止めた: {key}（試行は数えない）")
             return True
         self.unpause_ok()
         taken = integrate(quiet=True)
-        if taken:
+        self.release(i, key)
+        # 自分のコミットがもう主ツリーにあれば結果を写す（別の worker の終わりの取り込みで入った場合も。
+        # 写さないと主ツリーに古い FAIL が残り、済んだ仕事がまた配られる）
+        if not any(l.startswith("+ ") for l in git("cherry", main_branch(), f"loop/w{i}").stdout.splitlines()):
             self.sync_reports(i)
         log(f"w{i}: 終了 {key} rc={rc}" + (f"、{taken}件を取り込んだ" if taken else ""))
         return True

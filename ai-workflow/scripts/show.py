@@ -72,7 +72,8 @@ def main():
             counts[state] += 1
             if only_diff and state != "diff":
                 continue
-            req = f"{sc['method']} {sc['path']}" + (" 認証あり" if sc.get("auth") else "")
+            auth = {True: " 認証あり", "session": " ログインあり"}.get(sc.get("auth"), "")
+            req = f"{sc['method']} {sc['path']}{auth}"
             body = f"<pre class=req>{html.escape(pretty(sc.get('body')))}</pre>" if sc.get("body") is not None else ""
             note = ""
             if div:

@@ -2,6 +2,9 @@
 
 namespace Tests\Golden;
 
+use App\Models\User;
+use Illuminate\Contracts\Encryption\Encrypter;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -13,10 +16,17 @@ use Tests\TestCase;
  * 契約の場所: 環境変数 EA_CONTRACTS_DIR、なければ target の隣の contracts/（コンテナでは読み取り専用でマウント）。
  * EA_GOLDEN_SLICES=S01-...,S02-... で絞る。EA_GOLDEN_REPORT=<ファイル> で結果を JSON に書く（verify_slice.py が読む）。
  * EA_GOLDEN_ACTUALS=1 なら、全シナリオの target の応答も書く（migrate.sh show）。
+ * シナリオの auth: false（なし）、true（API の Basic 認証）、"session"（管理画面にログインした管理者。scripts/ea.py の http_call と同じ）。
+ * session はシナリオごとにセッションを空にしてログインし直す（legacy の採取もシナリオごとにログインする）。
+ * 「今」は contracts/clock.env の日時に固定する（Carbon::setTestNow。legacy の採取は同じ日時を libfaketime で固定する）。
+ * CSRF: 単体テストの実行中は Laravel が CSRF の検査を飛ばすが、ここでは HTTP と同じく検査する（DIV-S16-03 の 419 を見るため）。
+ * session のシナリオは scripts/ea.py の http_call と同じくトークンを付ける。それ以外は付けない（legacy の採取と同じ）。
  */
 class GoldenScenarioTest extends TestCase
 {
     use RefreshDatabase;
+
+    private const string CSRF_TOKEN = 'golden-scenario-csrf-token';
 
     public static function slices(): array
     {
@@ -45,6 +55,18 @@ class GoldenScenarioTest extends TestCase
         $divergences = json_decode(@file_get_contents($sliceDir.'/divergences.json') ?: '{}', true) ?? [];
         $volatile = $meta['volatile_fields'] ?? [];
 
+        // 「今」を採取（legacy-app の FAKETIME）と同じにする。空き時間のように今に依存する応答が日付とともに古くならない
+        $this->freezeClock();
+
+        // 実サーバーと同じく CSRF を検査する（route の withoutMiddleware はクラス名で外すので、除外はそのまま効く）
+        $this->app->bind(PreventRequestForgery::class, fn ($app) => new class($app, $app->make(Encrypter::class)) extends PreventRequestForgery
+        {
+            protected function runningUnitTests(): bool
+            {
+                return false;
+            }
+        });
+
         // ID をゴールデンと揃える（target の bootstrap は migrate:fresh で採番が 1 から始まる）
         foreach (DB::select("select sequencename from pg_sequences where schemaname = 'public'") as $row) {
             DB::select('select setval(?, 1, false)', [$row->sequencename]);
@@ -52,6 +74,7 @@ class GoldenScenarioTest extends TestCase
         $this->seed();
 
         $failures = [];
+        $loggedIn = false;
         $res = ['strict' => [0, 0], 'diverged' => [0, 0], 'pending' => 0, 'proposed' => 0, 'failures' => []];
         foreach ($meta['scenarios'] as $sc) {
             if ($sc['mode'] === 'strict' && ! isset($golden[$sc['name']])) {
@@ -60,8 +83,12 @@ class GoldenScenarioTest extends TestCase
                 continue;
             }
             $server = ['HTTP_ACCEPT' => 'application/json'];
-            if ($sc['auth']) {
+            $this->authenticate($sc['auth'], $loggedIn);
+            if ($sc['auth'] === true) {
                 $server['HTTP_AUTHORIZATION'] = 'Basic '.base64_encode('administrator:administrator');
+            }
+            if ($sc['auth'] === 'session') {
+                $server['HTTP_X_CSRF_TOKEN'] = self::CSRF_TOKEN;
             }
             $content = null;
             if ($sc['body'] !== null) {
@@ -104,6 +131,26 @@ class GoldenScenarioTest extends TestCase
         }
         self::report(basename($sliceDir), $res);
         $this->assertSame([], $failures);
+    }
+
+    // "session" ならセッションを空にして管理者でログインした状態にする。前のシナリオが session なら、ログインと
+    // セッションを捨てる（legacy では session でないシナリオは cookie を送らない）。ほかのシナリオのセッションには触らない
+    private function authenticate(mixed $auth, bool &$loggedIn): void
+    {
+        if ($auth !== true && $auth !== false && $auth !== 'session') {
+            throw new \InvalidArgumentException('unknown auth '.json_encode($auth).' (false, true, "session")');
+        }
+        if ($loggedIn) {
+            $this->app['auth']->forgetGuards();
+            $this->flushSession();
+            $loggedIn = false;
+        }
+        if ($auth === 'session') {
+            $this->flushSession();
+            $this->actingAs(User::query()->where('username', 'administrator')->firstOrFail());
+            $this->withSession(['_token' => self::CSRF_TOKEN]);
+            $loggedIn = true;
+        }
     }
 
     // スライスごとの結果を EA_GOLDEN_REPORT の JSON に足す（データプロバイダで1スライスずつ呼ばれる）

@@ -17,6 +17,7 @@
 - `slice.json`: AI が書く。エンドポイント、現行のファイル、テスト、変異させるファイル（`mutate`）、シナリオ。
 - `golden.json`: sh（`capture-golden.sh`）だけが書く。手で編集しない。
 - `divergences.json`: 現行と意図的に変える挙動。AI が書き、`decision` は人間の判断で決まる。
+- `contracts/clock.env`: 採取とテストの「今」（全スライスで1つ）。legacy-app は libfaketime、target のテストは `freezeClock()`（Carbon::setTestNow）で固定する。target で今を読むコードは Carbon で読む（`new DateTime('now')`、`date()` は固定されない）。シナリオの日付はこの日時から見て書く。
 - 1ファイルの書き手を1つにして、並列のセッションが衝突しないようにする。スライスをまたぐ一覧ファイルは作らない（集計は `var/reports/status.tsv` に生成される）。
 
 ## 現行のバグ
@@ -52,5 +53,5 @@
 
 ## 完了の条件
 - PHPUnit は実 PostgreSQL（`ea_target_test`）で動かす。テストは `EA_TEST_DB_PREPARED=1` で migrate:fresh を飛ばし、スレッドごとの DB を使う（`target/tests/bootstrap.php`）。
-- 1件の完了: `scripts/migrate.sh finish <ITEM>` が通ってコミットされること（自分のスライスの diff、共通コードを変えたら _shared、全スライスのゴールデン照合）。
+- 1件の完了: `scripts/migrate.sh finish <ITEM>` が通ってコミットされること（自分のスライスの diff、共通コードを変えたら _shared、全スライスのゴールデン照合）。シナリオを書く仕事は実装しないので、自分のスライスの照合の失敗は数えない（PHPUnit とほかのスライスだけを見る）。
 - スライスの完了: 夜間の `--mutation full` で MSI と CoveredMSI がどちらも 85% 以上。届かなければ next が MSI 不足の仕事として導く。

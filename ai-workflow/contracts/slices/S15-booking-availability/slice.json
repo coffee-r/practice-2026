@@ -1,0 +1,415 @@
+{
+  "slice": "S15-booking-availability",
+  "order": "予約画面の空き時間と空いていない日（Booking の JSON を返す2つだけ。画面と register は対象外）。公開。",
+  "endpoints": [
+    "/booking/get_available_hours",
+    "/booking/get_unavailable_dates"
+  ],
+  "legacy_files": [
+    "Booking.php",
+    "Availability.php",
+    "Providers_model.php",
+    "Services_model.php"
+  ],
+  "tests": ["tests/Feature/BookingAvailabilityTest.php"],
+  "mutate": ["app/Http/Controllers/BookingController.php", "app/UseCases/Booking/BookingAvailability.php"],
+  "volatile_fields": [
+    "book",
+    "hash"
+  ],
+  "scenarios": [
+    {
+      "name": "hours_monday_baseline",
+      "method": "POST",
+      "path": "/booking/get_available_hours",
+      "auth": false,
+      "body": {
+        "provider_id": 2,
+        "service_id": 1,
+        "selected_date": "2027-02-15"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "hours_any_provider",
+      "method": "POST",
+      "path": "/booking/get_available_hours",
+      "auth": false,
+      "body": {
+        "provider_id": "any-provider",
+        "service_id": 1,
+        "selected_date": "2027-02-15"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "hours_provider_id_string_numeric",
+      "method": "POST",
+      "path": "/booking/get_available_hours",
+      "auth": false,
+      "body": {
+        "provider_id": "2",
+        "service_id": "1",
+        "selected_date": "2027-02-15"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "hours_no_provider_returns_empty",
+      "method": "POST",
+      "path": "/booking/get_available_hours",
+      "auth": false,
+      "body": {
+        "provider_id": null,
+        "service_id": 1,
+        "selected_date": "2027-02-15"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "hours_past_date_empty",
+      "method": "POST",
+      "path": "/booking/get_available_hours",
+      "auth": false,
+      "body": {
+        "provider_id": 2,
+        "service_id": 1,
+        "selected_date": "2020-01-06"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "hours_beyond_future_booking_limit_empty",
+      "method": "POST",
+      "path": "/booking/get_available_hours",
+      "auth": false,
+      "body": {
+        "provider_id": 2,
+        "service_id": 1,
+        "selected_date": "2030-01-07"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "hours_date_with_time_rejected",
+      "method": "POST",
+      "path": "/booking/get_available_hours",
+      "auth": false,
+      "body": {
+        "provider_id": 2,
+        "service_id": 1,
+        "selected_date": "2027-02-15 10:00"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "hours_missing_service_id",
+      "method": "POST",
+      "path": "/booking/get_available_hours",
+      "auth": false,
+      "body": {
+        "provider_id": 2,
+        "selected_date": "2027-02-15"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "hours_non_numeric_service_id",
+      "method": "POST",
+      "path": "/booking/get_available_hours",
+      "auth": false,
+      "body": {
+        "provider_id": 2,
+        "service_id": "abc",
+        "selected_date": "2027-02-15"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "hours_invalid_selected_date",
+      "method": "POST",
+      "path": "/booking/get_available_hours",
+      "auth": false,
+      "body": {
+        "provider_id": 2,
+        "service_id": 1,
+        "selected_date": "not-a-date"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "hours_invalid_manage_mode",
+      "method": "POST",
+      "path": "/booking/get_available_hours",
+      "auth": false,
+      "body": {
+        "provider_id": 2,
+        "service_id": 1,
+        "selected_date": "2027-02-15",
+        "manage_mode": "maybe"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "hours_unknown_provider",
+      "method": "POST",
+      "path": "/booking/get_available_hours",
+      "auth": false,
+      "body": {
+        "provider_id": 999,
+        "service_id": 1,
+        "selected_date": "2027-02-15"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "hours_unknown_service",
+      "method": "POST",
+      "path": "/booking/get_available_hours",
+      "auth": false,
+      "body": {
+        "provider_id": 2,
+        "service_id": 999,
+        "selected_date": "2027-02-15"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "hours_user_id_of_admin_as_provider",
+      "method": "POST",
+      "path": "/booking/get_available_hours",
+      "auth": false,
+      "body": {
+        "provider_id": 1,
+        "service_id": 1,
+        "selected_date": "2027-02-15"
+      },
+      "mode": "diverged",
+      "divergence_id": "DIV-S15-04"
+    },
+    {
+      "name": "hours_wrong_method_get",
+      "method": "GET",
+      "path": "/booking/get_available_hours?provider_id=2&service_id=1&selected_date=2027-02-15",
+      "auth": false,
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S15-02"
+    },
+    {
+      "name": "unavailable_dates_february_all_available",
+      "method": "GET",
+      "path": "/booking/get_unavailable_dates?provider_id=2&service_id=1&selected_date=2027-02-01",
+      "auth": false,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "unavailable_dates_any_provider",
+      "method": "GET",
+      "path": "/booking/get_unavailable_dates?provider_id=any-provider&service_id=1&selected_date=2027-02-10",
+      "auth": false,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "unavailable_dates_past_month",
+      "method": "GET",
+      "path": "/booking/get_unavailable_dates?provider_id=2&service_id=1&selected_date=2020-01-15",
+      "auth": false,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "unavailable_dates_beyond_future_booking_limit",
+      "method": "GET",
+      "path": "/booking/get_unavailable_dates?provider_id=2&service_id=1&selected_date=2030-01-01",
+      "auth": false,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "unavailable_dates_missing_selected_date",
+      "method": "GET",
+      "path": "/booking/get_unavailable_dates?provider_id=2&service_id=1",
+      "auth": false,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "unavailable_dates_missing_service_id",
+      "method": "GET",
+      "path": "/booking/get_unavailable_dates?provider_id=2&selected_date=2027-02-01",
+      "auth": false,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "unavailable_dates_unknown_provider",
+      "method": "GET",
+      "path": "/booking/get_unavailable_dates?provider_id=999&service_id=1&selected_date=2027-02-01",
+      "auth": false,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "unavailable_dates_invalid_appointment_id",
+      "method": "GET",
+      "path": "/booking/get_unavailable_dates?provider_id=2&service_id=1&selected_date=2027-02-01&appointment_id=abc",
+      "auth": false,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "unavailable_dates_wrong_method_post",
+      "method": "POST",
+      "path": "/booking/get_unavailable_dates",
+      "auth": false,
+      "body": {
+        "provider_id": 2,
+        "service_id": 1,
+        "selected_date": "2027-02-01"
+      },
+      "mode": "diverged",
+      "divergence_id": "DIV-S15-02"
+    },
+    {
+      "name": "setup_appointment_monday_10",
+      "method": "POST",
+      "path": "/api/v1/appointments",
+      "auth": true,
+      "body": {
+        "start": "2027-02-15 10:00:00",
+        "end": "2027-02-15 10:30:00",
+        "customerId": 3,
+        "providerId": 2,
+        "serviceId": 1
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "hours_after_appointment",
+      "method": "POST",
+      "path": "/booking/get_available_hours",
+      "auth": false,
+      "body": {
+        "provider_id": 2,
+        "service_id": 1,
+        "selected_date": "2027-02-15"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "hours_manage_mode_excludes_own_appointment",
+      "method": "POST",
+      "path": "/booking/get_available_hours",
+      "auth": false,
+      "body": {
+        "provider_id": 2,
+        "service_id": 1,
+        "selected_date": "2027-02-15",
+        "manage_mode": true,
+        "appointment_id": 1
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "hours_appointment_id_without_manage_mode",
+      "method": "POST",
+      "path": "/booking/get_available_hours",
+      "auth": false,
+      "body": {
+        "provider_id": 2,
+        "service_id": 1,
+        "selected_date": "2027-02-15",
+        "manage_mode": false,
+        "appointment_id": 1
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "hours_any_provider_after_appointment",
+      "method": "POST",
+      "path": "/booking/get_available_hours",
+      "auth": false,
+      "body": {
+        "provider_id": "any-provider",
+        "service_id": 1,
+        "selected_date": "2027-02-15"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "setup_blocked_period_tuesday_full_day",
+      "method": "POST",
+      "path": "/api/v1/blocked_periods",
+      "auth": true,
+      "body": {
+        "name": "Closed",
+        "start": "2027-02-16 00:00:00",
+        "end": "2027-02-16 23:59:00"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "hours_blocked_full_day_empty",
+      "method": "POST",
+      "path": "/booking/get_available_hours",
+      "auth": false,
+      "body": {
+        "provider_id": 2,
+        "service_id": 1,
+        "selected_date": "2027-02-16"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "unavailable_dates_after_blocked_period",
+      "method": "GET",
+      "path": "/booking/get_unavailable_dates?provider_id=2&service_id=1&selected_date=2027-02-01",
+      "auth": false,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "unavailable_dates_any_provider_after_blocked_period",
+      "method": "GET",
+      "path": "/booking/get_unavailable_dates?provider_id=any-provider&service_id=1&selected_date=2027-02-01",
+      "auth": false,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "setup_disable_booking",
+      "method": "PUT",
+      "path": "/api/v1/settings/disable_booking",
+      "auth": true,
+      "body": {
+        "value": "1"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "hours_booking_disabled_forbidden",
+      "method": "POST",
+      "path": "/booking/get_available_hours",
+      "auth": false,
+      "body": {
+        "provider_id": 2,
+        "service_id": 1,
+        "selected_date": "2027-02-15"
+      },
+      "mode": "diverged",
+      "divergence_id": "DIV-S15-03"
+    },
+    {
+      "name": "unavailable_dates_booking_disabled_forbidden",
+      "method": "GET",
+      "path": "/booking/get_unavailable_dates?provider_id=2&service_id=1&selected_date=2027-02-01",
+      "auth": false,
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S15-03"
+    }
+  ]
+}

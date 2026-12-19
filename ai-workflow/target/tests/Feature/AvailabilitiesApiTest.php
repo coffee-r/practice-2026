@@ -20,6 +20,13 @@ class AvailabilitiesApiTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // HTTP のテストは 2026-12-21 からの日付を使う。今を固定しないと、その日を過ぎると空き時間が空になる
+        $this->freezeClock();
+    }
+
     private function seedScheduleActors(int $attendants = 1): array
     {
         User::query()->create([

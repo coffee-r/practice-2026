@@ -1,0 +1,123 @@
+{
+  "slice": "S16-backend-service-categories",
+  "order": "管理画面のサービスカテゴリの AJAX（ログインのセッションと CSRF が要る）。画面（index）は対象外。",
+  "endpoints": [
+    "/service_categories/search",
+    "/service_categories/store",
+    "/service_categories/find",
+    "/service_categories/update",
+    "/service_categories/destroy"
+  ],
+  "legacy_files": [
+    "Service_categories.php",
+    "Service_categories_model.php"
+  ],
+  "tests": ["tests/Feature/BackendServiceCategoriesTest.php"],
+  "mutate": ["app/Http/Controllers/ServiceCategoryController.php"],
+  "scenarios": [
+    {
+      "name": "find_guest_403",
+      "method": "GET",
+      "path": "/service_categories/find?service_category_id=1",
+      "auth": false,
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S16-01"
+    },
+    {
+      "name": "find_api_basic_auth_is_not_a_login_403",
+      "method": "GET",
+      "path": "/service_categories/find?service_category_id=1",
+      "auth": true,
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S16-01"
+    },
+    {
+      "name": "find_guest_invalid_id_still_403",
+      "method": "GET",
+      "path": "/service_categories/find?service_category_id=abc",
+      "auth": false,
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S16-01"
+    },
+    {
+      "name": "search_post_without_csrf_403",
+      "method": "POST",
+      "path": "/service_categories/search",
+      "auth": false,
+      "body": {
+        "keyword": ""
+      },
+      "mode": "diverged",
+      "divergence_id": "DIV-S16-03"
+    },
+    {
+      "name": "store_post_without_csrf_403",
+      "method": "POST",
+      "path": "/service_categories/store",
+      "auth": true,
+      "body": {
+        "service_category": {
+          "name": "Haircut",
+          "description": "All haircut styles"
+        }
+      },
+      "mode": "diverged",
+      "divergence_id": "DIV-S16-03"
+    },
+    {
+      "name": "update_post_without_csrf_403",
+      "method": "POST",
+      "path": "/service_categories/update",
+      "auth": false,
+      "body": {
+        "service_category": {
+          "id": 1,
+          "name": "Renamed"
+        }
+      },
+      "mode": "diverged",
+      "divergence_id": "DIV-S16-03"
+    },
+    {
+      "name": "destroy_post_without_csrf_403",
+      "method": "POST",
+      "path": "/service_categories/destroy",
+      "auth": false,
+      "body": {
+        "service_category_id": 1
+      },
+      "mode": "diverged",
+      "divergence_id": "DIV-S16-03"
+    },
+    {
+      "name": "search_wrong_method_get_500",
+      "method": "GET",
+      "path": "/service_categories/search?keyword=x",
+      "auth": false,
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S16-02"
+    },
+    {
+      "name": "store_wrong_method_get_500",
+      "method": "GET",
+      "path": "/service_categories/store",
+      "auth": false,
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S16-02"
+    },
+    {
+      "name": "destroy_wrong_method_get_500",
+      "method": "GET",
+      "path": "/service_categories/destroy?service_category_id=1",
+      "auth": true,
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S16-02"
+    }
+  ]
+}

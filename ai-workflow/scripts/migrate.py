@@ -237,6 +237,19 @@ def slice_of(div_id: str):
     return (path.parent.name, data[div_id]) if path else (None, None)
 
 
+def route_missing(slc: str) -> bool:
+    """照合の失敗に「現行は 404 でないのに target が 404」があるか（ルートがまだない印）。"""
+    summ = load_json(REPORTS_DIR / slc / "summary.json", {}) or {}
+    for f in summ.get("parity", {}).get("failures", []):
+        exp, act = (f.get("expected") or {}).get("status"), (f.get("actual") or {}).get("status")
+        m = re.search(r"expected=(\d+) actual=(\d+)", f.get("reason", ""))  # diverged は reason にだけ書かれる
+        if m and exp is None:
+            exp, act = int(m.group(1)), int(m.group(2))
+        if act == 404 and exp not in (None, 404):
+            return True
+    return False
+
+
 def work_items():
     """AI の仕事を優先度の順に導く: 判断の反映 → 検証の失敗 → MSI 不足。"""
     pending, unreflected, rows, _ = collect()
@@ -247,7 +260,8 @@ def work_items():
         note = f"（補足: {d['decision_note']}）" if d.get("decision_note") else ""
         if decision == "approved":
             todo = ("target を target_behavior のとおりにし、target_expected をその応答に合わせて締める。"
-                    "シナリオは diverged のまま。終えたら divergences.json の記録に reflected_at（日付）を足す。")
+                    "記録の scenario と、その違いに当たるシナリオを mode: diverged にして divergence_id を付ける"
+                    "（すでにそうなっていればそのまま）。終えたら divergences.json の記録に reflected_at（日付）を足す。")
         else:
             todo = ("divergences.json から記録を消し、シナリオを strict に戻し、target を現行（legacy）と同じ出力にする。"
                     "シナリオを変えたら scripts/migrate.sh golden <slice> で採取する。")
@@ -255,6 +269,17 @@ def work_items():
                       "title": f"判断 {did}（{label}）を反映する",
                       "why": f"人間が {did} を「{label}」と決めた{note}。{d.get('legacy_behavior', '')[:100]}",
                       "todo": todo})
+    # シナリオがまだないスライス（人間が endpoints と legacy_files だけを書いて置いたもの）は「シナリオを書く」仕事
+    for s in all_slices():
+        meta = load_slice(s)[0]
+        if not meta["scenarios"]:
+            items.append({"key": f"{s}/scenario", "slice": s, "kind": "scenario",
+                          "title": f"{s} のシナリオを書いて採取する",
+                          "why": f"slice.json にシナリオがない（現行: {', '.join(meta.get('legacy_files', []))}）",
+                          "todo": "現行のコードを読み、slice.json の scenarios を書く（正常、境界値、エラー、権限）。"
+                                  "scripts/migrate.sh golden <slice> で採取してから finish する。実装はしない"
+                                  "（採取のあと照合の失敗として次の仕事に導かれる。finish はこの仕事では自分のスライスの"
+                                  "照合の失敗を数えず、PHPUnit とほかのスライスを壊していないことだけを見る）。"})
     for r in rows:
         if r["status"] == "FAIL":
             summ = load_json(REPORTS_DIR / r["slice"] / "summary.json", {}) or {}
@@ -276,6 +301,35 @@ def work_items():
                           "why": f"人間が tasks/inbox/{q['name']} に答えた: {q['answer'][:80]}",
                           "todo": f"tasks/inbox/{q['name']} の問いと答え（判断の欄）に従って作業する。終えたら "
                                   f"`git rm tasks/inbox/{q['name']}` で問いを消す（finish がいっしょにコミットする）。"})
+    # 取り込みで衝突して捨てられたコミットは、仕事がまだ残っていれば「付け直す」仕事にする。
+    # 一から作り直すより、捨てられたコミットを主ツリーの先頭に cherry-pick して衝突を解くほうが安い。
+    open_keys = {i["key"] for i in items}
+    rescued = set(load_json(shared_state_dir() / "loop" / "rescued.json", []) or [])
+    rescues = []
+    for sha in reversed(load_json(shared_state_dir() / "loop" / "dropped.json", []) or []):
+        if sha in rescued or sha[:7] in rescued:
+            continue
+        msg = git("log", "-1", "--format=%B", sha).stdout
+        m = re.search(r"^Item: (\S+)", msg, re.M)
+        if not m or m.group(1) not in open_keys or any(r["slice"] == m.group(1).split("/")[0] for r in rescues):
+            continue
+        orig = m.group(1)
+        rescues.append({"key": f"{orig.split('/')[0]}/rescue-{sha[:7]}", "slice": orig.split("/")[0], "kind": "rescue",
+                        "sha": sha, "orig": orig, "title": f"取り込みで衝突した {orig} を付け直す",
+                        "why": f"{orig} は finish まで通ったが、取り込みで主ツリーと衝突して捨てられた（{sha[:7]}）",
+                        "todo": f"git cherry-pick --no-commit {sha} で変更を作業ツリーに載せ、衝突したところを両方の変更が"
+                                f"生きるように解く（git diff で確かめ、衝突の印を残さない）。check で通るのを確かめて finish する。"
+                                f"作り直さない。"})
+    if rescues:
+        origs = {r["orig"] for r in rescues}
+        items = rescues + [i for i in items if i["key"] not in origs]
+    # まだ実装のないスライス（照合で現行にある URL が target では 404）は、判断の反映より先に実装（fail）をする。
+    # 判断の反映は小さな変更の段から始まるが、実装がなければ finish が通らず、試行と段を使い切るだけなので。
+    unbuilt = {r["slice"] for r in rows if r["status"] == "FAIL" and route_missing(r["slice"])}
+    decides = [i for i in items if i["kind"].startswith("decide-") and i["slice"] in unbuilt]
+    items = [i for i in items if i not in decides]
+    fail_at = max((n for n, i in enumerate(items) if i["kind"] == "fail"), default=len(items) - 1)
+    items[fail_at + 1:fail_at + 1] = decides
     # 答え待ちの問いが出ている仕事は取らない（同じところで止まるだけなので）
     asked = {q["item"] for q in inbox_questions() if not q["answer"] and q["item"]}
     return [i for i in items if i["key"] not in asked]
@@ -290,8 +344,9 @@ START_RUNG = {
     "decide-rejected": 1,  # legacy の挙動を読んで実装し直す
     "answer": 1,           # 問いへの人間の答えに従う
     "fail": 1,             # golden との違いの原因を legacy から探す
-    "scenario": 1,         # （まだない）シナリオを書く。後の全部の質を決める
+    "scenario": 1,         # シナリオを書いて採取する。後の全部の質を決める
     "global": 2,           # （まだない）共通コードの作業。影響が広い
+    "rescue": 0,           # 捨てられたコミットを付け直して衝突を解く
 }
 BUDGET_USD = {"sonnet": 3, "opus": 10, "fable": 20}  # 1試行の上限。超えたら失敗として次の段へ
 
@@ -356,12 +411,21 @@ def take_claim(key: str) -> bool:
     except FileExistsError:
         return False
     (d / "owner").write_text(json.dumps({"pid": os.getppid(), "owner_pid": os.environ.get("EA_CLAIM_PID") or None,
-                                         "host": socket.gethostname(), "at": time.time(), "tree": str(ROOT)}))
+                                         "slot": os.environ.get("EA_SLOT"), "host": socket.gethostname(), "at": time.time(), "tree": str(ROOT)}))
     return True
 
 
-def release_claim(key: str):
+def release_claim(key: str, slot=None):
+    """印を外す。slot を渡したときは、その slot が取った印だけを外す（同じループのほかの worker が
+    取り直した印を、前の持ち主の後片付けで外さないため）。"""
     d = claim_dir(key)
+    if slot is not None:
+        try:
+            owner_slot = json.loads((d / "owner").read_text()).get("slot")
+        except (OSError, ValueError):
+            owner_slot = None
+        if owner_slot is not None and owner_slot != slot:
+            return
     if d.exists():
         for f in d.iterdir():
             f.unlink()
@@ -370,7 +434,11 @@ def release_claim(key: str):
 
 def next_item(args):
     peek = "--peek" in args
-    items = [i for i in work_items() if not claim_alive(i["key"]) and run_spec(i, attempts(i["key"]) + 1)]
+    # 同じスライスの仕事は同時に配らない（slice.json、divergences.json、同じコントローラを触るので、取り込みで衝突する）
+    busy = {p.name.split("__")[0] for p in (shared_state_dir() / "claims").glob("*")
+            if claim_alive(p.name.replace("__", "/", 1))} if (shared_state_dir() / "claims").exists() else set()
+    items = [i for i in work_items() if not claim_alive(i["key"]) and i["slice"] not in busy
+             and run_spec(i, attempts(i["key"]) + 1)]
     if not items:
         print("NEXT: なし（AI が進められる仕事はない。判断待ちや、AI が通せなかった仕事は status に出る）")
         return
@@ -388,6 +456,8 @@ def next_item(args):
     print(f"理由: {item['why']}")
     print(f"やること: {item['todo']}")
     print(f"ファイル: contracts/slices/{item['slice']}/、" + "、".join(f"target/{f}" for f in meta["mutate"] + meta["tests"]))
+    if meta.get("legacy_files"):
+        print(f"現行: legacy/application/ の " + "、".join(meta["legacy_files"]))
     print(f"確かめる: scripts/migrate.sh check {item['slice']} --fast（作業中）")
     print(f"終える: scripts/migrate.sh finish {item['key']}")
     fb = f" --fallback-model {spec['fallback']}" if spec["fallback"] else ""
@@ -420,15 +490,24 @@ def golden_baseline():
     bp = baseline_path(sha)
     if bp.exists():
         return set(load_json(bp, {}).get("failures", []))
-    before = len(git("stash", "list").stdout.splitlines())
-    git("stash", "push", "-u", "-q", "-m", "migrate.sh finish: HEAD の照合を数える", "--", "contracts", "target")
-    stashed = len(git("stash", "list").stdout.splitlines()) > before
-    try:
-        fails = golden_all()
-    finally:
-        if stashed:
-            git("stash", "pop", "-q", check=True)
-    write_json(bp, {"failures": sorted(fails), "at": time.time()})
+    # refs/stash は全部の作業ツリーで1つなので、ほかの worker の finish と同時に stash すると pop で取り違える
+    # （実験で、2つの worker の変更が入れ替わってコミットされた）。作業ツリーをまたぐロックを取って順に流す。
+    import fcntl
+    lockf = shared_state_dir() / "stash.lock"
+    lockf.parent.mkdir(parents=True, exist_ok=True)
+    with open(lockf, "w") as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        if bp.exists():  # 待っているあいだにほかの worker が数えた
+            return set(load_json(bp, {}).get("failures", []))
+        before = len(git("stash", "list").stdout.splitlines())
+        git("stash", "push", "-u", "-q", "-m", "migrate.sh finish: HEAD の照合を数える", "--", "contracts", "target")
+        stashed = len(git("stash", "list").stdout.splitlines()) > before
+        try:
+            fails = golden_all()
+        finally:
+            if stashed:
+                git("stash", "pop", "-q", check=True)
+        write_json(bp, {"failures": sorted(fails), "at": time.time()})
     return fails
 
 
@@ -444,25 +523,35 @@ def shared_changed(base="HEAD"):
 
 def finish(args):
     """検証して通ればコミットし、印を外す。検証は 1) 自分のスライス（既定の diff） 2) 共通のコードを変えていれば
-    _shared（diff） 3) 全スライスのゴールデン照合（HEAD のときから落ちていたものは数えない）。"""
+    _shared（diff） 3) 全スライスのゴールデン照合（HEAD のときから落ちていたものは数えない）。
+    シナリオを書く仕事（<slice>/scenario）は実装を禁じているので、採取すると自分のスライスの照合は必ず落ちる。
+    そのため自分のスライスの照合の失敗（と全スライスの照合の自分のスライスの分）は数えず、PHPUnit と
+    ほかのスライスを壊していないことだけを見る（問い 2026-12-19-シナリオの仕事のfinishが通らない の答え A）。"""
     peek = "--peek" in args
     args = [a for a in args if a != "--peek"]
     if not args:
         sys.exit("使い方: migrate.sh finish <item> [--peek]（next が出した ITEM。--peek は検証だけでコミットも印の解除もしない）")
     key = args[0]
     slc = key.split("/")[0]
+    # シナリオを書いたあとは work_items から消えるので、種類は key から見る
+    scenario_item = slc != SHARED and key == f"{slc}/scenario"
     item = next((i for i in work_items() if i["key"] == key), None)
     title = item["title"] if item else key
     r, status = verify(slc)
     print(r.stdout.strip())
     if status not in ("PASS", "PENDING_CAPTURE"):
-        sys.exit(f"FINISH: 検証が通らないのでコミットしない（{status}）。印は残す")
+        summ = load_json(REPORTS_DIR / slc / "summary.json", {}) or {}
+        if not (scenario_item and (summ.get("phpunit") or {}).get("ok")):
+            sys.exit(f"FINISH: 検証が通らないのでコミットしない（{status}）。印は残す")
+        print("FINISH: シナリオの仕事なので、自分のスライスの照合の失敗は数えない（PHPUnit は通った）")
     if slc != SHARED and shared_changed():
         r, st2 = verify(SHARED)
         print("\n".join(l for l in r.stdout.splitlines() if l.startswith(("MUTATION", "  ESCAPED", "  UNCOVERED", "STATUS", "  照合"))).replace("STATUS:", "STATUS(_shared):"))
         if st2 not in ("PASS", "PENDING_CAPTURE"):
             sys.exit(f"FINISH: 共通のコード（_shared）の検証が通らないのでコミットしない（{st2}）。印は残す")
-    now = golden_all()
+    now_all = golden_all()
+    # コミットのあとの基準（HEAD で落ちている照合）には自分のスライスの分も含めるので、now_all は残す
+    now = {f for f in now_all if not f.startswith(f"{slc}/")} if scenario_item else now_all
     base = golden_baseline() if now else set()
     new = sorted(now - base)
     print(f"GOLDEN_ALL: 落ちたシナリオ {len(now)} 件（前から {len(now & base)} 件、新しく {len(new)} 件）")
@@ -482,9 +571,15 @@ def finish(args):
     else:
         git("commit", "-q", "-m", f"ai-workflow: {title}\n\nItem: {key}", check=True)
         sha = git("rev-parse", "HEAD").stdout.strip()
-        write_json(baseline_path(sha), {"failures": sorted(now), "at": time.time()})
+        write_json(baseline_path(sha), {"failures": sorted(now_all), "at": time.time()})
         print(f"FINISH: コミットした {sha[:7]}")
-    release_claim(key)
+    m = re.search(r"/rescue-([0-9a-f]{7,})$", key)
+    if m:  # 付け直しで直ると rescue の仕事は work_items から消えるので、item ではなく key から記録する
+        sha = git("rev-parse", "--verify", "-q", m.group(1) + "^{commit}").stdout.strip()
+        rf = shared_state_dir() / "loop" / "rescued.json"
+        write_json(rf, sorted(set(load_json(rf, []) or []) | {sha or m.group(1)}))
+    if not os.environ.get("EA_CLAIM_PID"):  # ループの中では、ループが取り込みのあとで外す
+        release_claim(key, os.environ.get("EA_SLOT"))
     attempts_file(key).unlink(missing_ok=True)
     left = [i for i in work_items() if i["key"] != key]
     if item and any(i["key"] == key for i in work_items()):
@@ -565,7 +660,7 @@ def main():
     elif cmd == "release":
         # 印を外す（ループが止めたセッションの後片付け。試行の数はそのまま）
         for key in args:
-            release_claim(key)
+            release_claim(key, os.environ.get("EA_SLOT"))
     else:
         sys.exit(f"不明なコマンド: {cmd}")
 

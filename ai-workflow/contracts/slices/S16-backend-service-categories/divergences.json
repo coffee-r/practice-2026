@@ -1,0 +1,52 @@
+{
+  "DIV-S16-01": {
+    "scenario": "find_guest_403",
+    "legacy_behavior": "Without a login session, cannot('view', PRIV_SERVICES) calls abort(403) -> show_error(), which renders the full CI3 HTML error page ('An Error Was Encountered / Forbidden') with HTTP 403, even on an AJAX endpoint called with Accept: application/json. The API Basic credentials do not log in here. Also used by find_api_basic_auth_is_not_a_login_403 and find_guest_invalid_id_still_403.",
+    "target_behavior": "Keep HTTP 403, but return the screen's JSON body {success: false, message: 'Forbidden'} (POL-002) instead of the HTML page. Same for the other two scenarios.",
+    "decision": "approved",
+    "reason": "The callers are the admin page's AJAX; an HTML page is never what they parse. Status 403 stays the same, only the body format changes.",
+    "target_expected": {
+      "status": 403,
+      "body_contains": {
+        "success": false,
+        "message": "Forbidden"
+      }
+    },
+    "decided_at": "2026-12-19",
+    "decision_note": "403 は JSON に。本文は画面用の {success: false, message} の形で",
+    "reflected_at": "2026-12-19"
+  },
+  "DIV-S16-02": {
+    "scenario": "search_wrong_method_get_500",
+    "legacy_behavior": "method('post') throws RuntimeException before the permission check, so a GET to search/store/update/destroy returns HTTP 500 {success: false, message: 'Method not allowed. Expected post, got get.'}, even without a login. Also used by store_wrong_method_get_500 and destroy_wrong_method_get_500.",
+    "target_behavior": "Return HTTP 405 Method Not Allowed (Laravel's standard response for a route defined only for POST).",
+    "decision": "approved",
+    "reason": "A wrong method is a client error, not a server error; Laravel routing gives 405 without hand-written checks (DEV_GUIDELINE: use Laravel's standard way).",
+    "target_expected": {
+      "status": 405,
+      "body_contains": {
+        "success": false
+      }
+    },
+    "decided_at": "2026-12-19",
+    "decision_note": "メソッド違いは Laravel 標準の 405",
+    "reflected_at": "2026-12-19"
+  },
+  "DIV-S16-03": {
+    "scenario": "search_post_without_csrf_403",
+    "legacy_behavior": "CI3 CSRF protection rejects any POST without csrf_token (form field or X-CSRF header) plus csrf_cookie before the controller runs: HTTP 403 with the CI3 HTML error page 'The action you have requested is not allowed.' Also used by store/update/destroy_post_without_csrf_403.",
+    "target_behavior": "Use Laravel's CSRF protection (DEV_GUIDELINE), which answers a token mismatch with HTTP 419 and a JSON body for JSON requests.",
+    "decision": "approved",
+    "reason": "DEV_GUIDELINE says CSRF is handled by Laravel's feature; its standard status is 419, not 403. Note: Laravel skips CSRF checks while running unit tests, so GoldenScenarioTest cannot observe this difference; only the HTTP check (verify --http) can.",
+    "target_expected": {
+      "status": 419,
+      "body_contains": {
+        "success": false,
+        "message": "CSRF token mismatch."
+      }
+    },
+    "decided_at": "2026-12-19",
+    "decision_note": "CSRF は Laravel の機能で。419 でよい",
+    "reflected_at": "2026-12-19"
+  }
+}
