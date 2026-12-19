@@ -44,7 +44,7 @@ AI が使う:
   release <item>            印を外す（ループの後片付け）
   night                     夜間の重い検証（採取と全スライスの full の変異。nightly.sh）
   usage [--days N] [--sessions]  1件ごとのトークンと読み込みをトランスクリプトから集計する
-  rules version|diff|stale|stamp  規則（DEV_GUIDELINE と方針）の版と、変わったあとに確かめていないスライス
+  rules version|diff|stale|stamp|ledger  規則の版と変わったあとに確かめていないスライス。ledger は人間の判断の一覧
   slot up|down|info         作業ツリーのスロット
   bootstrap [legacy|target|both]、prepare-test-db、scan-legacy（現行の地図 var/inventory/legacy-map.json を作り直す）
 EOF

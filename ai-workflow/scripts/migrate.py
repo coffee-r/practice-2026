@@ -109,7 +109,7 @@ def inbox_questions():
         sid = re.findall(r"S\d\d", scope.group(1)) if scope else []
         slc = next((x for x in all_slices() if sid and x.startswith(sid[0])), SHARED)
         title = re.search(r"^# (.+)$", text, re.M)
-        out.append({"name": p.name, "answer": answer, "item": km.group(1) if km else None, "slice": slc,
+        out.append({"name": p.name, "answer": answer, "item": km.group(1) if km and not km.group(1).startswith("なし") else None, "slice": slc,
                     "title": title.group(1).strip() if title else p.stem,
                     "reason": handoff.reason_of(text), "plan": handoff.field(text, "ガイドラインに足す案")})
     return out

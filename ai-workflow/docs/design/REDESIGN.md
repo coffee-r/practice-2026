@@ -252,6 +252,15 @@ fsync、synchronous_commit、full_page_writes をすべて off にして比べ�
 - 影響ありの6件が `<slice>/rules-e65d0142` として、DIV-S06-03 の反映の次に並んだ。S04 を直して印を上げると一覧から消えた（検証と finish は docker が要るので流していない）。
 - もう一度規則を変えると、S04 を含む直したスライスは新しい差分だけ、残っていた5件は2つ分の差分を、と起点を分けて渡した。
 
+## 人間の判断の矛盾を探す（2026-12-19）
+
+人間の判断はガイドライン、方針（POL-*）、差分の判断（divergences.json と「判断」のコミット）、申し送りの答え、AGENTS.md に散らばっていて、あとの判断が前の規則と食い違っても気づけない。
+
+- 集めるのは機械（`migrate.sh rules ledger [--topics] [--json]`）。出どころ、日付（git blame か判断のコミットの日）、本文を1行ずつ並べ、話題（エラーの本文、ステータス、Laravel の標準、バグの扱い、時刻、CSRF と認証）の正規表現でまとめる。判断のコミットがない差分は「人間が決めたか確かめられない」と印を付ける。
+- 矛盾かどうかの判断は AI（スキル `/audit-rules`）。見つけた組を1件1ファイルの申し送り（理由「規則が矛盾」、仕事「なし」）にし、選択肢に「共存（範囲で分ける）」を必ず入れる。どちらを正にするかは人間が決める。答えに「ガイドラインに足す」を添えれば、規則の提案になり、規則が変われば上の洗い出しにつながる。
+- 機械だけで矛盾を判定しないのは、同じ言葉が違う範囲を指す（「Laravel 標準」がステータスだけか本文もか）ことが多く、正規表現では組を作れても食い違いかどうかが分からないため。
+- 初回（2026-12-19）に見つけた組: (1) エラーの本文は RFC 9457（ガイドライン）か画面の形（POL-002）か、(2)「Laravel 標準」はステータスだけか本文もか（ユーザーの挙げた例）、(3) 現行のバグを AI が直して事後報告（AGENTS.md）か申し送り（ガイドライン）か。どれも実装は共存の形になっていて、ガイドラインに範囲が書いていないだけ。矛盾にしなかったもの: 時刻の「除外」と「固定」（対象が分かれている）。古い差分の理由が消えた道筋 docs/human/DEV_GUIDELINE.md を指しているのは記録の古さで、規則の矛盾ではない。
+
 ## 進み具合
 - 2026-12-19: `scripts/migrate.sh` の骨組み。動く: help、status、check（--fast / 既定 / --full）、golden、mutate、verify-all、decide（差分の判断と方針。tasks/inbox のチケットはこれまでの decide.sh に渡す）、night（nightly.sh）、slot、bootstrap、prepare-test-db、scan-legacy。未実装（終了コード3）: start、stop、show、next、propose、finish、integrate、usage。
 - status は状態を保存せず、契約と var/reports から毎回導く。判断待ちは divergences.json の proposed と tasks/inbox の問い。未反映は rejected と、approved なのに diverged のシナリオがないもの。
@@ -343,3 +352,7 @@ fsync、synchronous_commit、full_page_writes をすべて off にして比べ�
   - 規則が変わったときの運用は上の「ガイドラインが変わったとき」。`migrate.sh rules version|diff|stale|stamp`。
   - 確かめたこと: lint（欠け、分類の誤り、規則の問いで案が「なし」）、finish が変えた申し送りだけを見る、status の表示、規則の版の導出と洗い出しの試し（上）。
   - 未確認: finish の全体（docker が要る）。本物のループでの洗い出しのセッション。
+
+- 2026-12-19 人間の判断の矛盾の検出（人間の依頼: 過去の人間判断で矛盾した指示を検出できるか）:
+  - `rules.py ledger`（集める）とスキル `/audit-rules`（AI が組を判断して申し送りにする）。上の「人間の判断の矛盾を探す」。申し送りの「仕事: なし」は仕事を止めない。
+  - 初回の申し送り 3件（docs/handoff の 2026-12-19-エラーの本文は…、Laravel標準は…、現行のバグを…）。人間の答え待ち。
