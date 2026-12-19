@@ -43,6 +43,7 @@
 - 共通ロジックは2つ目のスライスで要ったときだけ `target/app/UseCases/Shared/` に切り出す。既存の `target/app/Services/` は直すまでそのままにする。
 
 ## スクリプト（場当たりのコマンドは避ける。`var/reports/` は失敗したときだけ読む）
+- 入口は `scripts/migrate.sh`（一覧は `help --all`、設計は `docs/ai/REDESIGN.md`）。下の個別のスクリプトはその部品で、移行が終わるまでは直接呼んでもよい。未実装のコマンドは終了コード3を返す。
 - `scripts/verify-slice.sh <slice> [--mutation off|diff|full]`: 作業中は `off`（約3秒）、区切りで既定の `diff`（変えたファイルだけ変異）。`full` は夜間に流れる。
 - `scripts/capture-golden.sh <slice>|--changed|--check`: シナリオを変えたら `--check` で確かめる。採取は夜間に任せてよい（未採取のシナリオは `PENDING_CAPTURE` になり、失敗扱いにしない）。
 - `scripts/verify-all.sh [--mutation full|off]`、`scripts/slot.sh`、`scripts/claim.sh`、`scripts/bootstrap.sh`、`scripts/prepare-test-db.sh`、`scripts/scan-legacy.sh`

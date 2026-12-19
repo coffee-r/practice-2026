@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# 移行の作業の入口。ほかの scripts/*.sh はここから呼ぶ部品。
+# 使い方: scripts/migrate.sh <コマンド> [引数]   一覧は scripts/migrate.sh help（全部は help --all）
+# 設計: docs/ai/REDESIGN.md
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+S="$ROOT_DIR/scripts"
+
+help_human() {
+  cat <<'EOF'
+使い方: scripts/migrate.sh <コマンド>
+  start    AI のループを動かす（何度流しても続きから始まる）
+  stop     AI のループを止める
+  status   いまの状態（判断待ち、失敗、ループ）を短く出す
+  show     legacy と target の応答を並べたページを開く
+判断はスキル /decide で答える。ほかのコマンドは help --all。
+EOF
+}
+
+help_all() {
+  help_human
+  cat <<'EOF'
+
+AI が使う:
+  next                      次の1件を取り、指示を出す
+  check <slice> [--fast|--full]
+                            検証する。--fast は照合と PHPUnit だけ（数秒）、既定は変えたファイルの変異まで、--full は全部
+  propose                   出力の差分を提案として記録する
+  finish                    1件を終える（コミットして印を外す）
+
+内部（ループやスキルが呼ぶ。調べるときだけ手で使う）:
+  golden <slice>...|--changed|--all|--check   ゴールデンを採取する
+  mutate <slice>            変異をすべて流す（check --full と同じ）
+  verify-all [--mutation off|diff|full]       全スライスを検証して集計する
+  decide <ID> <a|b> [補足]  判断を記録する（/decide が呼ぶ）。ID は DIV-S06-03 など
+  decide --policy <文>      方針を記録する（contracts/policies.json）
+  integrate                 worker の成果を取り込む
+  night                     夜間の処理（いまは nightly.sh）
+  usage                     1件ごとのトークンと読み込みを集計する
+  slot up|down|info         作業ツリーのスロット
+  bootstrap [legacy|target|both]、prepare-test-db、scan-legacy
+EOF
+}
+
+# まだない。段は docs/ai/REDESIGN.md の「いまの構造からの移り方」
+todo() {
+  echo "未実装: $1（docs/ai/REDESIGN.md の移り方の段$2）" >&2
+  exit 3
+}
+
+cmd="${1:-help}"
+[ $# -gt 0 ] && shift
+case "$cmd" in
+  help|-h|--help)
+    if [ "${1:-}" = "--all" ]; then help_all; else help_human; fi ;;
+
+  # 人間
+  status) exec python3 "$S/migrate.py" status "$@" ;;
+  start)  todo start 3 ;;
+  stop)   todo stop 3 ;;
+  show)   todo show 1 ;;
+
+  # AI
+  next)    todo next 2 ;;
+  propose) todo propose 2 ;;
+  finish)  todo finish 2 ;;
+  check)
+    [ $# -ge 1 ] || { echo "使い方: migrate.sh check <slice> [--fast|--full]" >&2; exit 2; }
+    slice="$1"; shift
+    mode=diff
+    rest=()
+    for a in "$@"; do
+      case "$a" in
+        --fast) mode=off ;;
+        --full) mode=full ;;
+        *) rest+=("$a") ;;
+      esac
+    done
+    exec "$S/verify-slice.sh" "$slice" --mutation "$mode" ${rest[@]+"${rest[@]}"} ;;
+
+  # 内部
+  golden)     exec "$S/capture-golden.sh" "$@" ;;
+  mutate)
+    [ $# -ge 1 ] || { echo "使い方: migrate.sh mutate <slice>" >&2; exit 2; }
+    exec "$S/verify-slice.sh" "$1" --mutation full ;;
+  verify-all) exec "$S/verify-all.sh" "$@" ;;
+  decide)
+    # 移行の途中: tasks/inbox のチケットへの答えは、これまでの decide.sh に渡す
+    if [ $# -ge 1 ] && { [ -f "$1" ] || [ -f "$ROOT_DIR/tasks/inbox/$(basename -- "$1")" ]; }; then
+      exec "$S/decide.sh" "$@"
+    fi
+    exec python3 "$S/migrate.py" decide "$@" ;;
+  integrate)  todo integrate 3 ;;
+  night)      exec "$S/nightly.sh" "$@" ;;
+  usage)      todo usage 2 ;;
+  slot)       exec "$S/slot.sh" "$@" ;;
+  bootstrap)  exec "$S/bootstrap.sh" "$@" ;;
+  prepare-test-db) exec "$S/prepare-test-db.sh" "$@" ;;
+  scan-legacy)     exec "$S/scan-legacy.sh" "$@" ;;
+
+  *) echo "不明なコマンド: $cmd" >&2; help_human >&2; exit 2 ;;
+esac
