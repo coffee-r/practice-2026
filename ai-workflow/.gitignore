@@ -1,6 +1,6 @@
 # Ephemeral outputs
 var/
-legacy/
+/legacy
 target/vendor/
 target/.env
 target/node_modules/
