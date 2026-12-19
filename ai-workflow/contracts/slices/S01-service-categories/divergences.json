@@ -3,8 +3,9 @@
     "scenario": "create_blank_whitespace_name",
     "legacy_behavior": "PHP empty('   ') evaluates to false, so POST with whitespace-only name succeeds with HTTP 201 and persists blank name.",
     "target_behavior": "Reject whitespace-only name with HTTP 400 Laravel default JSON error ({message}).",
-    "decision": "approved",
-    "reason": "Legacy validation omission; blank category names break UI dropdowns and search.",
+    "decision": "proposed",
+    "reason": "Legacy validation omission; blank category names break UI dropdowns and search. Reverted to proposed pending human decision under the updated 既存バグの扱い rule (legacy returns 201, not 500, and this is not a DEV_GUIDELINE security violation).",
+    "rule": "レガシーリプレイスメント留意 > 既存バグの扱い（セキュリティ違反または現行500の4xx化・漏れ止め以外は申し送り）",
     "target_expected": {
       "status": 400,
       "body_contains": {
