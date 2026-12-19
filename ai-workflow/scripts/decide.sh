@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 人間向け: 判断を1行で書き、チケットを ready/ へ移してコミットする。
+# 人間向け: tasks/inbox/ の問いに答えを1行で書き、コミットする。AI が答えに従って進め、終えたら問いを消す。
 # 使い方: scripts/decide.sh <チケットのファイル> <答え...> [--no-commit]
 #   例: scripts/decide.sh tasks/inbox/2026-12-19-xxx.md A
 #       scripts/decide.sh tasks/inbox/2026-12-19-xxx.md "B。ただし S02 だけ"
@@ -18,9 +18,8 @@ src="${args[0]}"; answer="${args[*]:1}"
 
 name="$(basename "$src")"
 python3 scripts/tasks.py decide "$src" "$answer"
-mv "$src" "tasks/ready/$name"
 if [ "$COMMIT" = 1 ]; then
-  git add -A -- "$src" "tasks/ready/$name"
-  git commit -q -m "ai-workflow: 判断 ${name%.md}" -- "$src" "tasks/ready/$name"
+  git add -- "$src"
+  git commit -q -m "ai-workflow: 判断 ${name%.md}" -- "$src"
 fi
-echo "DECIDED: tasks/ready/$name"
+echo "DECIDED: $src（AI の仕事になった。scripts/migrate.sh status で見える）"

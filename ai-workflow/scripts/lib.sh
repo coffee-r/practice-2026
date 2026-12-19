@@ -67,9 +67,5 @@ with_lock() {
   return "$rc"
 }
 
-# claim <チケットのファイル名>: 着手の印。ほかの作業ツリーが同じチケットを取らないようにする
-claim() { mkdir "$SHARED_STATE_DIR/claims/$1" 2>/dev/null; }
-unclaim() { rmdir "$SHARED_STATE_DIR/claims/$1" 2>/dev/null || true; }
-is_claimed() { [ -d "$SHARED_STATE_DIR/claims/$1" ]; }
 
 slices() { (cd "$ROOT_DIR/contracts/slices" && ls -d */ | tr -d / | grep -v "^_"); }

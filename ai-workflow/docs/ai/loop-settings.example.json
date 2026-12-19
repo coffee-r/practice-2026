@@ -12,7 +12,6 @@
       "Bash(./scripts/verify-slice.sh *)",
       "Bash(scripts/capture-golden.sh *)",
       "Bash(./scripts/capture-golden.sh *)",
-      "Bash(mv *)",
       "Bash(ls *)",
       "Bash(cat *)",
       "Bash(git status *)",
@@ -22,7 +21,8 @@
       "Bash(git diff *)",
       "Bash(git show *)",
       "Bash(git rev-parse *)",
-      "Bash(git checkout -- *)"
+      "Bash(git checkout -- *)",
+      "Bash(git rm *)"
     ],
     "deny": [
       "Edit(/docs/human/**)",

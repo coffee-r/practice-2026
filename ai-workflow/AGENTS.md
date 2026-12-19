@@ -4,12 +4,12 @@
 - `docs/human/`: 人間専用。編集しない。変えたいときは `tasks/inbox/` に起票する。コーディングのルールは `docs/human/DEV_GUIDELINE.md`。
 - `AGENTS.md`: AI と人間が編集する。日本語で書く。`docs/ai/`: AI 専用。英語でもよい。
 - `.md` では強調文字（`**`）を使わない。
-- 人間に読ませる文章は短くする。人間向けはチケットの `---` より上と日報だけ。経緯や調査は `---` より下か作業メモに書く。
+- 人間に読ませる文章は短くする。人間向けは `scripts/migrate.sh status` の出力と、問い（`tasks/inbox/`）の `---` より上だけ。経緯や調査は `---` より下に書く。
 
 ## 分担（推論の要るものは AI、要らないものは sh）
 - AI: シナリオを書く、実装する、テストを書く、生き残った変異体を殺す、判断の材料をまとめる。
-- sh（夜間 `scripts/nightly.sh`）: ゴールデンの採取、全スライスのフル検証、検証失敗の自動起票、日報。
-- 人間: `scripts/inbox.sh` を見て `scripts/decide.sh` で答える。それ以外は読まなくてよい。
+- sh: ループ（`scripts/migrate.sh start`）が仕事を契約と git から導いて1件1セッションで AI を起こし、取り込む。夜間（`scripts/nightly.sh`）はゴールデンの採取と全スライスのフル検証だけ。
+- 人間: `scripts/migrate.sh status` を見て、スキル `/decide` で答える。それ以外は読まなくてよい。
 - 長い処理（採取、フルのミューテーション）を AI のセッションで待たない。夜間に任せて、次の作業に移る。
 - 全体の流れと理由は `docs/ai/WORKFLOW.md`。
 
@@ -21,20 +21,18 @@
 
 ## 現行のバグ
 - 挙動ごとに `strict`（golden と一致）か `diverged`（`divergences.json` に記録）に分ける。
-- 500 エラーのような明らかなバグは AI が直してよい（`approved`、結果欄に事後報告）。
+- 500 エラーのような明らかなバグは AI が直してよい（`approved`、コミットのメッセージで事後報告）。
 - 判断が分かれるものは `proposed` にして現行と同じ出力のまま進める（`divergences.json` に書けば `/decide` に出る。`inbox/` への起票は要らない）。判断を待って止まらない。target がすでに違う出力を返していて、現行の挙動が危険（セキュリティ、データの消失）なら、判断待ちのあいだは target の出力のままにする。
 - 却下されたら `divergences.json` から記録を消し、シナリオを `strict` に戻す。
 
 ## AI が決めてよい範囲
 - 外から見える出力（HTTP のステータス、ヘッダー、本文、DB の副作用）を変えないもの: 内部構造、テスト、スクリプト、AGENTS.md と docs/ai の運用の細部。
-- それ以外（判断が分かれる出力の変更、golden が見ていない画面、バッチ、メール、`docs/human/` の変更）は `inbox/` に起票する。
+- それ以外（判断が分かれる出力の変更、golden が見ていない画面、バッチ、メール、`docs/human/` の変更）は `tasks/inbox/` に問いを書く。
 
-## タスクボックス（tasks/）
-- `inbox/` 人間の番、`ready/` AI の番、`doing/` AI が作業中、`done/` 終わったもの（読まなくてよい。消すのは任意）。
-- 1件1ファイル。`tasks/TEMPLATE.md` の形、ファイル名は `YYYY-MM-DD-題名.md`。影響範囲は必ず書く（夜間実行が並列の組み分けに使う。書かないと「全体」扱いで単独になる）。
-- AI が起票する判断は `inbox/` に置く。検証失敗の作業チケットは sh が `ready/` に置く。
-- 箱の移動は `mv`（`git mv -k` は未追跡のファイルを黙って飛ばす）。1チケット1コミットで、チケットの移動も同じコミットに含める。push はしない。
-- 昼に並列で着手するときは `scripts/claim.sh <チケット>` で印を付ける（夜間実行が同じチケットを取らない）。
+## 問い（tasks/inbox/）
+- AI の仕事の一覧はファイルにしない。毎回 `scripts/migrate.sh next` が契約（`contracts/slices/`）と検証の結果から導く。
+- `tasks/inbox/` には、AI が人間に聞く問いだけを置く。1件1ファイル、`tasks/TEMPLATE.md` の形、ファイル名は `YYYY-MM-DD-題名.md`。`- 仕事: <ITEM>` を書く（答えが出るまでその仕事は取られない）。
+- 人間が答える（`/decide` か `scripts/decide.sh`）と、答えの反映が AI の仕事として導かれる。反映した AI が問いを `git rm` で消し、finish がいっしょにコミットする。push はしない。
 
 ## 並列のセッション
 - worktree ごとにスロット（target のコンテナ、ポート、DB）が自動で割り当たる。worktree で作業を始めたら最初に `scripts/slot.sh up`、終わったら `scripts/slot.sh down`。
@@ -48,10 +46,11 @@
 - 仕事は `scripts/migrate.sh next` で1件取り、`finish <ITEM>` で終える（手順はスキル `/migrate-item`）。人間の判断はスキル `/decide` で受ける。
 - `scripts/verify-slice.sh <slice> [--mutation off|diff|full]`: 作業中は `off`（約3秒）、区切りで既定の `diff`（変えたファイルだけ変異）。`full` は夜間に流れる。
 - `scripts/capture-golden.sh <slice>|--changed|--check`: シナリオを変えたら `--check` で確かめる。採取は夜間に任せてよい（未採取のシナリオは `PENDING_CAPTURE` になり、失敗扱いにしない）。
-- `scripts/verify-all.sh [--mutation full|off]`、`scripts/slot.sh`、`scripts/claim.sh`、`scripts/bootstrap.sh`、`scripts/prepare-test-db.sh`、`scripts/scan-legacy.sh`
-- 人間用: `scripts/inbox.sh`、`scripts/decide.sh`。夜間: `scripts/nightly.sh [--dry-run] [--jobs N] [--only 文字列]`（1件の手順は `docs/ai/NIGHTLY.md`）。
+- `scripts/verify-all.sh [--mutation full|off]`、`scripts/slot.sh`、`scripts/bootstrap.sh`、`scripts/prepare-test-db.sh`、`scripts/scan-legacy.sh`
+- ループ: `scripts/migrate.sh start [--workers N]`、`stop`、`integrate`（中身は `scripts/loop.py`）。worker は `var/worktrees/w<i>` とスロット i を使い回し、`--settings`（例: `docs/ai/loop-settings.example.json`）で権限を渡した `claude -p` を1件ごとに起こす。
+- 人間用: `scripts/inbox.sh`、`scripts/decide.sh`。夜間: `scripts/nightly.sh [--skip-capture]`（採取とフル検証だけ）。
 
 ## 完了の条件
 - PHPUnit は実 PostgreSQL（`ea_target_test`）で動かす。テストは `EA_TEST_DB_PREPARED=1` で migrate:fresh を飛ばし、スレッドごとの DB を使う（`target/tests/bootstrap.php`）。
-- チケットの完了: `verify-slice.sh <slice>`（既定の diff）が PASS か PENDING_CAPTURE。
-- スライスの完了: 夜間の `--mutation full` で MSI と CoveredMSI がどちらも 85% 以上。届かなければ sh が `ready/` に作業チケットを起票する。
+- 1件の完了: `scripts/migrate.sh finish <ITEM>` が通ってコミットされること（自分のスライスの diff、共通コードを変えたら _shared、全スライスのゴールデン照合）。
+- スライスの完了: 夜間の `--mutation full` で MSI と CoveredMSI がどちらも 85% 以上。届かなければ next が MSI 不足の仕事として導く。

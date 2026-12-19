@@ -9,7 +9,7 @@ S="$ROOT_DIR/scripts"
 help_human() {
   cat <<'EOF'
 使い方: scripts/migrate.sh <コマンド>
-  start    AI のループを動かす（何度流しても続きから始まる）
+  start [--workers N]  AI のループを動かす（何度流しても壊れない。既定 N=2、EA_WORKERS でも指定）
   stop     AI のループを止める
   status   いまの状態（判断待ち、失敗、ループ）を短く出す
   show     legacy と target の応答を並べたページを開く
@@ -37,8 +37,9 @@ AI が使う:
   verify-all [--mutation off|diff|full]       全スライスを検証して集計する
   decide <ID> <a|b> [補足]  判断を記録する（/decide が呼ぶ）。ID は DIV-S06-03 など
   decide --policy <文>      方針を記録する（contracts/policies.json）
-  integrate                 worker の成果を取り込む
-  night                     夜間の処理（いまは nightly.sh）
+  integrate                 worker のコミット（loop/w*）を主ツリーのブランチへ取り込む。衝突したら捨てる
+  release <item>            印を外す（ループの後片付け）
+  night                     夜間の重い検証（採取と全スライスの full の変異。nightly.sh）
   usage                     1件ごとのトークンと読み込みを集計する
   slot up|down|info         作業ツリーのスロット
   bootstrap [legacy|target|both]、prepare-test-db、scan-legacy
@@ -59,14 +60,15 @@ case "$cmd" in
 
   # 人間
   status) exec python3 "$S/migrate.py" status "$@" ;;
-  start)  todo start 3 ;;
-  stop)   todo stop 3 ;;
+  start)  exec python3 "$S/loop.py" start "$@" ;;
+  stop)   exec python3 "$S/loop.py" stop "$@" ;;
   show)   todo show 1 ;;
 
   # AI
   next)    exec python3 "$S/migrate.py" next "$@" ;;
   propose) todo propose 2 ;;
   finish)  exec python3 "$S/migrate.py" finish "$@" ;;
+  release) exec python3 "$S/migrate.py" release "$@" ;;
   check)
     [ $# -ge 1 ] || { echo "使い方: migrate.sh check <slice> [--fast|--full]" >&2; exit 2; }
     slice="$1"; shift
@@ -95,7 +97,7 @@ case "$cmd" in
       exec "$S/decide.sh" "$@"
     fi
     exec python3 "$S/migrate.py" decide "$@" ;;
-  integrate)  todo integrate 3 ;;
+  integrate)  exec python3 "$S/loop.py" integrate "$@" ;;
   night)      exec "$S/nightly.sh" "$@" ;;
   usage)      todo usage 2 ;;
   slot)       exec "$S/slot.sh" "$@" ;;

@@ -22,6 +22,7 @@ description: 移行の判断待ち（現行と変えるかどうか）を人間�
    - legacy のコード（`legacy/`）、target のコード（`target/`）、契約（`contracts/slices/<slice>/`）を読む
    - 規則は `docs/human/DEV_GUIDELINE.md`（人間の規則が最優先）と `contracts/policies.json`
 4. 答えが決まったら記録する: `scripts/migrate.sh decide <ID> <a|b> [補足]`。補足は人間の言葉をそのまま短く。
+   問い（`[問い] tasks/inbox/...`）は `---` より上を見せて答えを聞き、`scripts/decide.sh <ファイル> <答え>` で記録する。
 5. 記録したら「同じ種類のものにも広げますか」と1行で聞く。広げるなら、方針を1文にまとめて人間に見せ、了承を得てから `scripts/migrate.sh decide --policy "<文>"`。
 6. 全部終わったら、記録した件数と「AI が反映し、終わったら次の /decide で知らせる」を1〜2行で伝える。
 

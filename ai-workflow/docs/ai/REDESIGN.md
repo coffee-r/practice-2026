@@ -236,7 +236,7 @@ fsync、synchronous_commit、full_page_writes をすべて off にして比べ�
   - 下から: 判断の反映（採用）、MSI 不足。手順が決まっていて機械的。
   - 中から: 判断の反映（却下）、検証の失敗、シナリオを書く。legacy を読んで原因を考える。シナリオは後の全部の質を決めるので下げない。
   - 上から: 共通コードの作業。影響が広い。
-- 格上げ: 通らないたびに1段上げる（試行の回数は var/state/attempts/、finish が通ると消える）。上の段まで通らなければ next は渡さず、status に「人間の番」として出る。セッションの中の「3回直して通らなければ打ち切る」はその内側の規則。
+- 格上げ: 通らないたびに1段上げる（試行の回数は `$GIT_COMMON_DIR/ai-workflow/attempts/`。worker の作業ツリーをまたいで共有する。finish が通ると消える）。上の段まで通らなければ next は渡さず、status に「人間の番」として出る。セッションの中の「3回直して通らなければ打ち切る」はその内側の規則。
 - 守り: `--max-budget-usd` で1試行の上限（sonnet 3、opus 10、fable 20 ドル）。超えたら失敗として次の段へ。`--fallback-model` は1段下のモデル（混んでいるとき）。
 - 人間が自分のセッションで /migrate-item を流すときは、そのセッションのモデルで動く（`実行:` の行は使わない）。
 - 見直し: `migrate.sh usage`（未実装）で、種類 × モデルごとの通過率とトークンを集計し、週1で表を直す。下の段で通る率が高い種類は下げ、上げてばかりの種類は最初の段を上げる。
@@ -259,3 +259,18 @@ fsync、synchronous_commit、full_page_writes をすべて off にして比べ�
   - finish: 1) 自分のスライス 2) 共通のコードを変えていれば `_shared` の diff 3) 全スライスのゴールデン照合（約1秒）。3 は HEAD のときから落ちていたもの（S02 の q=%25）を数えない。HEAD で落ちていた一覧は `$GIT_COMMON_DIR/ai-workflow/golden-baseline/<sha>.json` に置き、なければ変更を一時的に stash して数える。コミットしたら新しい HEAD の一覧を書く。`finish --peek` は検証だけ。
   - 確かめたこと: ApiQuery に1行足すと finish が `_shared` の diff を流して止まった（足した行の変異体3件のうち2件が等価で生き残る）。ServiceController の 201 を 200 にすると、S01 の finish が S02 の3シナリオを「新しく壊した」として止まった。どちらも戻した。
   - 未確認: 全スライスの full（verify-all）はセッションで待たないので流していない。
+- 2026-12-19 段3（ループ）:
+  - `scripts/migrate.sh start [--workers N]`、`stop`、`integrate`。中身は `scripts/loop.py`（Mac に flock と setsid がないので Python。fcntl.flock とプロセスグループ）。
+  - start は何度流してもよい: `$GIT_COMMON_DIR/ai-workflow/loop.lock` を取れたプロセスだけが動き、ほかは黙って終わる。crontab から15分ごとに流す想定。
+  - worker i は `var/worktrees/w<i>`（ブランチ `loop/w<i>`）とスロット i（1..8）を使い回す。1件ごとに主ツリーのブランチの先頭へ戻し、主ツリーで `next` を流して1件取り（検証の結果 var/reports は主ツリーにあるため）、「実行:」の行のモデルとエフォートで `claude -p` を起こす。プロンプトは /migrate-item と ITEM と next の指示（next は流させない）。
+  - 終わったら取り込む: loop/w* のうち主ツリーにないコミット（パッチで比べる）を cherry-pick。衝突したら捨てて、その sha を覚えておく（同じものを毎回試さない）。主ツリーに未コミットの変更があれば取り込まない。取り込んだ worker の var/reports を主ツリーへ写す。
+  - 落ちた作業: 未コミットの変更は `wip/<仕事>` にコミットして残し（loop/w* には残さないので取り込まれない）、同じ仕事を次に取ったセッションに未コミットのまま渡し、プロンプトに「前回の続き」と書く。1日を超えた WIP と、先頭と衝突する WIP は捨てる。セッションが tasks/inbox に書いた問いは、仕事が終わっていなくてもコミットして取り込む。
+  - usage limit: セッションの出力の末尾に usage limit などがあれば、`loop/pause.json` に解除の時刻（`|epoch` か「resets 3pm」、読めなければ15分から倍々で上限4時間）を書き、全 worker のセッションをプロセスグループごと止めて待つ。止めたセッションの試行は数えない（attempts を1つ戻す）。制限なしで1件終わると倍々を戻す。
+  - 1件の上限は `EA_ITEM_TIMEOUT`（既定30分）。超えたら止めて WIP にする。印には持ち主（ループの pid）を書き、ループが落ちたら期限を待たずに取り直せる。
+  - stop: ループに SIGTERM → セッションを止め、WIP を残し、印を外す。ループが落ちていたら（kill -9 など）、stop が残ったセッションを止めて同じ後片付けをする。status にループと worker と一時停止が出る。
+  - 消した: tasks/ready・doing・done、claim.sh と lib.sh の claim、夜間の自動起票（tasks.py followups）と日報（tasks.py report、inbox の日報）、docs/ai/NIGHTLY.md（/migrate-item が置き換え）。nightly-settings.example.json は loop-settings.example.json に（mv を外し、git rm を足した）。
+  - 残した: tasks/inbox/ は AI の問いだけに使う。`- 仕事: <ITEM>` を書くと、答えが出るまでループはその仕事を取らない。答える（/decide か decide.sh。問いは inbox に残したまま答えを書く）と `answer-` の仕事として導かれ、反映した AI が `git rm` で消し、finish がいっしょにコミットする。
+  - nightly.sh: 採取（変われば取り込みと同じロックの下で `loop.py commit`）と、スロット9（`NIGHTLY_SLOT`）での verify-all --mutation full だけ。スロット0の DB は初期化しない。
+  - 確かめたこと（別の clone で、偽の claude。本物の印と試行は触っていない）: start の同時2回と3回目は1つだけ動く。commit したセッションは取り込まれる。crash は WIP になり、次のセッションに「前回の続き」で渡り、WIP のコミットは取り込まれない。usage limit で別の worker のセッションも止まり、試行が戻り、印が外れ、解除の時刻に再開する。時間切れで止まる。同じファイルを2つの worker が変えると2つ目は捨てられ、2回目からは試さない。主ツリーが汚れていると取り込まない。stop（動作中、kill -9 で落ちたあと）で WIP と印が片付く。問いはコミットされて取り込まれ、その仕事は取られなくなる。
+  - 未確認: 本物の claude -p での1周（権限の設定と、usage limit の実際の文言）。Mac での動作（Python 3 と git があれば動くはず）。
+

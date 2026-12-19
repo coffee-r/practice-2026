@@ -23,7 +23,9 @@
 
 from datetime import datetime
 import json
+from pathlib import Path
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -83,18 +85,49 @@ def collect():
             "stale": stale,
             "mtime": sp.stat().st_mtime,
         })
-    questions = sorted(p.name for p in (ROOT / "tasks" / "inbox").glob("*.md") if "日報" not in p.name)
+    questions = sorted(q["name"] for q in inbox_questions() if not q["answer"])
     return pending, unreflected, rows, questions
+
+
+def inbox_questions():
+    """tasks/inbox/ の問い（AI が書き、人間が decide.sh か /decide で答える）。答えのついた問いは AI の仕事になる。"""
+    out = []
+    for p in sorted((ROOT / "tasks" / "inbox").glob("*.md")):
+        text = p.read_text(encoding="utf-8")
+        m = re.search(r"^## 判断（人間）[^\n]*\n(.*?)(?=^## |^---$|\Z)", text, re.M | re.S)
+        answer = re.sub(r"<!--.*?-->", "", m.group(1), flags=re.S).strip() if m else ""
+        km = re.search(r"^- 仕事:\s*(\S+)", text, re.M)
+        scope = re.search(r"^- 影響範囲:\s*(.*)$", text, re.M)
+        sid = re.findall(r"S\d\d", scope.group(1)) if scope else []
+        slc = next((x for x in all_slices() if sid and x.startswith(sid[0])), SHARED)
+        title = re.search(r"^# (.+)$", text, re.M)
+        out.append({"name": p.name, "answer": answer, "item": km.group(1) if km else None, "slice": slc,
+                    "title": title.group(1).strip() if title else p.stem})
+    return out
 
 
 def status(args):
     pending, unreflected, rows, questions = collect()
     state = shared_state_dir()
     pid_file = state / "loop.pid"
-    if pid_file.exists():
-        print(f"ループ: 動作中（pid {pid_file.read_text().strip()}）")
+    pid = pid_file.read_text().strip() if pid_file.exists() else ""
+    if pid and pid_alive(pid):
+        ws = []
+        for f in sorted((state / "loop").glob("w*.json")):
+            try:
+                w = json.loads(f.read_text())
+            except (OSError, ValueError):
+                continue
+            ws.append(f"{f.stem} {w.get('item') + ' ' + ago(w['at']) + 'から' if w.get('state') == 'working' else '待機'}")
+        print(f"ループ: 動作中（pid {pid}）" + (f": {'、'.join(ws)}" if ws else ""))
     else:
-        print("ループ: 停止中")
+        print("ループ: 停止中" + ("（前のループが落ちた。scripts/migrate.sh stop で後片付けしてから start）" if pid else ""))
+    try:
+        pause = json.loads((state / "loop" / "pause.json").read_text())
+        if pause.get("until", 0) > time.time():
+            print(f"一時停止: usage limit。{datetime.fromtimestamp(pause['until']):%m-%d %H:%M} まで待つ")
+    except (OSError, ValueError):
+        pass
 
     n = len(pending) + len(questions)
     print(f"判断待ち: {n}件" + (f"（差分 {len(pending)}、問い {len(questions)}）→ /decide で答える" if n else ""))
@@ -106,7 +139,7 @@ def status(args):
         print(f"未反映の判断: {len(unreflected)}件（AI の仕事）")
     stuck = [i["key"] for i in work_items() if run_spec(i, attempts(i["key"]) + 1) is None]
     if stuck:
-        print(f"AI が上の段まで試して通せなかった: {', '.join(stuck)}（人間の番。やり直すなら var/state/attempts/ の該当を消す）")
+        print(f"AI が上の段まで試して通せなかった: {', '.join(stuck)}（人間の番。やり直すなら $(git rev-parse --git-common-dir)/ai-workflow/attempts/ の該当を消す）")
 
     ok = [r for r in rows if r["status"] in ("PASS", "PENDING_CAPTURE")]
     times = [r["mtime"] for r in rows if r["mtime"]]
@@ -236,7 +269,16 @@ def work_items():
             items.append({"key": f"{r['slice']}/msi", "slice": r["slice"], "kind": "global" if r["slice"] == SHARED else "msi", "title": f"{r['slice']} の生き残った変異体を殺す",
                           "why": f"MSI {r['msi']}% が {MIN_MSI:g}% 未満",
                           "todo": "scripts/migrate.sh check <slice> が生き残りを1件1行で出す。テストを足して殺す（infection.log は読まない）。"})
-    return items
+    for q in inbox_questions():
+        if q["answer"]:
+            items.append({"key": f"{q['slice']}/answer-{Path(q['name']).stem}", "slice": q["slice"], "kind": "answer",
+                          "title": f"問いの答えを反映する: {q['title']}",
+                          "why": f"人間が tasks/inbox/{q['name']} に答えた: {q['answer'][:80]}",
+                          "todo": f"tasks/inbox/{q['name']} の問いと答え（判断の欄）に従って作業する。終えたら "
+                                  f"`git rm tasks/inbox/{q['name']}` で問いを消す（finish がいっしょにコミットする）。"})
+    # 答え待ちの問いが出ている仕事は取らない（同じところで止まるだけなので）
+    asked = {q["item"] for q in inbox_questions() if not q["answer"] and q["item"]}
+    return [i for i in items if i["key"] not in asked]
 
 
 # claude -p に渡すモデルとエフォートの段。試行が通らないたびに1段上げ、段が尽きたら人間の番にする。
@@ -246,6 +288,7 @@ START_RUNG = {
     "decide-approved": 0,  # target_expected を締める、小さな変更
     "msi": 0,              # 生き残りの一覧に対してテストを足す
     "decide-rejected": 1,  # legacy の挙動を読んで実装し直す
+    "answer": 1,           # 問いへの人間の答えに従う
     "fail": 1,             # golden との違いの原因を legacy から探す
     "scenario": 1,         # （まだない）シナリオを書く。後の全部の質を決める
     "global": 2,           # （まだない）共通コードの作業。影響が広い
@@ -254,7 +297,8 @@ BUDGET_USD = {"sonnet": 3, "opus": 10, "fable": 20}  # 1試行の上限。超え
 
 
 def attempts_file(key: str):
-    return ROOT / "var" / "state" / "attempts" / key.replace("/", "__")
+    # 作業ツリーをまたいで共有する（worker が違っても同じ仕事の試行は同じ数）
+    return shared_state_dir() / "attempts" / key.replace("/", "__")
 
 
 def attempts(key: str) -> int:
@@ -276,13 +320,25 @@ def claim_dir(key: str):
     return shared_state_dir() / "claims" / key.replace("/", "__")
 
 
+def pid_alive(pid) -> bool:
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except (OSError, ValueError, TypeError):
+        return False
+
+
 def claim_alive(key: str) -> bool:
+    """印が生きているか。期限（2時間）を過ぎたか、持ち主のプロセス（ループの pid。EA_CLAIM_PID で渡す）が
+    同じ機械で消えていれば死んでいる。人が手で next を流したときは持ち主を見ず、期限だけで決める。"""
     d = claim_dir(key)
     owner = d / "owner"
     if not d.exists():
         return False
     try:
         info = json.loads(owner.read_text())
+        if info.get("owner_pid") and info.get("host") == socket.gethostname() and not pid_alive(info["owner_pid"]):
+            return False
         return time.time() - info["at"] < LEASE_SECONDS
     except (OSError, ValueError, KeyError):
         return time.time() - d.stat().st_mtime < LEASE_SECONDS
@@ -299,7 +355,8 @@ def take_claim(key: str) -> bool:
         d.mkdir()  # 不可分
     except FileExistsError:
         return False
-    (d / "owner").write_text(json.dumps({"pid": os.getppid(), "host": socket.gethostname(), "at": time.time(), "tree": str(ROOT)}))
+    (d / "owner").write_text(json.dumps({"pid": os.getppid(), "owner_pid": os.environ.get("EA_CLAIM_PID") or None,
+                                         "host": socket.gethostname(), "at": time.time(), "tree": str(ROOT)}))
     return True
 
 
@@ -416,9 +473,9 @@ def finish(args):
     if peek:
         print("FINISH(--peek): 検証は通った。コミットも印の解除もしていない")
         return
-    paths = [f"contracts/slices/{slc}", "target"]
+    paths = [f"contracts/slices/{slc}", "target", "tasks/inbox"]
     if slc == SHARED:
-        paths = ["contracts/slices", "target"]
+        paths = ["contracts/slices", "target", "tasks/inbox"]
     git("add", "-A", "--", *paths, check=True)
     if git("diff", "--cached", "--quiet").returncode == 0:
         print("FINISH: 変更なし（コミットしない）")
@@ -505,6 +562,10 @@ def main():
         next_item(args)
     elif cmd == "finish":
         finish(args)
+    elif cmd == "release":
+        # 印を外す（ループが止めたセッションの後片付け。試行の数はそのまま）
+        for key in args:
+            release_claim(key)
     else:
         sys.exit(f"不明なコマンド: {cmd}")
 
