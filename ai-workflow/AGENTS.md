@@ -4,7 +4,7 @@
 - docs/ は書き手でなく中身で分ける。人や AI が読んで判断に使う文章だけを置き、スクリプトやコンテナが読むデータは docs/ の外に置く。
 - よく開くものは docs/ の直下に置く。
   - `docs/DEV_GUIDELINE.md`: 基準。コーディングと移行のルール。人間が書く（保護ファイル）。
-  - `docs/WORKFLOW.md`: ワークフローの全体像（1日の流れ、スライスの段階、困りごとと対策）。AI が書く。
+  - `docs/SCRIPTS.md`: 人間向けの sh のリファレンス（したいこと → コマンド、気をつけること、crontab の例）。AI が書く。コマンドを足したら表にも足す。
 - `docs/design/`: 設計の検討と記録（設計の見直しと進み具合、Oracle への持ち込み）。AI が書く。英語でもよい。
 - `docs/handoff/`: 申し送り（AI から人間への問い）。AI が書き、人間が答える（下の「申し送り」）。保護ファイルではない。
 - `docs/reference/`: 人間が渡す参照資料（テーブル定義一覧など）。DB の dump のように機械が読み込むデータは `inputs/` に置く（`inputs/dumps/` は git に入らない。個人情報をマスクしてから置く）。
@@ -23,7 +23,7 @@
 - sh: ループ（`scripts/migrate.sh start`）が仕事を契約と git から導いて1件1セッションで AI を起こし、取り込む。夜間（`scripts/nightly.sh`）はゴールデンの採取と全スライスのフル検証だけ。
 - 人間: `scripts/migrate.sh status` を見て、スキル `/decide` で答える（差分、問い、保護ファイルの提案）。それ以外は読まなくてよい。
 - 長い処理（採取、フルのミューテーション）を AI のセッションで待たない。夜間に任せて、次の作業に移る。
-- 全体の流れと理由は `docs/WORKFLOW.md`。
+- 人間の運用はスキル `/operate` と `docs/SCRIPTS.md`。設計の理由（困りごとと対策）は `docs/design/REDESIGN.md`。
 
 ## 契約（contracts/slices/<slice>/）
 - `slice.json`: AI が書く。エンドポイント、現行のファイル、テスト、変異させるファイル（`mutate`）、シナリオ。
