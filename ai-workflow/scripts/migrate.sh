@@ -28,6 +28,8 @@ AI が使う:
   propose                   出力の差分を提案として記録する
   finish <item> [--peek]    検証して通ればコミットし、印を外す（自分のスライス、共通のコードを変えたら _shared、
                             全スライスのゴールデン照合）。--peek は検証だけ
+  where <slice>|<名前>      現行（legacy）の関数の場所（ファイル:開始行-終了行）、呼ぶもの、呼ばれるもの。
+                            スライスなら移植に要る範囲（入口のアクションからたどれる関数）
 
 内部（ループやスキルが呼ぶ。調べるときだけ手で使う）:
   golden <slice>...|--changed|--all|--check   ゴールデンを採取する
@@ -43,7 +45,7 @@ AI が使う:
   night                     夜間の重い検証（採取と全スライスの full の変異。nightly.sh）
   usage [--days N] [--sessions]  1件ごとのトークンと読み込みをトランスクリプトから集計する
   slot up|down|info         作業ツリーのスロット
-  bootstrap [legacy|target|both]、prepare-test-db、scan-legacy
+  bootstrap [legacy|target|both]、prepare-test-db、scan-legacy（現行の地図 var/inventory/legacy-map.json を作り直す）
 EOF
 }
 
@@ -105,6 +107,7 @@ case "$cmd" in
   bootstrap)  exec "$S/bootstrap.sh" "$@" ;;
   prepare-test-db) exec "$S/prepare-test-db.sh" "$@" ;;
   scan-legacy)     exec "$S/scan-legacy.sh" "$@" ;;
+  where)           exec python3 "$S/scan_legacy.py" where "$@" ;;
 
   *) echo "不明なコマンド: $cmd" >&2; help_human >&2; exit 2 ;;
 esac
