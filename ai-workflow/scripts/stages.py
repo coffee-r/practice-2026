@@ -6,7 +6,8 @@
   3 変異        sh   legacy の変異（scripts/legacy_mutate.py）。golden のシナリオが現行を網羅しているか。
                      結果がない、legacy の範囲が変わった（full）、シナリオが変わった（recheck）なら再
   4 実装        AI   照合と PHPUnit（var/reports/<slice>/summary.json）。落ちた、判断や答えが出た、
-                     レビューに直す指摘が残っているなら再。3 を待たずに進めてよい
+                     レビューに直す指摘が残っているなら再。2 と 3 が ✓ で、説明のない生き残りがなくなるまで
+                     実装の仕事は出さない（upstream_ready。穴は 1 シナリオの cover で先に埋める）
   5 レビュー    AI   contracts/slices/<slice>/review.json。実装が変わったなら再
 
 状態は ✓（済）、再（再実行が必要）、空（未着手）、-（持たない）。
@@ -25,6 +26,19 @@ from ea import REPORTS_DIR, ROOT, SHARED, SLICES_DIR, input_hash, load_json, loa
 STAGES = ["1 シナリオ", "2 採取", "3 変異", "4 実装", "5 レビュー"]
 SCENARIO, CAPTURE, MUTATE, IMPL, REVIEW = range(5)
 DONE, REDO, TODO, NA = "✓", "再", "", "-"
+
+
+# 前工程（2 採取、3 変異、生き残りの網羅）が終わるまで出さない仕事の種類（migrate.py の work_items）。
+# 1 シナリオ（scenario、cover）、規則、問いの答え、付け直し、_shared の仕事は止めない。
+IMPL_KINDS = {"fail", "decide-approved", "decide-rejected", "review", "review-fix", "meta"}
+
+
+def upstream_ready(st: dict) -> bool:
+    """実装に入ってよいか: 2 採取と 3 変異が ✓ で、説明のない生き残りがない。_shared は常に真。"""
+    if st["slice"] == SHARED:
+        return True
+    s = st["stages"]
+    return s[CAPTURE] == DONE and s[MUTATE] == DONE and bool(st["gate"]) and st["gate"]["ok"]
 
 
 def impl_hash(slice_id: str, meta=None) -> str:

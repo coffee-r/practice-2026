@@ -315,7 +315,7 @@ def work_items():
                                   "endpoints が空なら、"
                                   "コントローラーの入口の URL を書く。"
                                   "scripts/migrate.sh golden <slice> で採取してから finish する。実装はしない"
-                                  "（採取のあと照合の失敗として次の仕事に導かれる。finish はこの仕事では自分のスライスの"
+                                  "（採取と 3 変異（z-golden-mutate）が終わり、生き残りがなくなってから、照合の失敗として次の仕事に導かれる。finish はこの仕事では自分のスライスの"
                                   "照合の失敗を数えず、PHPUnit とほかのスライスを壊していないことだけを見る）。"})
     # 1 シナリオの網羅: 3 変異（legacy）で説明のない生き残りが出た。実装より先に、シナリオを揃える
     for r in rows:
@@ -473,7 +473,10 @@ def work_items():
     asked = {q["item"] for q in inbox_questions() if not q["answer"] and q["item"]}
     # 答え待ちのバグの問いがあるスライスは、ほかの仕事も取らない（DEV_GUIDELINE「既存バグの扱い」: 次の工程に進めずに中断する）
     halted = halted_slices()
-    return [i for i in items if i["key"] not in asked and i["slice"] not in halted]
+    # 前工程が終わっていないスライスの実装の仕事は出さない（stages.upstream_ready）。変異の穴は cover で先に埋める
+    blocked = {r["slice"] for r in rows if not stages.upstream_ready(r["state"])}
+    return [i for i in items if i["key"] not in asked and i["slice"] not in halted
+            and not (i["kind"] in stages.IMPL_KINDS and i["slice"] in blocked)]
 
 
 def halted_slices() -> dict:
@@ -947,14 +950,16 @@ def next_steps(rows=None) -> dict:
         s, st = r["slice"], r["state"]
         if s in halted:
             out[s] = "/z-decide（中断）"
-        elif s in runnable or any(x in st["sh"] for x in ("golden", "recheck", "verify", "lint")):
+        elif s in runnable:
+            out[s] = "z-drive"
+        elif "mutate" in st["sh"]:
+            out[s] = "z-golden-mutate"  # 変異が終わるまで実装の仕事は出ない（stages.upstream_ready）
+        elif any(x in st["sh"] for x in ("golden", "recheck", "verify", "lint")):
             out[s] = "z-drive"  # 数秒の sh の工程も z-drive が流す
         elif s in stuck:
             out[s] = "人間の番"
         elif all(x in (stages.DONE, stages.NA) for x in st["stages"]):
             out[s] = "完了"
-        elif "mutate" in st["sh"]:
-            out[s] = "z-golden-mutate"
         elif s in waiting:
             out[s] = "/z-decide"
         else:

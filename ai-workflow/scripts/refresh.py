@@ -10,7 +10,7 @@
   refresh.py mutate [--recreate] [--slices=<a,b,...>] [--until HH:MM]
       3 変異の全体（scripts/migrate/z-golden-mutate.sh の中身）: 2 採取が ✓ で、legacy の変異の結果がない、
       または legacy の範囲か変異の作り方が変わったスライスを、1スライスずつ流す（scripts/legacy_mutate.py full）。
-      実装を待たない（実装と並行して流せる）。変異用の legacy は採取用と別なので、採取も止めない。
+      z-drive と並行して流せる（変異用の legacy は採取用と別なので、採取も止めない）。実装はこれが終わるまで始まらない。
       --recreate: 結果があっても、採取が ✓ のスライスを全部流し直す。
       --slices: そのスライスだけ（legacy のコントローラー、スライスの名前、番号。scripts/ea.py の resolve_slices）。
       --until: その時刻を過ぎて終わりそうなら次のスライスに入らない（前回かかった時間で見積もる）。続きは次の回。
