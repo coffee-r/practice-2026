@@ -325,30 +325,53 @@ class Worker:
         return ("\n\n前回の続き: 前のセッションが途中で終わり、その変更が未コミットのまま作業ツリーにある"
                 "（git status と git diff で見る）。使えるところは使い、続きから進める。")
 
-    def agent_cmd(self, next_out: str, prompt: str):
+    def agent_cmd(self, next_out: str, prompt: str, stream: bool = False):
         m = re.search(r"^実行: claude -p (.*?)（", next_out, re.M)
         args = shlex.split(m.group(1)) if m else []
         if self.provider == "gemini":
             claude_model = opt(args, "--model") or "opus"
             model = GEMINI_MODELS.get(claude_model, "gemini-4-neon-high")
+            extra = shlex.split(os.environ.get("AGY_ARGS", ""))
             cmd = shlex.split(os.environ.get("AGY_BIN", "agy")) + ["-p", prompt, "--model", model, "--dangerously-skip-permissions"]
+            if stream and "--output-format" not in extra:
+                cmd += ["--output-format", "stream-json"]
             if os.environ.get("AGY_SETTINGS"):
                 cmd += ["--settings", str(Path(os.environ["AGY_SETTINGS"]).resolve())]
-            cmd += shlex.split(os.environ.get("AGY_ARGS", ""))
+            cmd += extra
             return cmd
+        extra = shlex.split(os.environ.get("CLAUDE_ARGS", ""))
         cmd = shlex.split(os.environ.get("CLAUDE_BIN", "claude")) + ["-p", prompt] + args
+        if stream and "--output-format" not in extra:
+            cmd += ["--output-format", "stream-json", "--verbose"]
         if os.environ.get("CLAUDE_SETTINGS"):
             cmd += ["--settings", str(Path(os.environ["CLAUDE_SETTINGS"]).resolve())]
-        cmd += shlex.split(os.environ.get("CLAUDE_ARGS", ""))
+        cmd += extra
         return cmd
 
-    def _run_session(self, cmd, logf: Path, key: str, timeout: int) -> int:
-        """セッションを実行する。フォアグラウンド（TTY）のときは出力を端末にも流し、無言が続けば30秒ごとに経過を出す。"""
-        fg = sys.stdout.isatty()
+    def _fmt_tool(self, name: str, params) -> str:
+        if not isinstance(params, dict):
+            return f"[{name}]"
+        detail = ""
+        for k in ("CommandLine", "command", "AbsolutePath", "TargetFile", "Path", "file_path", "DirectoryPath", "SearchPath", "Query", "pattern"):
+            v = params.get(k)
+            if isinstance(v, str) and v.strip():
+                detail = v.strip().splitlines()[0]
+                break
+        if detail:
+            proj_s = str(self.proj()) + "/"
+            if detail.startswith(proj_s):
+                detail = detail[len(proj_s):]
+            if len(detail) > 100:
+                detail = detail[:97] + "..."
+            return f"[{name}] {detail}"
+        return f"[{name}]"
+
+    def _run_session(self, cmd, logf: Path, key: str, timeout: int, stream: bool = False) -> int:
+        """セッションを実行する。フォアグラウンド（stream=True）は stream-json を読みながら端末へリアルタイム表示する。"""
         started = time.time()
         last_out = [started]
         with open(logf, "w", encoding="utf-8") as fh:
-            if not fg:
+            if not stream:
                 self.proc = subprocess.Popen(cmd, cwd=self.proj(), env=self.env(), stdout=fh, stderr=subprocess.STDOUT,
                                              stdin=subprocess.DEVNULL, start_new_session=True)
                 try:
@@ -363,15 +386,87 @@ class Worker:
             self.proc = subprocess.Popen(cmd, cwd=self.proj(), env=self.env(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                          stdin=subprocess.DEVNULL, text=True, errors="replace", bufsize=1, start_new_session=True)
             done = threading.Event()
+            seen_tools = set()
+            in_text = [False]
+
+            def emit_line(msg: str):
+                if in_text[0]:
+                    sys.stdout.write("\n")
+                    in_text[0] = False
+                sys.stdout.write(f"  {msg}\n")
+                sys.stdout.flush()
+                fh.write(f"{msg}\n")
+                fh.flush()
+                last_out[0] = time.time()
+
+            def emit_text(chunk: str):
+                if not chunk:
+                    return
+                sys.stdout.write(chunk)
+                sys.stdout.flush()
+                fh.write(chunk)
+                fh.flush()
+                in_text[0] = not chunk.endswith("\n")
+                last_out[0] = time.time()
+
+            def handle_json(ev: dict):
+                # agy (--output-format stream-json)
+                if "event" in ev:
+                    et = ev.get("event")
+                    if et == "step_update":
+                        su = ev.get("step_update") or {}
+                        st_type = su.get("step_type")
+                        idx = su.get("step_index")
+                        if st_type == "tool" and su.get("state") == "ACTIVE" and idx not in seen_tools:
+                            seen_tools.add(idx)
+                            ti = su.get("tool_info") or {}
+                            emit_line(self._fmt_tool(su.get("tool_name") or ti.get("name") or "tool", ti.get("parameters")))
+                        elif st_type == "agent_response" and su.get("text_delta"):
+                            emit_text(su["text_delta"])
+                    elif et == "result":
+                        res = ev.get("result") or {}
+                        dur = res.get("duration_seconds")
+                        st = res.get("status") or ""
+                        if st and st != "SUCCESS" and res.get("response"):
+                            emit_line(f"[{st}] {str(res['response'])[:300]}")
+                        elif dur is not None:
+                            emit_line(f"[完了] {dur:.1f}秒")
+                    elif et == "error":
+                        emit_line(f"[error] {json.dumps(ev, ensure_ascii=False)[:300]}")
+                    return
+                # claude (--output-format stream-json --verbose)
+                et = ev.get("type")
+                if et == "assistant":
+                    for c in (ev.get("message") or {}).get("content") or []:
+                        if not isinstance(c, dict):
+                            continue
+                        if c.get("type") == "tool_use":
+                            emit_line(self._fmt_tool(c.get("name") or "tool", c.get("input")))
+                        elif c.get("type") == "text" and c.get("text"):
+                            emit_text(c["text"].rstrip("\n") + "\n")
+                elif et == "result":
+                    if ev.get("is_error") and ev.get("result"):
+                        emit_line(f"[error] {str(ev['result'])[:300]}")
+                    elif ev.get("duration_ms") is not None:
+                        emit_line(f"[完了] {ev['duration_ms'] / 1000:.1f}秒")
 
             def pump():
                 assert self.proc and self.proc.stdout
-                for line in self.proc.stdout:
-                    fh.write(line)
-                    fh.flush()
-                    sys.stdout.write(f"  | {line}")
+                for raw in self.proc.stdout:
+                    s = raw.strip()
+                    if not s:
+                        continue
+                    if s.startswith("{"):
+                        try:
+                            handle_json(json.loads(s))
+                            continue
+                        except ValueError:
+                            pass
+                    emit_line(s)
+                if in_text[0]:
+                    sys.stdout.write("\n")
                     sys.stdout.flush()
-                    last_out[0] = time.time()
+                    in_text[0] = False
 
             def heartbeat():
                 while not done.wait(30):
@@ -422,16 +517,17 @@ class Worker:
             head = "/migrate-item"
         prompt = (f"{head} z-drive から起こされた。仕事はすでに取ってあるので `scripts/migrate.sh next` は流さない。"
                   f"下の ITEM を処理し、最後に `scripts/migrate.sh finish {key}` を流す。\n\n{brief}{cont}")
-        cmd = self.agent_cmd(out, prompt)
+        stream = sys.stdout.isatty()
+        cmd = self.agent_cmd(out, prompt, stream=stream)
         (LOG_DIR / "sessions").mkdir(parents=True, exist_ok=True)
         logf = LOG_DIR / "sessions" / f"{datetime.now():%Y%m%d-%H%M%S}-{key.replace('/', '__')}.log"
         log(f"着手 {key}（{self.provider}: {' '.join(shlex.quote(a) for a in cmd[3:])}）")
-        if sys.stdout.isatty():
+        if stream:
             log(f"  ログ: {logf.relative_to(ROOT)}")
         if on_start:
             on_start(key, logf, base)
         timeout = int(os.environ.get("EA_ITEM_TIMEOUT", "1800"))
-        rc = self._run_session(cmd, logf, key, timeout)
+        rc = self._run_session(cmd, logf, key, timeout, stream=stream)
         text = logf.read_text(errors="replace")
         limited = rc != 0 and LIMIT_RE.search(text[-4000:]) is not None
         if limited or self.stopping:
