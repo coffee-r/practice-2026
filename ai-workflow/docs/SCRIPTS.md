@@ -42,7 +42,7 @@
 | スロット | `scripts/migrate.sh slot up\|down\|info` | worktree ごとのコンテナ、ポート、DB |
 | DB を作り直す | `scripts/migrate.sh bootstrap [legacy\|target\|both]` | target はいまのスロット、legacy は共有の1つ |
 
-AI だけが使うもの（`next`、`finish`、`integrate`、`release`、`propose`）は `scripts/migrate.sh help --all` に一覧がある。
+AI だけが使うもの（`next`、`finish`、`allow`、`integrate`、`release`、`propose`）は `scripts/migrate.sh help --all` に一覧がある。
 
 ## 気をつけること
 
@@ -56,7 +56,7 @@ AI だけが使うもの（`next`、`finish`、`integrate`、`release`、`propos
 |---|---|---|
 | いつでも 5分 | 人間 | `status` を見て、判断待ちがあれば `/decide` |
 | 常時 | AI（ループ） | worker が N 個常駐し、`next` で1件取り、「実行:」の行のモデルで `claude -p` を起こし、主ツリーのブランチへ取り込む |
-| 夜 | sh | `scripts/nightly.sh`: 採取 → 全スライスの full の検証。結果から次の日の仕事（失敗、MSI 不足）が導かれる |
+| 夜 | sh | `scripts/nightly.sh`: 採取 → 全スライスの full の検証。結果から次の日の仕事（失敗、変異の不足）が導かれる |
 
 AI の仕事はファイルにしない。`next` が契約と検証の結果から毎回導く。usage limit が出たら全員止めて待つ。
 

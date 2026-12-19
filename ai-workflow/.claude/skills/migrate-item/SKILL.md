@@ -1,6 +1,6 @@
 ---
 name: migrate-item
-description: 移行の AI の仕事を1件だけ進める（判断の反映、検証の失敗、MSI 不足）。scripts/migrate.sh next で取り、finish で終える。/migrate-item と打たれたとき、またはループから起こされたときに使う。
+description: 移行の AI の仕事を1件だけ進める（判断の反映、検証の失敗、変異の不足）。scripts/migrate.sh next で取り、finish で終える。/migrate-item と打たれたとき、またはループから起こされたときに使う。
 ---
 
 # /migrate-item: 1件を進める
@@ -20,7 +20,7 @@ description: 移行の AI の仕事を1件だけ進める（判断の反映、�
      - 却下（rejected）: 記録を消し、シナリオの mode を strict にして divergence_id を消す。target を legacy と同じ出力にする。`scripts/migrate.sh golden <slice>` で採取する。
    - 検証の失敗（fail）: target を golden に合わせる。golden が誤っていそうなら直さず、`docs/handoff/` に問いを書いて終わる。
    - 問いの答え（answer-）: `docs/handoff/` の問いの「判断（人間）」に従う。終えたら `git rm` で問いを消してから finish。
-   - MSI 不足（msi）: escaped の変異体を殺すテストを足す。
+   - 変異の不足（msi）: escaped の変異体を殺すテストを足す。合格の決め方が「殺すか理由を書く」（allowlist）のときは、殺せないものだけ `scripts/migrate.sh allow <slice> <key> equivalent|unobservable "<理由>"` で許可リストに載せる。載せてよいのは、どんな入力でも応答と DB が変わらない（等価）か、契約の外で観測できない（外から見えない）ものだけ。入力の検査、境界値、絞り込み、件数のように応答が変わりうるものは載せずにテストで殺す。迷ったら殺す。
    - シナリオを書く（<slice>/scenario）: `slice.json` の `scenarios` に、現行のコードを読んで境界値、エラー、並べ替え、絞り込みを網羅して書く。実装はしない。`auth` は `false`（なし）、`true`（API の Basic 認証）、`"session"`（管理画面に管理者でログインしたセッション。legacy はシナリオごとに `/login` と `/login/validate` でログインし、cookie と CSRF のトークン（`X-CSRF`）を付ける。target の照合は `actingAs`。`--http` の照合で target を見るには、target にも同じパスのログインが要る）。
    - 規則の変更の洗い出し（_shared/rules-）: 人間が DEV_GUIDELINE か方針を変えた。差分（`scripts/migrate.sh rules diff <版>`）を読み、指示に出たスライスごとに影響を決めて slice.json に書く（影響なしは rules_version を上げる、影響ありは rules_impact）。コードは直さない。全部作り直させない。
    - 規則に合わせる（<slice>/rules-）: slice.json の rules_impact のとおりに直す。出力が変わるなら divergences.json に proposed で記録し、`"rule"` に規則の文を書く。終えたら rules_version を上げて rules_impact を消す。
