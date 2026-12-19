@@ -25,7 +25,9 @@ description: 移行の AI の仕事を1件だけ進める（判断の反映、�
    - 規則の変更の洗い出し（_shared/rules-）: 人間が DEV_GUIDELINE か方針を変えた。差分（`scripts/migrate.sh rules diff <版>`）を読み、指示に出たスライスごとに影響を決めて slice.json に書く（影響なしは rules_version を上げる、影響ありは rules_impact）。コードは直さない。全部作り直させない。
    - 規則に合わせる（<slice>/rules-）: slice.json の rules_impact のとおりに直す。出力が変わるなら divergences.json に proposed で記録し、`"rule"` に規則の文を書く。終えたら rules_version を上げて rules_impact を消す。
 4. 作業中は `scripts/migrate.sh check <slice> --fast`（数秒）を回す。
-5. 出力を変えるか迷うことを新しく見つけたら、divergences.json に `"decision": "proposed"` で記録し、いまの出力のまま進める（判断を待たない）。
+5. 現行のバグに気づいたら、docs/DEV_GUIDELINE.md の「既存バグの扱い」に従う。
+   - ガイドラインが AI に任せているもの（セキュリティの規則に反するもの、500 を 4xx で弾くか漏れを止めるもの）: 直して divergences.json に `approved` で記録し、`rule` に根拠の文を書く。
+   - それ以外: divergences.json に `"decision": "proposed"` で記録し、`docs/handoff/` に問いを書く。いまの仕事は現行と同じ出力のまま finish まで終え、そのスライスの次の工程には進まない（中断する）。
 6. `scripts/migrate.sh finish <ITEM>` を流す。検証が通ればコミットされ、印が外れる。通らなければ直して再度。3回通らなければ、変更を取り消して（`git checkout -- <触ったファイル>`）、`docs/handoff/` に何が通らないかを書いて終わる。
 
 問い（申し送り）の書き方: `docs/handoff/TEMPLATE.md` を写して `docs/handoff/<日付>-<短い題>.md` に置く。`- 仕事: <ITEM>` の行を必ず書く（答えが出るまで同じ仕事を取らないため）。問いはコミットしなくてよい（ループがコミットして主ツリーに取り込む。手で流しているときは自分でコミットする）。
