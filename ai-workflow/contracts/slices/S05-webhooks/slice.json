@@ -128,5 +128,6 @@
       "mode": "diverged",
       "divergence_id": "DIV-S05-04"
     }
-  ]
+  ],
+  "rules_version": "7b526c7ea11f"
 }

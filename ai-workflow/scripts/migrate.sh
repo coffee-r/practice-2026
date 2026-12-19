@@ -42,6 +42,7 @@ AI が使う:
   release <item>            印を外す（ループの後片付け）
   night                     夜間の重い検証（採取と全スライスの full の変異。nightly.sh）
   usage [--days N] [--sessions]  1件ごとのトークンと読み込みをトランスクリプトから集計する
+  rules version|diff|stale|stamp  規則（DEV_GUIDELINE と方針）の版と、変わったあとに確かめていないスライス
   slot up|down|info         作業ツリーのスロット
   bootstrap [legacy|target|both]、prepare-test-db、scan-legacy
 EOF
@@ -101,6 +102,7 @@ case "$cmd" in
   integrate)  exec python3 "$S/loop.py" integrate "$@" ;;
   night)      exec "$S/nightly.sh" "$@" ;;
   usage)      exec python3 "$S/usage.py" "$@" ;;
+  rules)      exec python3 "$S/rules.py" "$@" ;;
   slot)       exec "$S/slot.sh" "$@" ;;
   bootstrap)  exec "$S/bootstrap.sh" "$@" ;;
   prepare-test-db) exec "$S/prepare-test-db.sh" "$@" ;;
