@@ -744,7 +744,9 @@ def finish(args):
     - <slice>/review: 読むだけなので target を変えていないこと、review.json がいまの実装のものであること。検証は流さない
     - <slice>/scenario: 実装を禁じているので、採取すると自分のスライスの照合は必ず落ちる。そのため自分のスライスの
       照合の失敗（と全スライスの照合の自分のスライスの分）は数えず、PHPUnit とほかのスライスを壊していないことだけを見る
-      （問い 2026-12-19-シナリオの仕事のfinishが通らない の答え A）"""
+      （問い 2026-12-19-シナリオの仕事のfinishが通らない の答え A）
+    - 未実装のスライス（slice.json の mutate が空）: どの仕事でも scenario と同じく自分のスライスの照合の失敗は数えない
+      （POL-003。問い 2026-12-20-未実装のスライスへの問いの答えがfinishを通らない の答え A）"""
     peek = "--peek" in args
     args = [a for a in args if a != "--peek"]
     if not args:
@@ -755,6 +757,9 @@ def finish(args):
     scenario_item = slc != SHARED and key == f"{slc}/scenario"
     review_item = key == f"{slc}/review"
     cover_item = key == f"{slc}/cover"
+    # 未実装のスライスは照合が通りようがないので、自分のスライスの照合の失敗は数えない（POL-003）
+    unimplemented = slc != SHARED and not load_slice(slc)[0].get("mutate")
+    skip_own = scenario_item or cover_item or unimplemented
     item = next((i for i in work_items() if i["key"] == key), None)
     title = item["title"] if item else key
     now_all = set()
@@ -785,9 +790,10 @@ def finish(args):
         print(r.stdout.strip())
         if status not in ("PASS", "PENDING_CAPTURE"):
             summ = load_json(REPORTS_DIR / slc / "summary.json", {}) or {}
-            if not ((scenario_item or cover_item) and (summ.get("phpunit") or {}).get("ok")):
+            if not (skip_own and (summ.get("phpunit") or {}).get("ok")):
                 sys.exit(f"FINISH: 検証が通らないのでコミットしない（{status}）。印は残す")
-            print("FINISH: シナリオの仕事なので、自分のスライスの照合の失敗は数えない（PHPUnit は通った）")
+            why = "シナリオの仕事" if (scenario_item or cover_item) else "未実装のスライス（POL-003）"
+            print(f"FINISH: {why}なので、自分のスライスの照合の失敗は数えない（PHPUnit は通った）")
         if cover_item:
             r = subprocess.run([sys.executable, str(ROOT / "scripts" / "legacy_mutate.py"), "recheck", slc], cwd=ROOT,
                                capture_output=True, text=True)
@@ -801,7 +807,7 @@ def finish(args):
                 sys.exit(f"FINISH: 共通のコード（_shared）の検証が通らないのでコミットしない（{st2}）。印は残す")
         now_all = golden_all()
         # コミットのあとの基準（HEAD で落ちている照合）には自分のスライスの分も含めるので、now_all は残す
-        now = {f for f in now_all if not f.startswith(f"{slc}/")} if (scenario_item or cover_item) else now_all
+        now = {f for f in now_all if not f.startswith(f"{slc}/")} if skip_own else now_all
         base = golden_baseline() if now else set()
         new = sorted(now - base)
         print(f"GOLDEN_ALL: 落ちたシナリオ {len(now)} 件（前から {len(now & base)} 件、新しく {len(new)} 件）")
