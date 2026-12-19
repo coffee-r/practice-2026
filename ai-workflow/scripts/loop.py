@@ -258,6 +258,11 @@ class Loop:
         """セッションが docs/handoff/ に書いた問い（申し送り）は、仕事が終わっていなくてもコミットして取り込む（人間に届くように）。"""
         proj = self.proj(i)
         if git("status", "--porcelain", "--", HANDOFF_REL, cwd=proj).stdout.strip():
+            # 理由やガイドラインの案が欠けていても、人間に届けるほうを優先してコミットする（ログに残すだけ）
+            lint = subprocess.run([sys.executable, str(proj / "scripts" / "handoff.py"), "lint"], cwd=proj,
+                                  capture_output=True, text=True)
+            if lint.returncode:
+                log(f"w{i}: 申し送りの欄が足りない（{key}）: {lint.stdout.strip()[:300]}")
             git("add", "-A", "--", HANDOFF_REL, cwd=proj)
             git("commit", "-q", "--no-verify", "-m", f"ai-workflow: 問い（{key}）", "--", HANDOFF_REL, cwd=proj)
 
