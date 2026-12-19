@@ -6,7 +6,7 @@
 ## 置き場所
 - `docs/` には人や AI が読む文章だけを置く。スクリプトが読むデータは外に置く（契約は `contracts/`、DB の dump は `inputs/dumps/`。dump は個人情報をマスクしてから置く）。
 - `docs/SCRIPTS.md`: sh のリファレンス。コマンドを足したら表にも足す。`docs/design/`: 設計の記録（英語でもよい）。`docs/handoff/`: AI から人間への問い。`docs/reference/`: 人間が渡す資料。
-- `contracts/slices/<slice>/`: `slice.json` と `divergences.json` は AI が書く（`decision` は人間が決める）。`golden.json` は採取のスクリプトだけが書く。
+- `contracts/slices/<slice>/`: `slice.json`、`divergences.json`、`review.json` は AI が書く（`decision` は人間が決める）。`golden.json` は採取のスクリプトだけが書く。
 - 1ファイルの書き手は1つにする。スライスをまたぐ一覧ファイルは作らない。
 - `.md` では `**` を使わない。人間に読ませる文章は短くし、経緯は申し送りの `---` より下に書く。
 
@@ -30,6 +30,6 @@
 
 ## 守ること
 - 「今」は `contracts/clock.env` の1つ。target で今を読むコードは Carbon で読む（`new DateTime('now')`、`date()` は固定されない）。シナリオの日付はこの日時から見て書く。
-- 長い処理（採取、フルのミューテーション）をセッションで待たない。夜間に任せて次に移る。
+- 長い処理（ミューテーション）をセッションで流さない。夜間の sh（`scripts/migrate.sh mutate --stale`）に任せて次に移る。
 - 場当たりのコマンドを避け、`scripts/migrate.sh` を使う。`var/reports/` は失敗したときだけ読む。
-- 1件の完了は `scripts/migrate.sh finish <ITEM>` が通ること。スライスの完了は、夜間の `--mutation full` で生き残った変異体が全部「殺した」か「許可リストに理由がある」こと（載せてよい条件は `/migrate-item`）。
+- 1件の完了は `scripts/migrate.sh finish <ITEM>` が通ること。スライスの完了は、`scripts/migrate.sh board` で6工程がすべて ✓ になること（変異の生き残りは全部「殺した」か「許可リストに理由がある」。載せてよい条件は `/migrate-item`）。
