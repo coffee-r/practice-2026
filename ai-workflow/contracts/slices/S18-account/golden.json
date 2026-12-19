@@ -1,0 +1,194 @@
+{
+  "scenarios_hash": "195fd411f12b1f7e",
+  "snapshots": {
+    "save_post_without_csrf_403": {
+      "status": 403,
+      "body": "\n<!doctype html>\n<html lang=\"en\" style=\"\n    height: 100%;\n\">\n<head>\n    <meta charset=\"utf-8\">\n    <meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1, user-scalable=no\">\n    <link rel=\"icon\" type=\"image/x-icon\" href=\"assets/img/favicon.ico\">\n    <title>Error | Easy!Appointments</title>\n    <style>\n        #error-container {\n            background: #ffffff;\n            min-width: 450px;\n            max-width: 600px;\n            margin: auto;\n            border: 1px solid #D0D0D0;\n            font: 13px/20px normal Helvetica, Arial, sans-serif;\n            color: #4F5155;\n        }\n\n        #error-container a {\n            color: #003399;\n            background-color: transparent;\n            font-weight: normal;\n        }\n\n        #error-container h1 {\n            color: #444;\n            background-color: transparent;\n            border-bottom: 1px solid #D0D0D0;\n            font-size: 19px;\n            font-weight: normal;\n            margin: 0 0 14px 0;\n            padding: 20px;\n        }\n\n        #error-container code {\n            font-family: Consolas, Monaco, Courier New, Courier, monospace;\n            font-size: 12px;\n            background-color: #f9f9f9;\n            border: 1px solid #D0D0D0;\n            color: #002166;\n            display: block;\n            margin: 14px 0 14px 0;\n            padding: 20px;\n        }\n\n        #error-container p {\n            margin: 20px;\n        }\n    </style>\n</head>\n<body style=\"\n    height: 100%;\n    padding: 0;\n    margin: 0;\n    display: flex;\n    background: #f5f8fa;\n\">\n<div id=\"error-container\">\n    <h1>\n        An Error Was Encountered    </h1>\n\n    <p>The action you have requested is not allowed.</p>\n    <p>\n        <small>\n            Powered by\n            <a href=\"https://easyappointments.org\">Easy!Appointments</a>\n        </small>\n    </p>\n</div>\n</body>\n</html>\n"
+    },
+    "save_wrong_method_get_500": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "Method not allowed. Expected post, got get."
+      }
+    },
+    "save_profile_ok": {
+      "status": 200,
+      "body": null
+    },
+    "save_ignores_foreign_id_and_extra_fields": {
+      "status": 200,
+      "body": null
+    },
+    "validate_username_own_after_foreign_id_save": {
+      "status": 200,
+      "body": {
+        "is_valid": true
+      }
+    },
+    "save_password_same_value_with_current_ok": {
+      "status": 200,
+      "body": null
+    },
+    "save_password_wrong_current_400": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "The current password is invalid."
+      }
+    },
+    "save_password_without_current_400": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "The current password is invalid."
+      }
+    },
+    "save_password_empty_means_unchanged_ok": {
+      "status": 200,
+      "body": null
+    },
+    "save_missing_account_400": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "Request parameter 'account' is required and cannot be empty."
+      }
+    },
+    "save_account_not_array_400": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "Request parameter 'account' must be of type array."
+      }
+    },
+    "save_missing_first_name_400": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "Not all required fields are provided: Array\n(\n    [last_name] => Doe\n    [email] => john@example.org\n    [timezone] => UTC\n    [language] => english\n    [settings] => Array\n        (\n            [username] => administrator\n        )\n\n    [id] => 1\n)\n"
+      }
+    },
+    "save_first_name_zero_400": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "Not all required fields are provided: Array\n(\n    [first_name] => 0\n    [last_name] => Doe\n    [email] => john@example.org\n    [timezone] => UTC\n    [language] => english\n    [settings] => Array\n        (\n            [username] => administrator\n        )\n\n    [id] => 1\n)\n"
+      }
+    },
+    "save_missing_email_400": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "Not all required fields are provided: Array\n(\n    [first_name] => John\n    [last_name] => Doe\n    [email] => \n    [timezone] => UTC\n    [language] => english\n    [settings] => Array\n        (\n            [username] => administrator\n        )\n\n    [id] => 1\n)\n"
+      }
+    },
+    "save_invalid_email_format_accepted": {
+      "status": 200,
+      "body": null
+    },
+    "save_settings_missing_500": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "An error occurred while processing your request. Please try again later."
+      }
+    },
+    "save_settings_empty_400": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "The settings argument cannot be empty."
+      }
+    },
+    "save_settings_without_username": {
+      "status": 200,
+      "body": null
+    },
+    "validate_username_post_without_csrf_403": {
+      "status": 403,
+      "body": "\n<!doctype html>\n<html lang=\"en\" style=\"\n    height: 100%;\n\">\n<head>\n    <meta charset=\"utf-8\">\n    <meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1, user-scalable=no\">\n    <link rel=\"icon\" type=\"image/x-icon\" href=\"assets/img/favicon.ico\">\n    <title>Error | Easy!Appointments</title>\n    <style>\n        #error-container {\n            background: #ffffff;\n            min-width: 450px;\n            max-width: 600px;\n            margin: auto;\n            border: 1px solid #D0D0D0;\n            font: 13px/20px normal Helvetica, Arial, sans-serif;\n            color: #4F5155;\n        }\n\n        #error-container a {\n            color: #003399;\n            background-color: transparent;\n            font-weight: normal;\n        }\n\n        #error-container h1 {\n            color: #444;\n            background-color: transparent;\n            border-bottom: 1px solid #D0D0D0;\n            font-size: 19px;\n            font-weight: normal;\n            margin: 0 0 14px 0;\n            padding: 20px;\n        }\n\n        #error-container code {\n            font-family: Consolas, Monaco, Courier New, Courier, monospace;\n            font-size: 12px;\n            background-color: #f9f9f9;\n            border: 1px solid #D0D0D0;\n            color: #002166;\n            display: block;\n            margin: 14px 0 14px 0;\n            padding: 20px;\n        }\n\n        #error-container p {\n            margin: 20px;\n        }\n    </style>\n</head>\n<body style=\"\n    height: 100%;\n    padding: 0;\n    margin: 0;\n    display: flex;\n    background: #f5f8fa;\n\">\n<div id=\"error-container\">\n    <h1>\n        An Error Was Encountered    </h1>\n\n    <p>The action you have requested is not allowed.</p>\n    <p>\n        <small>\n            Powered by\n            <a href=\"https://easyappointments.org\">Easy!Appointments</a>\n        </small>\n    </p>\n</div>\n</body>\n</html>\n"
+    },
+    "validate_username_wrong_method_get_500": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "Method not allowed. Expected post, got get."
+      }
+    },
+    "validate_username_free": {
+      "status": 200,
+      "body": {
+        "is_valid": true
+      }
+    },
+    "validate_username_taken_by_other": {
+      "status": 200,
+      "body": {
+        "is_valid": false
+      }
+    },
+    "validate_username_own_without_user_id": {
+      "status": 200,
+      "body": {
+        "is_valid": false
+      }
+    },
+    "validate_username_own_user_id_string": {
+      "status": 200,
+      "body": {
+        "is_valid": true
+      }
+    },
+    "validate_username_user_id_empty_string": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "An error occurred while processing your request. Please try again later."
+      }
+    },
+    "validate_username_user_id_zero": {
+      "status": 200,
+      "body": {
+        "is_valid": false
+      }
+    },
+    "validate_username_user_id_fraction": {
+      "status": 200,
+      "body": {
+        "is_valid": true
+      }
+    },
+    "validate_username_user_id_not_numeric_400": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "Request parameter 'user_id' must be of type numeric."
+      }
+    },
+    "validate_username_missing_400": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "Request parameter 'username' is required and cannot be empty."
+      }
+    },
+    "validate_username_not_string_400": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "Request parameter 'username' must be of type string."
+      }
+    },
+    "validate_username_case_differs": {
+      "status": 200,
+      "body": {
+        "is_valid": false
+      }
+    },
+    "save_username_taken_by_other": {
+      "status": 200,
+      "body": null
+    }
+  }
+}

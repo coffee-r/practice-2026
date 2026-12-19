@@ -1,10 +1,282 @@
 {
   "slice": "S18-account",
-  "endpoints": [],
+  "order": "管理画面のアカウント設定の AJAX（ログインのセッションと CSRF が要る）。画面（GET /account、index）は対象外（DEV_GUIDELINE: フロントエンド・ビューはゴールデン不要）。管理者のユーザー名、パスワード、ソルト、言語、時間帯を壊すとあとのシナリオのログインが落ちるので、パスワードは同じ値への変更だけを流し、ユーザー名の重複は最後に置く。",
+  "endpoints": [
+    "/account/save",
+    "/account/validate_username"
+  ],
   "legacy_files": [
     "Account.php"
   ],
+  "legacy_entries": [
+    "Account::save",
+    "Account::validate_username"
+  ],
   "tests": [],
   "mutate": [],
-  "scenarios": []
+  "scenarios": [
+    {
+      "name": "save_post_without_csrf_403",
+      "method": "POST",
+      "path": "/account/save",
+      "auth": false,
+      "body": {"account": {"first_name": "Hacked", "last_name": "Doe", "email": "john@example.org", "settings": {"username": "administrator"}}},
+      "mode": "diverged",
+      "divergence_id": "DIV-S18-01"
+    },
+    {
+      "name": "save_wrong_method_get_500",
+      "method": "GET",
+      "path": "/account/save",
+      "auth": "session",
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S18-02"
+    },
+    {
+      "name": "save_profile_ok",
+      "method": "POST",
+      "path": "/account/save",
+      "auth": "session",
+      "body": {"account": {"first_name": "Johnny", "last_name": "Doe", "email": "johnny@example.org", "mobile_number": "+10000000001", "phone_number": "+10000000000", "address": "1 Main St", "city": "Springfield", "state": "IL", "zip_code": "62701", "notes": "account notes", "timezone": "UTC", "language": "english", "settings": {"username": "administrator", "notifications": false, "calendar_view": "default"}}},
+      "mode": "strict"
+    },
+    {
+      "name": "save_ignores_foreign_id_and_extra_fields",
+      "method": "POST",
+      "path": "/account/save",
+      "auth": "session",
+      "body": {"account": {"id": 2, "id_roles": 3, "ldap_dn": "cn=x", "first_name": "John", "last_name": "Doe", "email": "john@example.org", "timezone": "UTC", "language": "english", "settings": {"username": "administrator", "notifications": true, "calendar_view": "default", "salt": "injected", "working_plan": "{}", "google_token": "x"}}},
+      "mode": "strict"
+    },
+    {
+      "name": "validate_username_own_after_foreign_id_save",
+      "method": "POST",
+      "path": "/account/validate_username",
+      "auth": "session",
+      "body": {"username": "administrator", "user_id": 1},
+      "mode": "strict"
+    },
+    {
+      "name": "save_password_same_value_with_current_ok",
+      "method": "POST",
+      "path": "/account/save",
+      "auth": "session",
+      "body": {"current_password": "administrator", "account": {"first_name": "John", "last_name": "Doe", "email": "john@example.org", "timezone": "UTC", "language": "english", "settings": {"username": "administrator", "password": "administrator", "notifications": true, "calendar_view": "default"}}},
+      "mode": "strict"
+    },
+    {
+      "name": "save_password_wrong_current_400",
+      "method": "POST",
+      "path": "/account/save",
+      "auth": "session",
+      "body": {"current_password": "wrong-password", "account": {"first_name": "John", "last_name": "Doe", "email": "john@example.org", "timezone": "UTC", "language": "english", "settings": {"username": "administrator", "password": "new-password-1", "notifications": true, "calendar_view": "default"}}},
+      "mode": "strict"
+    },
+    {
+      "name": "save_password_without_current_400",
+      "method": "POST",
+      "path": "/account/save",
+      "auth": "session",
+      "body": {"account": {"first_name": "John", "last_name": "Doe", "email": "john@example.org", "timezone": "UTC", "language": "english", "settings": {"username": "administrator", "password": "new-password-1", "notifications": true, "calendar_view": "default"}}},
+      "mode": "strict"
+    },
+    {
+      "name": "save_password_empty_means_unchanged_ok",
+      "method": "POST",
+      "path": "/account/save",
+      "auth": "session",
+      "body": {"current_password": "wrong-password", "account": {"first_name": "John", "last_name": "Doe", "email": "john@example.org", "timezone": "UTC", "language": "english", "settings": {"username": "administrator", "password": "", "notifications": true, "calendar_view": "default"}}},
+      "mode": "strict"
+    },
+    {
+      "name": "save_missing_account_400",
+      "method": "POST",
+      "path": "/account/save",
+      "auth": "session",
+      "body": {"other": 1},
+      "mode": "strict"
+    },
+    {
+      "name": "save_account_not_array_400",
+      "method": "POST",
+      "path": "/account/save",
+      "auth": "session",
+      "body": {"account": "john"},
+      "mode": "strict"
+    },
+    {
+      "name": "save_missing_first_name_400",
+      "method": "POST",
+      "path": "/account/save",
+      "auth": "session",
+      "body": {"account": {"last_name": "Doe", "email": "john@example.org", "timezone": "UTC", "language": "english", "settings": {"username": "administrator"}}},
+      "mode": "strict"
+    },
+    {
+      "name": "save_first_name_zero_400",
+      "method": "POST",
+      "path": "/account/save",
+      "auth": "session",
+      "body": {"account": {"first_name": "0", "last_name": "Doe", "email": "john@example.org", "timezone": "UTC", "language": "english", "settings": {"username": "administrator"}}},
+      "mode": "strict"
+    },
+    {
+      "name": "save_missing_email_400",
+      "method": "POST",
+      "path": "/account/save",
+      "auth": "session",
+      "body": {"account": {"first_name": "John", "last_name": "Doe", "email": "", "timezone": "UTC", "language": "english", "settings": {"username": "administrator"}}},
+      "mode": "strict"
+    },
+    {
+      "name": "save_invalid_email_format_accepted",
+      "method": "POST",
+      "path": "/account/save",
+      "auth": "session",
+      "body": {"account": {"first_name": "John", "last_name": "Doe", "email": "not-an-email", "timezone": "UTC", "language": "english", "settings": {"username": "administrator", "notifications": true, "calendar_view": "default"}}},
+      "mode": "strict"
+    },
+    {
+      "name": "save_settings_missing_500",
+      "method": "POST",
+      "path": "/account/save",
+      "auth": "session",
+      "body": {"account": {"first_name": "John", "last_name": "Doe", "email": "john@example.org", "timezone": "UTC", "language": "english"}},
+      "mode": "diverged",
+      "divergence_id": "DIV-S18-03"
+    },
+    {
+      "name": "save_settings_empty_400",
+      "method": "POST",
+      "path": "/account/save",
+      "auth": "session",
+      "body": {"account": {"first_name": "John", "last_name": "Doe", "email": "john@example.org", "timezone": "UTC", "language": "english", "settings": {}}},
+      "mode": "strict"
+    },
+    {
+      "name": "save_settings_without_username",
+      "method": "POST",
+      "path": "/account/save",
+      "auth": "session",
+      "body": {"account": {"first_name": "John", "last_name": "Doe", "email": "john@example.org", "timezone": "UTC", "language": "english", "settings": {"notifications": true}}},
+      "mode": "strict"
+    },
+    {
+      "name": "validate_username_post_without_csrf_403",
+      "method": "POST",
+      "path": "/account/validate_username",
+      "auth": false,
+      "body": {"username": "janedoe"},
+      "mode": "diverged",
+      "divergence_id": "DIV-S18-01"
+    },
+    {
+      "name": "validate_username_wrong_method_get_500",
+      "method": "GET",
+      "path": "/account/validate_username?username=janedoe",
+      "auth": "session",
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S18-02"
+    },
+    {
+      "name": "validate_username_free",
+      "method": "POST",
+      "path": "/account/validate_username",
+      "auth": "session",
+      "body": {"username": "brand_new_user"},
+      "mode": "strict"
+    },
+    {
+      "name": "validate_username_taken_by_other",
+      "method": "POST",
+      "path": "/account/validate_username",
+      "auth": "session",
+      "body": {"username": "janedoe", "user_id": 1},
+      "mode": "strict"
+    },
+    {
+      "name": "validate_username_own_without_user_id",
+      "method": "POST",
+      "path": "/account/validate_username",
+      "auth": "session",
+      "body": {"username": "administrator"},
+      "mode": "strict"
+    },
+    {
+      "name": "validate_username_own_user_id_string",
+      "method": "POST",
+      "path": "/account/validate_username",
+      "auth": "session",
+      "body": {"username": "administrator", "user_id": "1"},
+      "mode": "strict"
+    },
+    {
+      "name": "validate_username_user_id_empty_string",
+      "method": "POST",
+      "path": "/account/validate_username",
+      "auth": "session",
+      "body": {"username": "administrator", "user_id": ""},
+      "mode": "diverged",
+      "divergence_id": "DIV-S18-04"
+    },
+    {
+      "name": "validate_username_user_id_zero",
+      "method": "POST",
+      "path": "/account/validate_username",
+      "auth": "session",
+      "body": {"username": "administrator", "user_id": 0},
+      "mode": "strict"
+    },
+    {
+      "name": "validate_username_user_id_fraction",
+      "method": "POST",
+      "path": "/account/validate_username",
+      "auth": "session",
+      "body": {"username": "administrator", "user_id": "1.5"},
+      "mode": "strict"
+    },
+    {
+      "name": "validate_username_user_id_not_numeric_400",
+      "method": "POST",
+      "path": "/account/validate_username",
+      "auth": "session",
+      "body": {"username": "administrator", "user_id": "abc"},
+      "mode": "strict"
+    },
+    {
+      "name": "validate_username_missing_400",
+      "method": "POST",
+      "path": "/account/validate_username",
+      "auth": "session",
+      "body": {"user_id": 1},
+      "mode": "strict"
+    },
+    {
+      "name": "validate_username_not_string_400",
+      "method": "POST",
+      "path": "/account/validate_username",
+      "auth": "session",
+      "body": {"username": 123},
+      "mode": "strict"
+    },
+    {
+      "name": "validate_username_case_differs",
+      "method": "POST",
+      "path": "/account/validate_username",
+      "auth": "session",
+      "body": {"username": "JaneDoe"},
+      "mode": "strict"
+    },
+    {
+      "name": "save_username_taken_by_other",
+      "method": "POST",
+      "path": "/account/save",
+      "auth": "session",
+      "body": {"account": {"first_name": "John", "last_name": "Doe", "email": "john@example.org", "timezone": "UTC", "language": "english", "settings": {"username": "janedoe", "notifications": true, "calendar_view": "default"}}},
+      "mode": "strict"
+    }
+  ],
+  "rules_version": "4ceb685ab6f3"
 }

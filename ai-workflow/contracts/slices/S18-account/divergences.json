@@ -1,0 +1,73 @@
+{
+  "DIV-S18-01": {
+    "scenario": "save_post_without_csrf_403",
+    "legacy_behavior": "CI3 CSRF protection rejects a POST without csrf_token (form field or X-CSRF header) plus csrf_cookie before the controller runs: HTTP 403 with the CI3 HTML error page 'The action you have requested is not allowed.' Also used by validate_username_post_without_csrf_403.",
+    "target_behavior": "Use Laravel's CSRF protection, which answers a token mismatch with HTTP 419; the body is the screen's JSON {success: false, message: 'CSRF token mismatch.'} (POL-002), same as DIV-S16-03.",
+    "decision": "approved",
+    "reason": "DEV_GUIDELINE requires Laravel's CSRF feature, whose standard status is 419, and POL-002 turns HTML error pages of screen endpoints into JSON. Same decision as DIV-S16-03. Laravel skips CSRF in unit tests, so only the HTTP check (verify --http) can observe it.",
+    "rule": "セキュリティ「CSRF Laravelの機能で対策する」、POL-002「HTML のエラーページは同じ形の JSON にする」",
+    "target_expected": {
+      "status": 419,
+      "body_contains": {
+        "success": false,
+        "message": "CSRF token mismatch."
+      }
+    }
+  },
+  "DIV-S18-02": {
+    "scenario": "save_wrong_method_get_500",
+    "legacy_behavior": "method('post') throws RuntimeException, so a GET returns HTTP 500 {success: false, message: 'Method not allowed. Expected post, got get.'}. Also used by validate_username_wrong_method_get_500.",
+    "target_behavior": "Return HTTP 405 Method Not Allowed (Laravel's standard response for a POST-only route), body {success: false, message} per POL-002.",
+    "decision": "approved",
+    "reason": "POL-001 decides this for every slice.",
+    "rule": "POL-001「メソッド違いのリクエストは、現行が 500 でも Laravel 標準の 405 にする（個別に聞かない）」",
+    "target_expected": {
+      "status": 405,
+      "body_contains": {
+        "success": false
+      }
+    }
+  },
+  "DIV-S18-03": {
+    "scenario": "save_settings_missing_500",
+    "legacy_behavior": "When account.settings is absent, Users_model::only() receives null for an array parameter and throws TypeError; json_exception hides the message and answers HTTP 500 {success: false, message: 'An error occurred while processing your request. Please try again later.'}. Nothing is written.",
+    "target_behavior": "Reject the request with HTTP 400 {success: false, message} (account.settings is required and must be an object). Nothing is written.",
+    "decision": "approved",
+    "reason": "Missing client input currently ends as a server error; answering 400 rejects the same input without making it succeed.",
+    "rule": "レガシーリプレイスメント留意 > 既存バグの扱い（現行が 500 を返す挙動は、4xx で弾くか内部情報の漏れを止める形なら AI の判断で修正して良い）",
+    "target_expected": {
+      "status": 400,
+      "body_contains": {
+        "success": false
+      }
+    }
+  },
+  "DIV-S18-04": {
+    "scenario": "validate_username_user_id_empty_string",
+    "legacy_behavior": "check('user_id', 'numeric|null') lets an empty string through, then Users_model::validate_username(string, ?int) receives '' and throws TypeError: HTTP 500 with the generic message.",
+    "target_behavior": "Reject the request with HTTP 400 {success: false, message} (user_id must be numeric when present).",
+    "decision": "approved",
+    "reason": "Invalid client input currently ends as a server error; answering 400 rejects it without making it succeed (treating '' as no user_id would make it succeed, which needs a human decision).",
+    "rule": "レガシーリプレイスメント留意 > 既存バグの扱い（現行が 500 を返す挙動は、4xx で弾くか内部情報の漏れを止める形なら AI の判断で修正して良い）",
+    "target_expected": {
+      "status": 400,
+      "body_contains": {
+        "success": false
+      }
+    }
+  },
+  "DIV-S18-05": {
+    "scenario": "save_username_taken_by_other",
+    "legacy_behavior": "Account::save does not check username uniqueness (only the screen's JS calls validate_username first), and legacy user_settings.username has no unique index, so saving the username of another user ('janedoe') answers HTTP 200 and leaves two users with the same login name.",
+    "target_behavior": "Reject with HTTP 400 {success: false, message} when the username belongs to another user (case-insensitive, as validate_username answers on legacy). Nothing is written. The target schema already has a unique index on username.",
+    "decision": "proposed",
+    "reason": "Two users with one login name make the login ambiguous, and the target's unique index would turn the legacy 200 into a 500. Changing a success into an error is outside the AI's authority (既存バグの扱い). Question: docs/handoff/2026-12-20-S18のユーザー名の重複を保存で弾くか.md",
+    "rule": "レガシーリプレイスメント留意 > 既存バグの扱い（あなたが気づいたバグは申し送りに記載し…。セキュリティの項目、現行の 500、検査の書き間違いのどれにも当たらない）",
+    "target_expected": {
+      "status": 400,
+      "body_contains": {
+        "success": false
+      }
+    }
+  }
+}
