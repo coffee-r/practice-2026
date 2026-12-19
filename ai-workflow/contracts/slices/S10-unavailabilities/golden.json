@@ -1,0 +1,88 @@
+{
+  "scenarios_hash": "4f74be44d67714d9",
+  "snapshots": {
+    "list_initial_empty": {
+      "status": 200,
+      "body": []
+    },
+    "create_unavailability": {
+      "status": 201,
+      "body": {
+        "id": 1,
+        "book": "2026-12-16 12:34:08",
+        "start": "2026-12-21 10:00:00",
+        "end": "2026-12-21 11:00:00",
+        "hash": "8UcaQdxnCZBV",
+        "location": "Clinic B",
+        "notes": "Dentist break",
+        "providerId": 2,
+        "googleCalendarId": null,
+        "caldavCalendarId": null
+      }
+    },
+    "get_single_unavailability": {
+      "status": 200,
+      "body": {
+        "id": 1,
+        "book": "2026-12-16 12:34:08",
+        "start": "2026-12-21 10:00:00",
+        "end": "2026-12-21 11:00:00",
+        "hash": "8UcaQdxnCZBV",
+        "location": "Clinic B",
+        "notes": "Dentist break",
+        "providerId": 2,
+        "googleCalendarId": null,
+        "caldavCalendarId": null
+      }
+    },
+    "list_search_unavailability": {
+      "status": 200,
+      "body": [
+        {
+          "id": 2,
+          "start": "2026-12-21 10:00:00",
+          "end": "2026-12-21 11:00:00",
+          "notes": null,
+          "providerId": 2
+        }
+      ]
+    },
+    "update_unavailability": {
+      "status": 200,
+      "body": {
+        "id": 1,
+        "book": "2026-12-16 12:34:08",
+        "start": "2026-12-21 10:00:00",
+        "end": "2026-12-21 12:00:00",
+        "hash": "8UcaQdxnCZBV",
+        "location": "Clinic B",
+        "notes": "Extended break",
+        "providerId": 2,
+        "googleCalendarId": null,
+        "caldavCalendarId": null
+      }
+    },
+    "create_invalid_duration": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "The unavailability duration cannot be less than 5 minutes."
+      }
+    },
+    "create_invalid_provider": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "The unavailability provider ID was not found in the database: 9999"
+      }
+    },
+    "delete_unavailability": {
+      "status": 204,
+      "body": null
+    },
+    "get_deleted_404": {
+      "status": 404,
+      "body": null
+    }
+  }
+}

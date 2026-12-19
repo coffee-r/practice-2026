@@ -1,0 +1,33 @@
+{
+  "DIV-S12-01": {
+    "scenario": "create_invalid_customer",
+    "legacy_behavior": "Returns HTTP 400 {success: false, message} JSON envelope.",
+    "target_behavior": "Returns HTTP 400 RFC 9457 problem details (application/problem+json); detail carries the former message.",
+    "decision": "approved",
+    "reason": "Human decision 2026-12-18: all API errors follow RFC 9457 (docs/human/DEV_GUIDELINE.md).",
+    "target_expected": {
+      "status": 400,
+      "body_contains": {
+        "type": "about:blank",
+        "title": "Bad Request",
+        "status": 400,
+        "detail": "The appointment customer ID was not found in the database: 9999"
+      }
+    }
+  },
+  "DIV-S12-02": {
+    "scenario": "get_deleted_404",
+    "legacy_behavior": "Returns HTTP 404 with an empty body.",
+    "target_behavior": "Returns HTTP 404 RFC 9457 problem details (application/problem+json) without detail.",
+    "decision": "approved",
+    "reason": "Human decision 2026-12-18: all API errors follow RFC 9457 (docs/human/DEV_GUIDELINE.md).",
+    "target_expected": {
+      "status": 404,
+      "body_contains": {
+        "type": "about:blank",
+        "title": "Not Found",
+        "status": 404
+      }
+    }
+  }
+}

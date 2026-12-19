@@ -1,0 +1,121 @@
+{
+  "slice": "S09-providers",
+  "endpoints": [
+    "/api/v1/providers"
+  ],
+  "legacy_files": [
+    "Providers_api_v1.php",
+    "Providers_model.php"
+  ],
+  "tests": [
+    "tests/Feature/ProvidersApiTest.php"
+  ],
+  "mutate": [
+    "app/Http/Controllers/Api/V1/ProviderController.php"
+  ],
+  "scenarios": [
+    {
+      "name": "list_initial_seeded",
+      "method": "GET",
+      "path": "/api/v1/providers",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "create_provider",
+      "method": "POST",
+      "path": "/api/v1/providers",
+      "auth": true,
+      "body": {
+        "firstName": "Dr",
+        "lastName": "Strange",
+        "email": "strange@example.org",
+        "phone": "+15550401",
+        "isPrivate": true,
+        "services": [
+          1
+        ],
+        "settings": {
+          "username": "dr_strange",
+          "password": "secret123",
+          "notifications": true,
+          "calendarView": "default",
+          "workingPlan": {
+            "monday": {
+              "start": "10:00",
+              "end": "17:00",
+              "breaks": []
+            }
+          },
+          "workingPlanExceptions": {}
+        }
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "get_single_provider",
+      "method": "GET",
+      "path": "/api/v1/providers/4",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "list_search_provider",
+      "method": "GET",
+      "path": "/api/v1/providers?q=Strange&fields=id,firstName,isPrivate,services",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "update_provider",
+      "method": "PUT",
+      "path": "/api/v1/providers/4",
+      "auth": true,
+      "body": {
+        "isPrivate": false,
+        "services": []
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "create_invalid_service",
+      "method": "POST",
+      "path": "/api/v1/providers",
+      "auth": true,
+      "body": {
+        "firstName": "Bad",
+        "lastName": "Prov",
+        "email": "badprov@example.org",
+        "services": [
+          9999
+        ],
+        "settings": {
+          "username": "bad_prov",
+          "password": "password123"
+        }
+      },
+      "mode": "diverged",
+      "divergence_id": "DIV-S09-01"
+    },
+    {
+      "name": "delete_provider",
+      "method": "DELETE",
+      "path": "/api/v1/providers/4",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "get_deleted_404",
+      "method": "GET",
+      "path": "/api/v1/providers/4",
+      "auth": true,
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S09-02"
+    }
+  ]
+}

@@ -1,0 +1,90 @@
+{
+  "slice": "S03-settings",
+  "endpoints": [
+    "/api/v1/settings"
+  ],
+  "legacy_files": [
+    "Settings_api_v1.php",
+    "Settings_model.php"
+  ],
+  "tests": [
+    "tests/Feature/SettingsApiTest.php"
+  ],
+  "mutate": [
+    "app/Http/Controllers/Api/V1/SettingController.php",
+    "app/Models/Setting.php"
+  ],
+  "scenarios": [
+    {
+      "name": "list_settings_search_company",
+      "method": "GET",
+      "path": "/api/v1/settings?q=company_&sort=+name&length=10",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "list_settings_fields_projection",
+      "method": "GET",
+      "path": "/api/v1/settings?q=book_advance_timeout&fields=name,value",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "get_single_setting",
+      "method": "GET",
+      "path": "/api/v1/settings/company_name",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "update_setting",
+      "method": "PUT",
+      "path": "/api/v1/settings/company_name",
+      "auth": true,
+      "body": {
+        "value": "Acme Clinic"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "get_updated_setting",
+      "method": "GET",
+      "path": "/api/v1/settings/company_name",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "get_protected_setting_403",
+      "method": "GET",
+      "path": "/api/v1/settings/api_token",
+      "auth": true,
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S03-01"
+    },
+    {
+      "name": "update_protected_setting_403",
+      "method": "PUT",
+      "path": "/api/v1/settings/ldap_password",
+      "auth": true,
+      "body": {
+        "value": "hack"
+      },
+      "mode": "diverged",
+      "divergence_id": "DIV-S03-01"
+    },
+    {
+      "name": "get_invalid_setting_name_400",
+      "method": "GET",
+      "path": "/api/v1/settings/INVALID-NAME",
+      "auth": true,
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S03-02"
+    }
+  ]
+}

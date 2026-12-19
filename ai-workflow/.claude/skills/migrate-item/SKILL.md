@@ -1,0 +1,29 @@
+---
+name: migrate-item
+description: 移行の AI の仕事を1件だけ進める（判断の反映、検証の失敗、MSI 不足）。scripts/migrate.sh next で取り、finish で終える。/migrate-item と打たれたとき、またはループから起こされたときに使う。
+---
+
+# /migrate-item: 1件を進める
+
+人間は見ていない。質問で止まらない。1件だけ処理して終わる。
+
+## 手順
+
+1. `AGENTS.md` を読む（規則。docs/human が最優先）。
+2. `scripts/migrate.sh next` を流す。`NEXT: なし` なら、そう1行で伝えて終わる。
+3. 出た ITEM の「やること」に従う。読むのは「ファイル」に出たものから。大きなログ（infection.log など）は丸ごと読まない。
+   - 判断の反映（decide-）: `contracts/slices/<slice>/divergences.json` の記録を見る。
+     - 採用（approved）: target を target_behavior のとおりにし、target_expected を実際の応答に合わせて締める（status と主なキー）。記録に `"reflected_at": "<今日の日付>"` を足す。
+     - 却下（rejected）: 記録を消し、シナリオの mode を strict にして divergence_id を消す。target を legacy と同じ出力にする。`scripts/migrate.sh golden <slice>` で採取する。
+   - 検証の失敗（fail）: target を golden に合わせる。golden が誤っていそうなら直さず、`tasks/inbox/` に問いを書いて終わる。
+   - MSI 不足（msi）: escaped の変異体を殺すテストを足す。
+4. 作業中は `scripts/migrate.sh check <slice> --fast`（数秒）を回す。
+5. 出力を変えるか迷うことを新しく見つけたら、divergences.json に `"decision": "proposed"` で記録し、いまの出力のまま進める（判断を待たない）。
+6. `scripts/migrate.sh finish <ITEM>` を流す。検証が通ればコミットされ、印が外れる。通らなければ直して再度。3回通らなければ、変更を取り消して（`git checkout -- <触ったファイル>`）、`tasks/inbox/` に何が通らないかを書いて終わる。
+7. 終わったら、やったことを3行以内で伝える。
+
+## しないこと
+- `docs/human/` の編集、push、ブランチの切り替え
+- 対象以外の仕事、承認されていない proposed の差分の実装
+- `golden.json` の手での編集（採取は golden コマンド）
+- 判断の記録（decision の値）を書き換えること。それは人間の /decide だけ

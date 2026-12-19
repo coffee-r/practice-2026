@@ -1,0 +1,9 @@
+# Ephemeral outputs
+var/
+legacy/
+target/vendor/
+target/.env
+target/node_modules/
+target/storage/logs/*.log
+.DS_Store
+__pycache__/

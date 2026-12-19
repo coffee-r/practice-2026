@@ -1,0 +1,136 @@
+{
+  "slice": "S13-availabilities",
+  "endpoints": [
+    "/api/v1/availabilities"
+  ],
+  "legacy_files": [
+    "Availabilities_api_v1.php",
+    "Availability.php"
+  ],
+  "tests": [
+    "tests/Feature/AvailabilitiesApiTest.php"
+  ],
+  "mutate": [
+    "app/Http/Controllers/Api/V1/AvailabilityController.php",
+    "app/Services/AvailabilityService.php"
+  ],
+  "volatile_fields": [
+    "book",
+    "hash"
+  ],
+  "scenarios": [
+    {
+      "name": "baseline_monday_slots",
+      "method": "GET",
+      "path": "/api/v1/availabilities?providerId=2&serviceId=1&date=2026-12-21",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "setup_appointment_carves_slots",
+      "method": "POST",
+      "path": "/api/v1/appointments",
+      "auth": true,
+      "body": {
+        "start": "2026-12-21 10:00:00",
+        "end": "2026-12-21 11:00:00",
+        "customerId": 3,
+        "providerId": 2,
+        "serviceId": 1
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "setup_unavailability_carves_slots",
+      "method": "POST",
+      "path": "/api/v1/unavailabilities",
+      "auth": true,
+      "body": {
+        "start": "2026-12-21 15:00:00",
+        "end": "2026-12-21 17:00:00",
+        "providerId": 2
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "monday_slots_after_booking_and_unavailability",
+      "method": "GET",
+      "path": "/api/v1/availabilities?providerId=2&serviceId=1&date=2026-12-21",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "setup_working_plan_exception_tuesday",
+      "method": "POST",
+      "path": "/api/v1/working_plan_exceptions",
+      "auth": true,
+      "body": {
+        "startDate": "2026-12-22",
+        "endDate": "2026-12-22",
+        "startTime": "10:00:00",
+        "endTime": "12:00:00",
+        "breaks": [
+          {
+            "start": "11:00",
+            "end": "11:15"
+          }
+        ],
+        "providerId": 2
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "tuesday_slots_with_working_plan_exception",
+      "method": "GET",
+      "path": "/api/v1/availabilities?providerId=2&serviceId=1&date=2026-12-22",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "setup_day_off_exception_wednesday",
+      "method": "POST",
+      "path": "/api/v1/working_plan_exceptions",
+      "auth": true,
+      "body": {
+        "startDate": "2026-12-23",
+        "endDate": "2026-12-23",
+        "startTime": null,
+        "endTime": null,
+        "breaks": [],
+        "providerId": 2
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "wednesday_day_off_empty",
+      "method": "GET",
+      "path": "/api/v1/availabilities?providerId=2&serviceId=1&date=2026-12-23",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "setup_blocked_period_thursday_full_day",
+      "method": "POST",
+      "path": "/api/v1/blocked_periods",
+      "auth": true,
+      "body": {
+        "name": "Holiday Eve",
+        "start": "2026-12-24 00:00:00",
+        "end": "2026-12-24 23:59:59"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "thursday_blocked_period_empty",
+      "method": "GET",
+      "path": "/api/v1/availabilities?providerId=2&serviceId=1&date=2026-12-24",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    }
+  ]
+}

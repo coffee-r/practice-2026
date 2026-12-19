@@ -1,0 +1,96 @@
+{
+  "DIV-S02-01": {
+    "scenario": "create_zero_duration",
+    "legacy_behavior": "Services_model::validate checks !empty($service['duration']), so duration=0 bypasses minimum duration (>=5) check and returns HTTP 201.",
+    "target_behavior": "Reject duration < 5 (including 0) with HTTP 400 RFC 9457 problem details.",
+    "decision": "approved",
+    "reason": "PHP empty(0) bug causes infinite loop / zero-length slot corruption in booking calendar.",
+    "target_expected": {
+      "status": 400,
+      "body_contains": {
+        "type": "about:blank",
+        "title": "Bad Request",
+        "status": 400
+      }
+    }
+  },
+  "DIV-S02-02": {
+    "scenario": "unauthorized_401",
+    "legacy_behavior": "Returns HTTP 401 with plain text body 'You are not authorized to use the API.'.",
+    "target_behavior": "Returns HTTP 401 RFC 9457 problem details (application/problem+json), keeping the WWW-Authenticate header.",
+    "decision": "approved",
+    "reason": "Human decision 2026-12-18: all API errors follow RFC 9457 (docs/human/DEV_GUIDELINE.md).",
+    "target_expected": {
+      "status": 401,
+      "body_contains": {
+        "type": "about:blank",
+        "title": "Unauthorized",
+        "status": 401,
+        "detail": "You are not authorized to use the API."
+      }
+    }
+  },
+  "DIV-S02-03": {
+    "scenario": "create_duration_too_short_1",
+    "legacy_behavior": "Returns HTTP 400 {success: false, message} JSON envelope.",
+    "target_behavior": "Returns HTTP 400 RFC 9457 problem details (application/problem+json); detail carries the former message.",
+    "decision": "approved",
+    "reason": "Human decision 2026-12-18: all API errors follow RFC 9457 (docs/human/DEV_GUIDELINE.md).",
+    "target_expected": {
+      "status": 400,
+      "body_contains": {
+        "type": "about:blank",
+        "title": "Bad Request",
+        "status": 400,
+        "detail": "The service duration cannot be less than 5 minutes long."
+      }
+    }
+  },
+  "DIV-S02-04": {
+    "scenario": "create_negative_price",
+    "legacy_behavior": "Returns HTTP 400 {success: false, message} JSON envelope.",
+    "target_behavior": "Returns HTTP 400 RFC 9457 problem details (application/problem+json); detail carries the former message.",
+    "decision": "approved",
+    "reason": "Human decision 2026-12-18: all API errors follow RFC 9457 (docs/human/DEV_GUIDELINE.md).",
+    "target_expected": {
+      "status": 400,
+      "body_contains": {
+        "type": "about:blank",
+        "title": "Bad Request",
+        "status": 400,
+        "detail": "The service price cannot be negative: -5"
+      }
+    }
+  },
+  "DIV-S02-05": {
+    "scenario": "create_nonexistent_category_id",
+    "legacy_behavior": "Returns HTTP 400 {success: false, message} JSON envelope.",
+    "target_behavior": "Returns HTTP 400 RFC 9457 problem details (application/problem+json); detail carries the former message.",
+    "decision": "approved",
+    "reason": "Human decision 2026-12-18: all API errors follow RFC 9457 (docs/human/DEV_GUIDELINE.md).",
+    "target_expected": {
+      "status": 400,
+      "body_contains": {
+        "type": "about:blank",
+        "title": "Bad Request",
+        "status": 400,
+        "detail": "The provided category ID was not found in the database: 9999"
+      }
+    }
+  },
+  "DIV-S02-06": {
+    "scenario": "get_deleted_404",
+    "legacy_behavior": "Returns HTTP 404 with an empty body.",
+    "target_behavior": "Returns HTTP 404 RFC 9457 problem details (application/problem+json) without detail.",
+    "decision": "approved",
+    "reason": "Human decision 2026-12-18: all API errors follow RFC 9457 (docs/human/DEV_GUIDELINE.md).",
+    "target_expected": {
+      "status": 404,
+      "body_contains": {
+        "type": "about:blank",
+        "title": "Not Found",
+        "status": 404
+      }
+    }
+  }
+}

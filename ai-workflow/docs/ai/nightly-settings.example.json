@@ -1,0 +1,32 @@
+{
+  "permissions": {
+    "allow": [
+      "Read",
+      "Edit",
+      "Write",
+      "Glob",
+      "Grep",
+      "Bash(./scripts/migrate.sh *)",
+      "Bash(scripts/migrate.sh *)",
+      "Bash(scripts/verify-slice.sh *)",
+      "Bash(./scripts/verify-slice.sh *)",
+      "Bash(scripts/capture-golden.sh *)",
+      "Bash(./scripts/capture-golden.sh *)",
+      "Bash(mv *)",
+      "Bash(ls *)",
+      "Bash(cat *)",
+      "Bash(git status *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git log *)",
+      "Bash(git diff *)",
+      "Bash(git show *)",
+      "Bash(git rev-parse *)",
+      "Bash(git checkout -- *)"
+    ],
+    "deny": [
+      "Edit(/docs/human/**)",
+      "Bash(git push *)"
+    ]
+  }
+}

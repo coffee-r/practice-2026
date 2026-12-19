@@ -1,0 +1,33 @@
+{
+  "DIV-S03-01": {
+    "scenario": "get_protected_setting_403",
+    "legacy_behavior": "Settings_api_v1 calls abort(403, ...) which renders a full HTML error page (<!doctype html>...) instead of JSON.",
+    "target_behavior": "Return HTTP 403 RFC 9457 problem details (application/problem+json) on JSON API.",
+    "decision": "approved",
+    "reason": "REST JSON API endpoints should return JSON error responses, never HTML pages; format per RFC 9457 (human decision 2026-12-18).",
+    "target_expected": {
+      "status": 403,
+      "body_contains": {
+        "type": "about:blank",
+        "title": "Forbidden",
+        "status": 403
+      }
+    }
+  },
+  "DIV-S03-02": {
+    "scenario": "get_invalid_setting_name_400",
+    "legacy_behavior": "Settings_api_v1::check_name calls abort(400, ...) rendering an HTML error page.",
+    "target_behavior": "Return HTTP 400 RFC 9457 problem details (application/problem+json).",
+    "decision": "approved",
+    "reason": "REST JSON API endpoints should return JSON error responses, never HTML pages; format per RFC 9457 (human decision 2026-12-18).",
+    "target_expected": {
+      "status": 400,
+      "body_contains": {
+        "type": "about:blank",
+        "title": "Bad Request",
+        "status": 400,
+        "detail": "The setting name may only contain lowercase letters, digits and underscores."
+      }
+    }
+  }
+}

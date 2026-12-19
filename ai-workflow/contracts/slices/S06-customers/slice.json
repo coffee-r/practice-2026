@@ -1,0 +1,128 @@
+{
+  "slice": "S06-customers",
+  "endpoints": [
+    "/api/v1/customers"
+  ],
+  "legacy_files": [
+    "Customers_api_v1.php",
+    "Customers_model.php"
+  ],
+  "tests": [
+    "tests/Feature/CustomersApiTest.php",
+    "tests/Unit/UserAccountServiceTest.php"
+  ],
+  "mutate": [
+    "app/Http/Controllers/Api/V1/CustomerController.php",
+    "app/Services/UserAccountService.php"
+  ],
+  "scenarios": [
+    {
+      "name": "list_initial_seeded",
+      "method": "GET",
+      "path": "/api/v1/customers",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "create_customer",
+      "method": "POST",
+      "path": "/api/v1/customers",
+      "auth": true,
+      "body": {
+        "firstName": "Alice",
+        "lastName": "Smith",
+        "email": "alice@example.org",
+        "phone": "+15550101",
+        "city": "Tokyo",
+        "customField1": "VIP"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "get_single_customer",
+      "method": "GET",
+      "path": "/api/v1/customers/4",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "list_search_full_name",
+      "method": "GET",
+      "path": "/api/v1/customers?q=Alice%20Smith&fields=id,firstName,lastName,email",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "update_customer",
+      "method": "PUT",
+      "path": "/api/v1/customers/4",
+      "auth": true,
+      "body": {
+        "city": "Osaka",
+        "notes": "Preferred morning"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "create_invalid_email",
+      "method": "POST",
+      "path": "/api/v1/customers",
+      "auth": true,
+      "body": {
+        "firstName": "Bob",
+        "lastName": "Jones",
+        "email": "not-an-email",
+        "phone": "+15550102"
+      },
+      "mode": "diverged",
+      "divergence_id": "DIV-S06-01"
+    },
+    {
+      "name": "delete_customer",
+      "method": "DELETE",
+      "path": "/api/v1/customers/4",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "get_deleted_404",
+      "method": "GET",
+      "path": "/api/v1/customers/4",
+      "auth": true,
+      "body": null,
+      "mode": "diverged",
+      "divergence_id": "DIV-S06-02"
+    },
+    {
+      "name": "create_duplicate_email_first",
+      "method": "POST",
+      "path": "/api/v1/customers",
+      "auth": true,
+      "body": {
+        "firstName": "Alice",
+        "lastName": "Original",
+        "email": "dup@example.org",
+        "phone": "111"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "create_duplicate_email_second",
+      "method": "POST",
+      "path": "/api/v1/customers",
+      "auth": true,
+      "body": {
+        "firstName": "Mallory",
+        "lastName": "Overwrite",
+        "email": "dup@example.org",
+        "phone": "999"
+      },
+      "mode": "diverged",
+      "divergence_id": "DIV-S06-03"
+    }
+  ]
+}

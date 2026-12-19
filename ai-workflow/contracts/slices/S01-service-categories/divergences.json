@@ -1,0 +1,64 @@
+{
+  "DIV-S01-01": {
+    "scenario": "create_blank_whitespace_name",
+    "legacy_behavior": "PHP empty('   ') evaluates to false, so POST with whitespace-only name succeeds with HTTP 201 and persists blank name.",
+    "target_behavior": "Reject whitespace-only name with HTTP 400 RFC 9457 problem details.",
+    "decision": "approved",
+    "reason": "Legacy validation omission; blank category names break UI dropdowns and search.",
+    "target_expected": {
+      "status": 400,
+      "body_contains": {
+        "type": "about:blank",
+        "title": "Bad Request",
+        "status": 400
+      }
+    }
+  },
+  "DIV-S01-02": {
+    "scenario": "create_missing_name",
+    "legacy_behavior": "Returns HTTP 400 {success: false, message} with raw PHP print_r($service_category, true) dumped into message field.",
+    "target_behavior": "Returns HTTP 400 RFC 9457 problem details (application/problem+json) with a clean detail, no raw PHP array dump.",
+    "decision": "approved",
+    "reason": "Human decision 2026-12-18: all API errors follow RFC 9457 (docs/human/DEV_GUIDELINE.md).",
+    "target_expected": {
+      "status": 400,
+      "body_contains": {
+        "type": "about:blank",
+        "title": "Bad Request",
+        "status": 400,
+        "detail": "Not all required fields are provided: name is required."
+      }
+    }
+  },
+  "DIV-S01-03": {
+    "scenario": "unauthorized_401",
+    "legacy_behavior": "Returns HTTP 401 with plain text body 'You are not authorized to use the API.'.",
+    "target_behavior": "Returns HTTP 401 RFC 9457 problem details (application/problem+json), keeping the WWW-Authenticate header.",
+    "decision": "approved",
+    "reason": "Human decision 2026-12-18: all API errors follow RFC 9457 (docs/human/DEV_GUIDELINE.md).",
+    "target_expected": {
+      "status": 401,
+      "body_contains": {
+        "type": "about:blank",
+        "title": "Unauthorized",
+        "status": 401,
+        "detail": "You are not authorized to use the API."
+      }
+    }
+  },
+  "DIV-S01-04": {
+    "scenario": "get_after_delete_404",
+    "legacy_behavior": "Returns HTTP 404 with an empty body.",
+    "target_behavior": "Returns HTTP 404 RFC 9457 problem details (application/problem+json) without detail.",
+    "decision": "approved",
+    "reason": "Human decision 2026-12-18: all API errors follow RFC 9457 (docs/human/DEV_GUIDELINE.md).",
+    "target_expected": {
+      "status": 404,
+      "body_contains": {
+        "type": "about:blank",
+        "title": "Not Found",
+        "status": 404
+      }
+    }
+  }
+}

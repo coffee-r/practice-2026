@@ -1,0 +1,48 @@
+{
+  "DIV-S06-01": {
+    "scenario": "create_invalid_email",
+    "legacy_behavior": "Returns HTTP 400 {success: false, message} JSON envelope.",
+    "target_behavior": "Returns HTTP 400 RFC 9457 problem details (application/problem+json); detail carries the former message.",
+    "decision": "approved",
+    "reason": "Human decision 2026-12-18: all API errors follow RFC 9457 (docs/human/DEV_GUIDELINE.md).",
+    "target_expected": {
+      "status": 400,
+      "body_contains": {
+        "type": "about:blank",
+        "title": "Bad Request",
+        "status": 400,
+        "detail": "Invalid email address provided: not-an-email"
+      }
+    }
+  },
+  "DIV-S06-02": {
+    "scenario": "get_deleted_404",
+    "legacy_behavior": "Returns HTTP 404 with an empty body.",
+    "target_behavior": "Returns HTTP 404 RFC 9457 problem details (application/problem+json) without detail.",
+    "decision": "approved",
+    "reason": "Human decision 2026-12-18: all API errors follow RFC 9457 (docs/human/DEV_GUIDELINE.md).",
+    "target_expected": {
+      "status": 404,
+      "body_contains": {
+        "type": "about:blank",
+        "title": "Not Found",
+        "status": 404
+      }
+    }
+  },
+  "DIV-S06-03": {
+    "scenario": "create_duplicate_email_second",
+    "legacy_behavior": "既存の顧客と同じメールで POST すると 201 を返し、その顧客の名前と電話を黙って上書きする（Customers_model::save がメールで既存の行を探して update する。予約画面のリピーターを ID なしで受け付けるための作り）。",
+    "target_behavior": "400（RFC 9457）で拒む。detail は「The provided email address is already in use, please use a different one.」。既存の顧客は変わらない。",
+    "decision": "approved",
+    "reason": "API キーを持つ者がメールだけで他人の顧客情報を書き換えられる（セキュリティ・データの消失。docs/human の申し送りの対象）。一方で、現行の作りに頼るクライアント（予約画面相当）があれば、400 で壊れる。target はすでに 400 を返していたが、シナリオがなく未記録だった。判断待ちのあいだは target の今の出力（400）のまま。",
+    "target_expected": {
+      "status": 400,
+      "body_contains": {
+        "status": 400
+      }
+    },
+    "decided_at": "2026-12-19",
+    "decision_note": "ID なしの POST がメールで既存の顧客を探して上書きするのはダメ。ログインユーザーがそのIDで、ちゃんとIDを送信した場合のみ更新を許可する方に倒す"
+  }
+}

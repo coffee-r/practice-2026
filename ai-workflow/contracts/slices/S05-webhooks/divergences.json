@@ -1,0 +1,59 @@
+{
+  "DIV-S05-01": {
+    "scenario": "sort_by_action_typo_bug",
+    "legacy_behavior": "Webhooks_model::$api_resource maps 'action' => 'action' instead of 'actions', causing ?sort=action to crash with HTTP 500 leaking SQL 'Unknown column action in ORDER BY'.",
+    "target_behavior": "Map both 'actions' and 'action' sort keys safely to 'actions' column and return HTTP 200.",
+    "decision": "approved",
+    "reason": "Fixes real upstream 500 SQL crash caused by singular/plural typo in Webhooks_model::$api_resource.",
+    "target_expected": {
+      "status": 200
+    }
+  },
+  "DIV-S05-02": {
+    "scenario": "create_invalid_url",
+    "legacy_behavior": "Returns HTTP 400 {success: false, message} JSON envelope.",
+    "target_behavior": "Returns HTTP 400 RFC 9457 problem details (application/problem+json); detail carries the former message.",
+    "decision": "approved",
+    "reason": "Human decision 2026-12-18: all API errors follow RFC 9457 (docs/human/DEV_GUIDELINE.md).",
+    "target_expected": {
+      "status": 400,
+      "body_contains": {
+        "type": "about:blank",
+        "title": "Bad Request",
+        "status": 400,
+        "detail": "URL scheme not allowed."
+      }
+    }
+  },
+  "DIV-S05-03": {
+    "scenario": "create_invalid_secret_header",
+    "legacy_behavior": "Returns HTTP 400 {success: false, message} JSON envelope.",
+    "target_behavior": "Returns HTTP 400 RFC 9457 problem details (application/problem+json); detail carries the former message.",
+    "decision": "approved",
+    "reason": "Human decision 2026-12-18: all API errors follow RFC 9457 (docs/human/DEV_GUIDELINE.md).",
+    "target_expected": {
+      "status": 400,
+      "body_contains": {
+        "type": "about:blank",
+        "title": "Bad Request",
+        "status": 400,
+        "detail": "The provided secret header is not a valid HTTP header name."
+      }
+    }
+  },
+  "DIV-S05-04": {
+    "scenario": "get_deleted_404",
+    "legacy_behavior": "Returns HTTP 404 with an empty body.",
+    "target_behavior": "Returns HTTP 404 RFC 9457 problem details (application/problem+json) without detail.",
+    "decision": "approved",
+    "reason": "Human decision 2026-12-18: all API errors follow RFC 9457 (docs/human/DEV_GUIDELINE.md).",
+    "target_expected": {
+      "status": 404,
+      "body_contains": {
+        "type": "about:blank",
+        "title": "Not Found",
+        "status": 404
+      }
+    }
+  }
+}
