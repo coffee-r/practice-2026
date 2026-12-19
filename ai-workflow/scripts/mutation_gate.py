@@ -1,7 +1,7 @@
 """変異の合格の決め方（verify_slice.py と migrate.py が使う）。
 
 2つの決め方がある。どちらを使うかは contracts/policies.json の "mutation_gate"（保護ファイル。人間が決める）。
-環境変数 EA_MUTATION_GATE=msi|allowlist で一時的に上書きできる（試すとき用。ループには渡さない）。
+環境変数 EA_MUTATION_GATE=msi|allowlist で一時的に上書きできる（試すとき用。z-drive には渡さない）。
 
 - msi（"mutation_gate" がないときの既定。これまでの決め方）
     MSI と CoveredMSI がどちらも EA_MIN_MSI（既定85）% 以上。

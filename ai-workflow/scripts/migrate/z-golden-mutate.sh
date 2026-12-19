@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# 4 変異（ミューテーションの全体）を、待ちのスライスに1つずつ流す。トークンは使わない。長いので夜に。
+# 使い方: scripts/migrate/z-golden-mutate.sh [--all] [--slices=<a,b,...>] [--until HH:MM] [--background]
+#   既定      3 実装が ✓、6 レビューが済んで直す指摘がなく、変異の結果がない（追加）か実装が変わったスライスだけ
+#   --all     結果が新しくても、3 実装が ✓ のスライスを全部流し直す（キャッシュを使わない）
+#   --slices  そのスライスだけ（legacy のコントローラー、スライスの名前、番号）
+#   --until   その時刻までに終わりそうにないスライスには入らない（前回かかった時間で見積もる）
+#   --background  裏で流す。ログは var/drive/mutate.log
+# 生き残りはここでは扱わない。殺すか理由を書くのは z-drive の 5 finalize。
+# スロット9（EA_MUTATE_SLOT）で流す。中身は scripts/refresh.py の mutate。
+set -euo pipefail
+S="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+args=()
+bg=0
+for a in "$@"; do
+  if [ "$a" = "--background" ]; then bg=1; else args+=("$a"); fi
+done
+if [ "$bg" = 1 ]; then
+  log="$S/../var/drive/mutate.log"
+  mkdir -p "$(dirname "$log")"
+  nohup python3 "$S/refresh.py" mutate ${args[@]+"${args[@]}"} >> "$log" 2>&1 < /dev/null &
+  echo "z-golden-mutate: 裏で起こした（pid $!）。ログ: var/drive/mutate.log。様子は scripts/migrate/z-status.sh"
+  exit 0
+fi
+exec python3 "$S/refresh.py" mutate ${args[@]+"${args[@]}"}

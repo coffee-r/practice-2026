@@ -4,7 +4,7 @@
 使い方: verify-slice.sh <slice>|_shared [--mutation off|full|recheck] [--http] [--no-cache]
        verify-slice.sh --golden-all   全スライスのゴールデン照合だけ（約1秒。finish が使う）
   --mutation off（既定）   一致確認と PHPUnit だけ（数秒）。AI のセッションと finish はこれだけを使う
-  --mutation full          mutate の全ファイルを変異させる（4 の工程。sh が夜間に流す: scripts/migrate.sh mutate --stale）。
+  --mutation full          mutate の全ファイルを変異させる（4 の工程。夜に scripts/migrate/z-golden-mutate.sh が流す）。
                            結果は工程の記録（scripts/stages.py の mutation.json）になり、実装のハッシュに結び付く
   --mutation recheck       最後の full の生き残りだけを Infection の --id で流し直す（5 finalize。生き残りの数だけ時間がかかる）。
                            実装が full のときから変わっていれば失敗にする（full からやり直す）
@@ -261,11 +261,11 @@ def mutation(meta, mode, report_dir, golden_slices, slice_id, use_cache=True):
         return full_result(state, mutate)
 
     # recheck: 最後の全体の結果の生き残りだけを --id で流し直す（5 finalize で足したテストが殺したかを見る）。
-    # 実装が同じなら Infection の ID も同じ。実装が変わっていれば全体からやり直す（4 の工程、夜間）
+    # 実装が同じなら Infection の ID も同じ。実装が変わっていれば全体からやり直す（4 の工程）
     rec = mutation_record(slice_id)
     if not rec or rec.get("impl_hash") != imp:
         return {"ok": False, "mode": "recheck", "survivors": [],
-                "notes": ["変異の全体の結果がいまの実装のものでない（4 の工程。scripts/migrate.sh mutate --stale か check --full）"]}
+                "notes": ["変異の全体の結果がいまの実装のものでない（4 の工程。scripts/migrate/z-golden-mutate.sh か check --full）"]}
     old = [s for s in rec.get("survivors", []) if s["file"] in mutate]
     killed = 0
     if old:

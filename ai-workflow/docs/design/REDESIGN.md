@@ -433,3 +433,24 @@ fsync、synchronous_commit、full_page_writes をすべて off にして比べ�
 
 実測（このリポジトリ）: refresh の初回（照合17、lint 14）43秒。lint 1スライス約2秒。S08 の変異の全体 11秒（48変異体）。S11 の生き残り6件の流し直し 7秒。
 - ループの権限（2026-12-19、人間の判断）: `scripts/loop-settings.example.json` を写して `CLAUDE_SETTINGS` で渡すのをやめ、許可を `.claude/settings.json` に移した。対話のセッションとループで権限を分ける理由がなかった（中身は聞かれる回数が減るだけのもの、push は拒否）。例のファイルは消し、保護の一覧からも外した。`CLAUDE_SETTINGS` はループにだけ足したいとき用に残す（--settings はプロジェクトの設定に足し合わされる）。
+
+## 人間の入口を3つにする（2026-12-19）
+
+困っていたこと: 人間の打つコマンドが多い（start、stop、status、board、mutate --stale、show、decide.sh、inbox.sh）。24時間のループは仕事を状態から導くので、どのスライスを先に進めるかを人間が握れない。夜間の変異と昼のループの関係がコマンドから読めない。
+
+決めたこと（人間の判断）:
+- 人間の入口は `scripts/migrate/z-status.sh`、`z-drive.sh`、`z-golden-mutate.sh` と `/z-decide` だけ。それ以外は対話で AI に頼む（`/operate`）。`scripts/migrate.sh` は AI とスクリプトの部品として残す。
+- 昼はトークンと人間の時間、夜は CPU の時間に分ける。人間は朝に判断と受け入れテスト、帰る前に `z-drive ... ; z-golden-mutate ...` を1行で流す。z-drive が usage limit か時間切れで終わると、残りの夜を変異が使う。
+- z-drive: スライスを legacy のコントローラーで明示し、その順に直列で進める。worker は1つ（worktree w1、スロット1）。先に `_shared` の仕事。次が変異（sh）になったスライス、答え待ちで中断したスライスは飛ばして次へ。`--timeout` を過ぎたら次の `claude -p` を起こさない。usage limit では待たずに終わる（待つと朝の人間の `/z-decide` の分まで使ってしまう）。
+- 採取は数秒なので z-drive の中で流す（止めると1スライスを通すのに z-drive が3回要る）。止めるのは変異の前だけ。
+- z-golden-mutate: 既定は結果の古いスライスだけ（追加も実装の変更も同じ扱い）、`--all` で全部流し直し、`--slices` で絞る。レビューの前のスライスは流さない。生き残りは扱わない（finalize は z-drive の AI の仕事）。
+- スライスの登録は z-drive が引き受ける。どのスライスの legacy_files にもないコントローラーを渡すと slice.json を作る。人間が slice.json を書く手順はなくした。
+- z-status の右端は「次に流すもの」（z-drive / z-golden-mutate / /z-decide / 人間の番 / 完了）。表を見れば、どの入口を使えばいいか分かる。
+
+消したもの: `migrate.sh start`、`stop`（24時間のループ、複数の worker、usage limit で待つ仕組み）、`mutate --stale`（z-golden-mutate に）、長い `status`（着手予定、規則の変更、sh の待ちなどの行）。スキル `/decide` は `/z-decide` に名前を変えた。
+
+残した前提: 1件1セッション、試行ごとにモデルの段を上げる、保護ファイルは提案にする、WIP を次のセッションに渡す。いずれも z-drive の1つの worker でそのまま使う。
+
+見込みと未確認:
+- 1スライスはふつう2晩（1晩目に実装まで、2晩目に finalize）。z-drive は同時に1本だけ（drive.lock）。昼にも進めたいときは、昼に短い `--timeout` で流す。
+- 受け入れテスト（人間）は工程の表にまだない。画面のスライスを入れるときに7番目の列として足す。

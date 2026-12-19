@@ -4,7 +4,7 @@
   2 採取        sh   golden.json。シナリオが変わった（scenarios_hash がずれた）なら再
   3 実装        AI   照合と PHPUnit（var/reports/<slice>/summary.json）。落ちた、判断や答えが出た、
                      レビューに直す指摘が残っているなら再
-  4 変異        sh   ミューテーションの全体（夜間。scripts/migrate.sh mutate --stale）。
+  4 変異        sh   ミューテーションの全体（夜に scripts/migrate/z-golden-mutate.sh）。
                      実装（slice.json の mutate のファイル）が変わったなら再
   5 finalize    AI   4 の生き残りを殺すか、許可リストに理由を書く。説明のない生き残りがあれば再
   6 レビュー    AI   contracts/slices/<slice>/review.json。実装が変わったなら再

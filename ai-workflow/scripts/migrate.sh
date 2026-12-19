@@ -8,15 +8,14 @@ S="$ROOT_DIR/scripts"
 
 help_human() {
   cat <<'EOF'
-使い方: scripts/migrate.sh <コマンド>
-  start [--workers N]  AI のループを動かす（何度流しても壊れない。既定 N=2、EA_WORKERS でも指定）
-  stop     AI のループを止める
-  status   いまの状態（判断待ち、失敗、ループ）を短く出し、最後に board の表を付ける
-  board [--tsv]  スライスごとの6工程（✓ 済、再 再実行が必要、空欄 未着手）と「判断待ち」「中断」
-                 （--tsv は Excel に貼れる形。| pbcopy でクリップボードへ）
-  mutate --stale [--until HH:MM]  4 変異を、結果が古いスライスだけ1つずつ流す（長い。夜間に。いつ流すかは利用者が決める）
-  show [<slice>...] [--diff]  legacy と target の応答を並べたページを開く（--diff は違うものだけ）
-判断はスキル /decide で答える。ほかのコマンドは help --all。
+人間の入口は scripts/migrate/ の3つと、スキル /z-decide だけ（ほかは対話で AI に頼む）:
+  scripts/migrate/z-status.sh [--tsv]       進捗の表（6工程と、次に流すもの）
+  scripts/migrate/z-drive.sh --slices=<legacy のコントローラー,...> --timeout=<3h> [--background] | --stop
+                                            AI の作業を、指定したスライスの順に直列で進める
+  scripts/migrate/z-golden-mutate.sh [--all] [--slices=...] [--until HH:MM] [--background]
+                                            4 変異を待ちのスライスに流す（夜に）
+  /z-decide                                 申し送りと差分の判断に答える
+このファイル（migrate.sh）は AI とスクリプトが使う部品。一覧は help --all。
 EOF
 }
 
@@ -25,10 +24,12 @@ help_all() {
   cat <<'EOF'
 
 AI が使う:
-  next [--peek]             次の1件を取って印を付け、指示を出す（--peek は見るだけ）
+  board [--tsv]             進捗の表だけ（z-status の上半分）
+  show [<slice>...] [--diff]  legacy と target の応答を並べたページを開く（--diff は違うものだけ）
+  next [--peek] [--slice <s>]  次の1件を取って印を付け、指示を出す（--peek は見るだけ。--slice はそのスライスだけ）
   check <slice>|_shared [--survivors|--full] [--no-cache]
                             検証する。既定は照合と PHPUnit だけ（数秒）。--survivors は最後の変異の生き残りだけを
-                            流し直す（5 finalize）。--full は変異の全体（長い。ふだんは夜間の mutate --stale に任せる）
+                            流し直す（5 finalize）。--full は変異の全体（長い。ふだんは z-golden-mutate に任せる）
   lint <slice>|_shared|--all  機械のレビュー（PHPStan + Larastan、grep）。6 レビューの前段。数秒
   propose                   出力の差分を提案として記録する
   finish <item> [--peek]    検証して通ればコミットし、印を外す（照合と PHPUnit: 自分のスライス、共通のコードを変えたら
@@ -38,18 +39,18 @@ AI が使う:
   allow <slice> <key> <equivalent|unobservable> <理由>
                             殺せない生き残りを理由付きで許可リストに載せる（変異の合格が allowlist のとき）
 
-内部（ループやスキルが呼ぶ。調べるときだけ手で使う）:
+内部（z-drive やスキルが呼ぶ。調べるときだけ手で使う）:
   golden <slice>...|--changed|--all|--check   ゴールデンを採取する
-  pending                   判断待ちの詳細（/decide が読む）
+  pending                   判断待ちの詳細（/z-decide が読む）
   replay <slice> <scenario> legacy と target でシナリオを再生して並べる（DB を初期化する）
-  refresh [--list]          数秒の sh の工程（採取、照合、lint）を、結果が古いスライスだけ流す（ループが毎回流す）
+  refresh [--list]          数秒の sh の工程（採取、照合、lint）を、結果が古いスライスだけ流す（z-drive が毎回流す）
   mutate <slice>            1スライスの変異をすべて流す（check --full と同じ）
   verify-all [--mutation off|diff|full]       全スライスを検証して集計する
-  decide <ID> <a|b> [補足]  判断を記録する（/decide が呼ぶ）。ID は DIV-S06-03、保護ファイルの提案は PROP-<sha>
+  decide <ID> <a|b> [補足]  判断を記録する（/z-decide が呼ぶ）。ID は DIV-S06-03、保護ファイルの提案は PROP-<sha>
   decide --policy <文>      方針を記録する（contracts/policies.json）
-  integrate                 worker のコミット（loop/w*）を主ツリーのブランチへ取り込む。衝突したら捨てる。
+  integrate                 z-drive のコミット（loop/w1）を主ツリーのブランチへ取り込む。衝突したら捨てる。
                             保護ファイルの変更は取り込まず提案（PROP-<sha>）にする
-  release <item>            印を外す（ループの後片付け）
+  release <item>            印を外す（z-drive の後片付け）
   usage [--days N] [--sessions]  1件ごとのトークンと読み込みをトランスクリプトから集計する
   rules version|diff|stale|stamp|ledger  規則の版と変わったあとに確かめていないスライス。ledger は人間の判断の一覧
   slot up|down|info         作業ツリーのスロット
@@ -69,11 +70,9 @@ case "$cmd" in
   help|-h|--help)
     if [ "${1:-}" = "--all" ]; then help_all; else help_human; fi ;;
 
-  # 人間
+  # 人間の入口は scripts/migrate/z-*.sh。status は z-status と同じ
   status) exec python3 "$S/migrate.py" status "$@" ;;
   board)  exec python3 "$S/migrate.py" board "$@" ;;
-  start)  exec python3 "$S/loop.py" start "$@" ;;
-  stop)   exec python3 "$S/loop.py" stop "$@" ;;
   show)   exec python3 "$S/show.py" "$@" ;;
 
   # AI
@@ -102,14 +101,13 @@ case "$cmd" in
   pending)    exec python3 "$S/migrate.py" pending "$@" ;;
   replay)     exec python3 "$S/migrate.py" replay "$@" ;;
   mutate)
-    [ $# -ge 1 ] || { echo "使い方: migrate.sh mutate <slice> | --stale [--until HH:MM] [<slice>...]" >&2; exit 2; }
-    if [ "$1" = "--stale" ]; then shift; exec python3 "$S/refresh.py" mutate "$@"; fi
+    [ $# -ge 1 ] || { echo "使い方: migrate.sh mutate <slice>（待ちのスライス全部は scripts/migrate/z-golden-mutate.sh）" >&2; exit 2; }
     exec "$S/verify-slice.sh" "$1" --mutation full ;;
   refresh)    exec python3 "$S/refresh.py" "$@" ;;
   lint)       exec python3 "$S/lint.py" "$@" ;;
   verify-all) exec "$S/verify-all.sh" "$@" ;;
   decide)
-    # 移行の途中: docs/handoff の申し送りへの答えは、これまでの decide.sh に渡す
+    # docs/handoff の申し送りへの答えは decide.sh に渡す
     if [ $# -ge 1 ] && { [ -f "$1" ] || [ -f "$ROOT_DIR/docs/handoff/$(basename -- "$1")" ]; }; then
       exec "$S/decide.sh" "$@"
     fi

@@ -3,7 +3,7 @@
 
   handoff.py inbox                   人間向けに申し送りの問いを短く一覧する（scripts/inbox.sh）
   handoff.py decide <file> <text>    判断欄に日時と text を書く（scripts/decide.sh）
-  handoff.py lint [<file>...]        「決められなかった理由」と「ガイドラインに足す案」があるかを見る（finish とループが呼ぶ）。
+  handoff.py lint [<file>...]        「決められなかった理由」と「ガイドラインに足す案」があるかを見る（finish と z-drive が呼ぶ）。
                                      ファイルを省くと docs/handoff/ の全部。足りなければ終了コード1
 
 docs/handoff/ には AI が書いた問いだけを置く（形は docs/handoff/TEMPLATE.md）。答えると AI の仕事として導かれ（migrate.py の work_items）、

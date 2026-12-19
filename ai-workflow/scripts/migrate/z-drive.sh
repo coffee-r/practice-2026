@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# AI の作業（シナリオ、実装、レビュー、finalize、判断と答えの反映）を、指定したスライスの順に直列で進める。
+# 使い方: scripts/migrate/z-drive.sh --slices=<a,b,...> --timeout=<3h|90m> [--background]
+#         scripts/migrate/z-drive.sh --stop
+#   --slices   legacy のコントローラーのファイル名（Customers_api_v1.php）。スライスの名前（S06-customers）、番号（6）でもよい。
+#              どのスライスにもないコントローラーは、ここでスライスとして登録する。
+#   --timeout  過ぎたら次の claude -p を起こさない（動いているセッションは最後まで待つ）。
+#   --background  裏で流す（端末を閉じても止まらない）。ログは var/drive/drive.log。
+# 次が 4 変異（sh）になったスライス、答え待ちで中断したスライスは飛ばして次へ進む。usage limit に当たったら終わる。
+# 先に共通の仕事（_shared）を片付ける。中身は scripts/loop.py の drive。
+set -euo pipefail
+S="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+args=()
+bg=0
+for a in "$@"; do
+  if [ "$a" = "--background" ]; then bg=1; else args+=("$a"); fi
+done
+if [ "$bg" = 1 ]; then
+  log="$S/../var/drive/drive.log"
+  mkdir -p "$(dirname "$log")"
+  nohup python3 "$S/loop.py" drive ${args[@]+"${args[@]}"} >> "$log" 2>&1 < /dev/null &
+  echo "z-drive: 裏で起こした（pid $!）。ログ: var/drive/drive.log。様子は scripts/migrate/z-status.sh、止めるのは --stop"
+  exit 0
+fi
+exec python3 "$S/loop.py" drive ${args[@]+"${args[@]}"}

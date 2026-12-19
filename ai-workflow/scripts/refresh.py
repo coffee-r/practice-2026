@@ -4,14 +4,19 @@
   refresh.py [--list]
       数秒で終わる sh の工程: 2 採取（シナリオが変わった）→ 照合と PHPUnit（結果がない、入力が変わった）
       → lint（機械のレビュー。実装が変わった）。主ツリーで流す（スロット0。DB は初期化しない）。
-      採取した golden.json は、ループの取り込みと同じロックの下でコミットする。
-      ループ（scripts/migrate.sh start）は仕事を取る前に毎回これを流す。--list は流さずに一覧だけ出す。
+      採取した golden.json は、z-drive の取り込みと同じロックの下でコミットする。
+      z-drive は仕事を取る前に毎回これを流す。--list は流さずに一覧だけ出す。
 
-  refresh.py mutate [--until HH:MM] [<slice>...]
-      4 変異: 3 実装が ✓ で、変異の結果がない、または実装が変わったスライスを、1スライスずつ full で流す。
-      長い（1スライスで1時間かかることもある）ので夜間に流す。いつ流すか（cron など）は利用者が決める。
+  refresh.py mutate [--all] [--slices=<a,b,...>] [--until HH:MM]
+      4 変異（scripts/migrate/z-golden-mutate.sh の中身）: 3 実装が ✓ で、6 レビューが済んで直す指摘がなく、
+      変異の結果がない、または実装が変わったスライスを、1スライスずつ full で流す。
+      レビューの前のスライスは流さない（レビューで実装を直すと変異をやり直すことになるので）。
+      長い（1スライスで1時間かかることもある）ので夜に流す。
+      --all: 結果が新しくても、3 実装が ✓ のスライスを全部流し直す（キャッシュを使わない。レビューの済み具合も見ない）。
+      --slices: そのスライスだけ（legacy のコントローラー、スライスの名前、番号。scripts/ea.py の resolve_slices）。
       --until: その時刻を過ぎて終わりそうなら次のスライスに入らない（前回かかった時間で見積もる）。続きは次の回。
-      順番: レビューが済んで直す指摘のないスライス → ほか（結果の古い順）。AI が作業中のスライスは後回し。
+      生き残りは流さない。殺すか理由を書くのは z-drive の 5 finalize（生き残りだけの流し直しは数秒）。
+      順番: 結果の古い順。AI が作業中のスライスは後回し。
       主ツリーで、スロット EA_MUTATE_SLOT（既定 9）を使う。流しているあいだに実装が変わったら結果を捨てる。
       EA_NOTIFY_CMD があれば、最後に結果の1行を標準入力で渡す。
 """
@@ -24,7 +29,7 @@ import time
 from datetime import datetime, timedelta
 
 import stages
-from ea import ROOT, SHARED, all_slices, shared_state_dir, write_json
+from ea import ROOT, SHARED, all_slices, load_slice, resolve_slices, shared_state_dir, write_json
 
 LOG_DIR = ROOT / "var" / "reports" / "refresh"
 
@@ -71,7 +76,7 @@ def quick(args):
     if lk is None:
         note("REFRESH: ほかの refresh が動いている")
         return
-    env = dict(os.environ, EA_SLOT="0")  # 主ツリーのコンテナ（ループの worker のスロットは worker の作業ツリーを見ている）
+    env = dict(os.environ, EA_SLOT="0")  # 主ツリーのコンテナ（z-drive の worker のスロットは worker の作業ツリーを見ている）
     env.pop("COMPOSE_PROJECT_NAME", None)
     done, failed = 0, []
     captured = [s for step, s in jobs if step == "golden"]
@@ -117,31 +122,36 @@ def claimed_slices():
     return {p.name.split("__")[0] for p in d.glob("*")} if d.exists() else set()
 
 
-def mutate_jobs(st, only=None):
+def mutate_jobs(st, only=None, force=False):
     busy = claimed_slices()
-    cands = [x for s, x in st.items() if "mutate" in x["sh"] and (not only or s in only)]
+    if force:
+        cands = [x for s, x in st.items() if x["stages"][2] == stages.DONE and load_slice(s)[0].get("mutate")]
+    else:
+        cands = [x for x in st.values() if "mutate" in x["sh"] and x["stages"][5] == stages.DONE and not x["fixes"]]
+    cands = [x for x in cands if not only or x["slice"] in only]
 
     def key(x):
-        reviewed = x["stages"][5] == stages.DONE and not x["fixes"]
         rec = x["mutation"] or {}
-        return (x["slice"] in busy, not reviewed, rec.get("at") or 0)
+        return (x["slice"] in busy, rec.get("at") or 0)
     return sorted(cands, key=key)
 
 
 def mutate(args):
-    until = None
-    only = []
-    i = 0
-    while i < len(args):
-        if args[i] == "--until":
-            until = parse_until(args[i + 1])
-            i += 2
-        else:
-            only.append(args[i])
-            i += 1
+    until, force, only = None, "--all" in args, []
+    for n, a in enumerate(args):
+        if a == "--until" and n + 1 < len(args):
+            until = parse_until(args[n + 1])
+        elif a.startswith("--until="):
+            until = parse_until(a.split("=", 1)[1])
+        elif a.startswith("--slices"):
+            v = a.split("=", 1)[1] if "=" in a else (args[n + 1] if n + 1 < len(args) else "")
+            found, unknown = resolve_slices(v.split(","))
+            if unknown or any(not isinstance(x, str) for x in found):
+                sys.exit(f"MUTATE: スライスに当たらない: {', '.join(unknown + [str(x.name) for x in found if not isinstance(x, str)])}")
+            only += found
     lk = lock("mutate")
     if lk is None:
-        sys.exit("MUTATE: ほかの mutate --stale が動いている")
+        sys.exit("MUTATE: ほかの z-golden-mutate が動いている")
     env = dict(os.environ, EA_SLOT=os.environ.get("EA_MUTATE_SLOT", "9"))
     env.pop("COMPOSE_PROJECT_NAME", None)
     today = datetime.now().strftime("%F")
@@ -152,7 +162,7 @@ def mutate(args):
     state_f = shared_state_dir() / "mutate.json"
     done, left, tried = [], [], set()
     while True:
-        jobs = [x for x in mutate_jobs(states(), only) if x["slice"] not in tried]
+        jobs = [x for x in mutate_jobs(states(), only, force) if x["slice"] not in tried]
         if not jobs:
             break
         x = jobs[0]
@@ -165,7 +175,8 @@ def mutate(args):
         tried.add(s)
         note(f"MUTATE: {s}（前回 {est // 60} 分）")
         write_json(state_f, {"slice": s, "since": time.time(), "pid": os.getpid()})
-        r = run([str(ROOT / "scripts" / "verify-slice.sh"), s, "--mutation", "full"], env, log_dir / f"{s}.log")
+        r = run([str(ROOT / "scripts" / "verify-slice.sh"), s, "--mutation", "full", *(["--no-cache"] if force else [])],
+                env, log_dir / f"{s}.log")
         after = stages.slice_state(s)
         ok = after["stages"][3] == stages.DONE
         done.append(f"{s} {'✓' if ok else '失敗'}")

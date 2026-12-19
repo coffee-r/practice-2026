@@ -177,7 +177,7 @@ def _policy_entries():
 
 
 def _decision_commits():
-    """「ai-workflow: 判断 <名前>」のコミット（/decide と decide.sh の記録）。消えた記録も履歴から拾う。"""
+    """「ai-workflow: 判断 <名前>」のコミット（/z-decide と decide.sh の記録）。消えた記録も履歴から拾う。"""
     log = git("log", "--format=%H%x09%ad%x09%s", "--date=short", "--", ".").stdout
     for l in log.splitlines():
         sha, date, subj = l.split("\t", 2)

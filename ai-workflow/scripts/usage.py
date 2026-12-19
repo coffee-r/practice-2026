@@ -7,7 +7,7 @@
 
 読むもの: $CLAUDE_CONFIG_DIR（なければ ~/.claude）/projects/ のうち、このリポジトリと worker の作業ツリー
 （var/worktrees/w<i>）のトランスクリプト（*.jsonl）。プロンプトに `ITEM: <仕事>` があるセッションだけを数える
-（ループと /migrate-item のセッション）。通ったかどうかは、セッションのあいだに `Item: <仕事>` のコミットが
+（z-drive と /migrate-item のセッション）。通ったかどうかは、セッションのあいだに `Item: <仕事>` のコミットが
 主ツリーのブランチにできたかで見る。
 出すもの: 仕事の種類 × モデルごとの件数、通過率、トークン（入力、キャッシュの読み、キャッシュの書き、出力）、
 Read の回数と、よく読まれたファイル。LADDER と START_RUNG（scripts/migrate.py）を見直す材料にする。

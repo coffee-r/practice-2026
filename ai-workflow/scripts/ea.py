@@ -94,6 +94,43 @@ def write_json(path: Path, data):
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
+LEGACY_CONTROLLERS = ROOT / "legacy" / "application" / "controllers"
+
+
+def resolve_slices(tokens):
+    """z-drive と z-golden-mutate の --slices を読む。1つの指定は次のどれか:
+      legacy のコントローラーのファイル名（Customers_api_v1.php、.php は省いてよい）→ legacy_files にそれを持つスライス全部
+      スライスの名前（S06-customers）、番号（S06、6）、_shared
+    戻り値 (並び, 当たらなかった指定)。並びの要素はスライスの名前か、どのスライスにもないコントローラーの Path
+    （z-drive が登録する）。順番は指定の順。"""
+    slices = all_slices()
+    out, unknown = [], []
+    for t in (x.strip() for x in tokens):
+        if not t:
+            continue
+        if t == SHARED or t in slices:
+            out.append(t)
+            continue
+        num = f"S{int(t):02d}" if t.isdigit() else t if re.fullmatch(r"S\d+", t) else None
+        if num:
+            hit = [s for s in slices if s.split("-")[0] == num]
+            out += hit or []
+            if not hit:
+                unknown.append(t)
+            continue
+        name = t if t.endswith(".php") else t + ".php"
+        files = sorted(LEGACY_CONTROLLERS.rglob(name)) if LEGACY_CONTROLLERS.is_dir() else []
+        if not files:
+            files = [p for p in LEGACY_CONTROLLERS.rglob("*.php") if p.name.lower() == name.lower()] if LEGACY_CONTROLLERS.is_dir() else []
+        if not files:
+            unknown.append(t)
+            continue
+        fname = files[0].name
+        hit = [s for s in slices if fname in (load_json(SLICES_DIR / s / "slice.json", {}) or {}).get("legacy_files", [])]
+        out += hit or [files[0]]
+    return out, unknown
+
+
 def load_slice(slice_id: str):
     d = SLICES_DIR / slice_id
     meta = load_json(d / "slice.json")

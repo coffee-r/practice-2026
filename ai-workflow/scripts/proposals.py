@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""保護ファイルへの AI の変更を、提案として止めて人間の判断（/decide）で取り込む。推論は使わない。
+"""保護ファイルへの AI の変更を、提案として止めて人間の判断（/z-decide）で取り込む。推論は使わない。
 
 保護ファイルは contracts/policies.json の "protected" の "paths" に書く（"dir/" で終わるものはその下の全部）。
 人間の承認なしに変えたくない高レベルの資料（基準、AI の権限、方針）を置く。
@@ -12,7 +12,7 @@
 - status と pending の判断待ちに PROP-<sha 7桁> として並び、`migrate.sh decide PROP-xxxxxxx a|b` で決める。
   a は主ツリーのブランチに取り込んでコミットし、b は捨てる。捨てた変更（patch-id）は覚えておき、
   同じ変更がまた来ても提案にしない。
-- 人間が主ツリーで直接コミットしたもの（/decide の記録、人間の編集）はこの仕組みを通らない。止めるのは取り込みだけ。
+- 人間が主ツリーで直接コミットしたもの（/z-decide の記録、人間の編集）はこの仕組みを通らない。止めるのは取り込みだけ。
 
 状態: 提案は git の ref（作業ツリーをまたいで見える）。処理済みのコミットと捨てた patch-id は
 $GIT_COMMON_DIR/ai-workflow/loop/proposals.json。
@@ -207,7 +207,7 @@ def find(pid: str):
 
 
 def decide(pid: str, decision: str, note: str = ""):
-    """/decide から（migrate.sh decide PROP-xxx a|b）。approved は主ツリーのブランチに取り込み、rejected は捨てる。"""
+    """/z-decide から（migrate.sh decide PROP-xxx a|b）。approved は主ツリーのブランチに取り込み、rejected は捨てる。"""
     p = find(pid)
     if p is None:
         raise SystemExit(f"見つからない: {pid}（判断待ちの提案は scripts/migrate.sh pending）")
