@@ -1,5 +1,5 @@
 {
-  "scenarios_hash": "31fb422554fb3c73",
+  "scenarios_hash": "690232c1b52c330e",
   "snapshots": {
     "list_initial_seeded": {
       "status": 200,
@@ -116,6 +116,50 @@
     "get_deleted_404": {
       "status": 404,
       "body": null
+    },
+    "create_duplicate_email_first": {
+      "status": 201,
+      "body": {
+        "id": 5,
+        "firstName": "Alice",
+        "lastName": "Original",
+        "email": "dup@example.org",
+        "phone": "111",
+        "address": null,
+        "city": null,
+        "zip": null,
+        "notes": null,
+        "timezone": "UTC",
+        "language": "english",
+        "customField1": null,
+        "customField2": null,
+        "customField3": null,
+        "customField4": null,
+        "customField5": null,
+        "ldapDn": null
+      }
+    },
+    "create_duplicate_email_second": {
+      "status": 201,
+      "body": {
+        "id": 5,
+        "firstName": "Mallory",
+        "lastName": "Overwrite",
+        "email": "dup@example.org",
+        "phone": "999",
+        "address": null,
+        "city": null,
+        "zip": null,
+        "notes": null,
+        "timezone": "UTC",
+        "language": "english",
+        "customField1": null,
+        "customField2": null,
+        "customField3": null,
+        "customField4": null,
+        "customField5": null,
+        "ldapDn": null
+      }
     }
   }
 }

@@ -1,5 +1,5 @@
 {
-  "scenarios_hash": "3172cc4bd0f998aa",
+  "scenarios_hash": "35e11927b8287552",
   "snapshots": {
     "unauthorized_401": {
       "status": 401,
@@ -196,6 +196,10 @@
     "get_deleted_404": {
       "status": 404,
       "body": null
+    },
+    "list_search_percent_literal": {
+      "status": 200,
+      "body": []
     }
   }
 }

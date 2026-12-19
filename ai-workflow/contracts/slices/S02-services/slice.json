@@ -195,6 +195,14 @@
       "body": null,
       "mode": "diverged",
       "divergence_id": "DIV-S02-06"
+    },
+    {
+      "name": "list_search_percent_literal",
+      "method": "GET",
+      "path": "/api/v1/services?q=%25",
+      "auth": true,
+      "body": null,
+      "mode": "strict"
     }
   ]
 }

@@ -96,6 +96,33 @@
       "body": null,
       "mode": "diverged",
       "divergence_id": "DIV-S06-02"
+    },
+    {
+      "name": "create_duplicate_email_first",
+      "method": "POST",
+      "path": "/api/v1/customers",
+      "auth": true,
+      "body": {
+        "firstName": "Alice",
+        "lastName": "Original",
+        "email": "dup@example.org",
+        "phone": "111"
+      },
+      "mode": "strict"
+    },
+    {
+      "name": "create_duplicate_email_second",
+      "method": "POST",
+      "path": "/api/v1/customers",
+      "auth": true,
+      "body": {
+        "firstName": "Mallory",
+        "lastName": "Overwrite",
+        "email": "dup@example.org",
+        "phone": "999"
+      },
+      "mode": "diverged",
+      "divergence_id": "DIV-S06-03"
     }
   ]
 }
