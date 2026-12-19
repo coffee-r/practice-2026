@@ -1,0 +1,22 @@
+{
+  "128877844115": {
+    "file": "app/Models/Webhook.php",
+    "method": "toApiArray",
+    "mutator": "CastBool",
+    "minus": "'isSslVerified' => (bool) $this->is_ssl_verified,",
+    "plus": "'isSslVerified' => $this->is_ssl_verified,",
+    "reason": "equivalent",
+    "why": "モデルに is_ssl_verified の boolean キャストがあるので (bool) は結果を変えない",
+    "at": "2026-12-19"
+  },
+  "a41951858c82": {
+    "file": "app/Models/Webhook.php",
+    "method": "toApiArray",
+    "mutator": "CastInt",
+    "minus": "'id' => (int) $this->id,",
+    "plus": "'id' => $this->id,",
+    "reason": "equivalent",
+    "why": "id は PostgreSQL の PDO が整数で返し、作成直後も Eloquent が整数で入れるので (int) は結果を変えない",
+    "at": "2026-12-19"
+  }
+}
