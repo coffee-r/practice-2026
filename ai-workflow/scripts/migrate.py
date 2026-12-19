@@ -366,12 +366,21 @@ def take_claim(key: str) -> bool:
     except FileExistsError:
         return False
     (d / "owner").write_text(json.dumps({"pid": os.getppid(), "owner_pid": os.environ.get("EA_CLAIM_PID") or None,
-                                         "host": socket.gethostname(), "at": time.time(), "tree": str(ROOT)}))
+                                         "slot": os.environ.get("EA_SLOT"), "host": socket.gethostname(), "at": time.time(), "tree": str(ROOT)}))
     return True
 
 
-def release_claim(key: str):
+def release_claim(key: str, slot=None):
+    """印を外す。slot を渡したときは、その slot が取った印だけを外す（同じループのほかの worker が
+    取り直した印を、前の持ち主の後片付けで外さないため）。"""
     d = claim_dir(key)
+    if slot is not None:
+        try:
+            owner_slot = json.loads((d / "owner").read_text()).get("slot")
+        except (OSError, ValueError):
+            owner_slot = None
+        if owner_slot is not None and owner_slot != slot:
+            return
     if d.exists():
         for f in d.iterdir():
             f.unlink()
@@ -496,7 +505,7 @@ def finish(args):
         sha = git("rev-parse", "HEAD").stdout.strip()
         write_json(baseline_path(sha), {"failures": sorted(now), "at": time.time()})
         print(f"FINISH: コミットした {sha[:7]}")
-    release_claim(key)
+    release_claim(key, os.environ.get("EA_SLOT"))
     attempts_file(key).unlink(missing_ok=True)
     left = [i for i in work_items() if i["key"] != key]
     if item and any(i["key"] == key for i in work_items()):
@@ -577,7 +586,7 @@ def main():
     elif cmd == "release":
         # 印を外す（ループが止めたセッションの後片付け。試行の数はそのまま）
         for key in args:
-            release_claim(key)
+            release_claim(key, os.environ.get("EA_SLOT"))
     else:
         sys.exit(f"不明なコマンド: {cmd}")
 
