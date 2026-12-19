@@ -15,7 +15,8 @@ import urllib.parse
 import urllib.request
 
 ROOT = Path(__file__).resolve().parent.parent
-SLICES_DIR = ROOT / "contracts" / "slices"
+CONTRACTS_DIR = ROOT / "data" / "contracts"
+SLICES_DIR = CONTRACTS_DIR / "slices"
 REPORTS_DIR = ROOT / "var" / "reports"
 AUTH_HDR = "Basic " + base64.b64encode(b"administrator:administrator").decode()
 # シナリオの "auth": "session" で使うログイン（legacy の console install と target の seeder が作る管理者）
@@ -24,7 +25,7 @@ LEGACY_BASE = f"http://localhost:{os.environ.get('LEGACY_PORT', '18080')}/index.
 TARGET_BASE = f"http://localhost:{os.environ.get('TARGET_PORT', '18081')}"
 
 
-# 共通のコードの持ち主。シナリオもゴールデンも持たない（contracts/slices/_shared/slice.json）。
+# 共通のコードの持ち主。シナリオもゴールデンも持たない（data/contracts/slices/_shared/slice.json）。
 # 名前が _ で始まるものはスライスでなく、all_slices() には入らない
 SHARED = "_shared"
 
@@ -161,7 +162,7 @@ def load_slice(slice_id: str):
         meta.setdefault("scenarios", [])
         meta["tests"] = all_tests()
     if meta is None:
-        raise SystemExit(f"ERROR: unknown slice {slice_id} (contracts/slices/{slice_id}/slice.json)")
+        raise SystemExit(f"ERROR: unknown slice {slice_id} (data/contracts/slices/{slice_id}/slice.json)")
     golden = load_json(d / "golden.json", {"scenarios_hash": None, "snapshots": {}})
     divergences = load_json(d / "divergences.json", {})
     return meta, golden, divergences

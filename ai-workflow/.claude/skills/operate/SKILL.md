@@ -9,17 +9,17 @@ description: 人間が移行を動かす、止める、様子を見る、AI に�
 
 ## 最初に
 
-`scripts/migrate/z-status.sh` を流し、3行で伝える: 動いているもの、判断待ちの件数、「次」の列の内訳。頼みがすでにあれば聞かずに進む。
+`./z-status` を流し、3行で伝える: 動いているもの、判断待ちの件数、「次」の列の内訳。頼みがすでにあれば聞かずに進む。
 
 ## 手順
 
 - 様子を見る: z-status の要約。全体のログは var/drive/drive.log。失敗しているスライスがあれば `scripts/migrate.sh show <slice> --diff` を開くか聞く。
-- 流す: `z-drive.sh --slices=<コントローラー,...> --timeout=<時間> --background`（「次」が z-drive のものから人間と決める。新しいコントローラーはその場で登録される。順は `--slices` の順）。3 変異（`z-golden-mutate.sh --until HH:MM --background`）は z-drive と同時に流してよい。z-drive と同じく複数本を起動すると並列で流れる（スロット w1..w8。本数だけ CPU とメモリを使う）。実装は 3 変異が終わるまで始まらないので、「次」が z-golden-mutate のスライスは先に流す。
-- 止める: `z-drive.sh --stop`（作業は WIP に残り、次の z-drive が続きから始める）。z-golden-mutate は z-status に出る pid を止める（終わったスライスの結果は残る）。
+- 流す: `./z-drive --slices=<コントローラー,...> --timeout=<時間> --background`（「次」が z-drive のものから人間と決める。新しいコントローラーはその場で登録される。順は `--slices` の順）。3 変異（`./z-golden-mutate --until HH:MM --background`）は z-drive と同時に流してよい。z-drive と同じく複数本を起動すると並列で流れる（スロット w1..w8。本数だけ CPU とメモリを使う）。実装は 3 変異が終わるまで始まらないので、「次」が z-golden-mutate のスライスは先に流す。
+- 止める: `./z-drive --stop`（作業は WIP に残り、次の z-drive が続きから始める）。z-golden-mutate は z-status に出る pid を止める（終わったスライスの結果は残る）。
 - 判断に答える: `/z-decide` に任せる。
 - 全体に効く決まり: 方針は `scripts/migrate.sh decide --policy "<文>"`、基準は人間が docs/DEV_GUIDELINE.md を書く。
 - ガイドラインを変えた: `scripts/migrate.sh rules stale` を流し、「確かめていないスライス N件。次の z-drive が影響を洗い出し、該当だけ直す」と伝える。これまでの判断と食い違いそうなら `/audit-rules` を勧める。AI が文を整えるのは提案まで。
-- 判断を取り消す: 差分は `scripts/migrate.sh decide <DIV-ID> b`（記録を消してシナリオを strict に戻す仕事になる）。方針（policies.json）は保護ファイルなので「提案:」のコミットにし、`/z-decide` で答えてもらう。
+- 判断を取り消す: 差分は `scripts/migrate.sh decide <DIV-ID> b`（記録を消してシナリオを strict に戻す仕事になる）。方針（DEV_GUIDELINE の「個別の方針」）は保護ファイルなので「提案:」のコミットにし、`/z-decide` で答えてもらう。
 
 ## しないこと
 

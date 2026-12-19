@@ -6,7 +6,7 @@
   --http   一致確認を、PHPUnit の中（tests/Golden）でなく HTTP で target のサーバーに対して行う。
            スロットの DB を初期化する。PHPUnit の照合を疑うときだけ使う
 
-_shared: 共通のコード（contracts/slices/_shared/slice.json の mutate）の持ち主。全テストと全スライスの照合を流す。
+_shared: 共通のコード（data/contracts/slices/_shared/slice.json の mutate）の持ち主。全テストと全スライスの照合を流す。
 
 一致確認は既定で target/tests/Golden/GoldenScenarioTest.php（PHPUnit の中で再生）。HTTP の照合と
 13スライスで同じ結果になることを確かめてから置き換えた（docs/design/REDESIGN.md の「工程」）。

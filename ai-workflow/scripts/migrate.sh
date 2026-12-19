@@ -7,11 +7,11 @@ S="$ROOT_DIR/scripts"
 
 help_human() {
   cat <<'EOF'
-人間の入口は scripts/migrate/ の3つと、スキル /z-decide だけ（ほかは対話で AI に頼む）:
-  scripts/migrate/z-status.sh [--tsv]       進捗の表（5工程と、次に流すもの）
-  scripts/migrate/z-drive.sh --slices=<legacy のコントローラー,...> --timeout=<3h> [--provider=claude|gemini] [--background] | --stop
+人間の入口はルートの z- で始まる3つと、スキル /z-decide だけ（ほかは対話で AI に頼む）:
+  ./z-status [--tsv]       進捗の表（5工程と、次に流すもの）
+  ./z-drive --slices=<legacy のコントローラー,...> --timeout=<3h> [--provider=claude|gemini] [--background] | --stop
                                             AI の作業を、指定したスライスの順に直列で進める
-  scripts/migrate/z-golden-mutate.sh --run | [--recreate] [--slices=...] [--until HH:MM] [--background]
+  ./z-golden-mutate --run | [--recreate] [--slices=...] [--until HH:MM] [--background]
                                             3 変異（legacy）を待ちのスライスに流す
   /z-decide                                 申し送りと差分の判断に答える
 z-drive と z-golden-mutate は引数なしで説明を出す。このファイル（migrate.sh）は AI とスクリプトが使う部品。一覧は help --all。
@@ -45,7 +45,7 @@ AI が使う:
   mutate <slice>            1スライスの legacy の変異をすべて流す（check --full と同じ）
   verify-all [--summary-only]  全スライスの照合と PHPUnit を流して集計する
   decide <ID> <a|b> [補足]  判断を記録する（/z-decide が呼ぶ）。ID は DIV-S06-03、保護ファイルの提案は PROP-<sha>
-  decide --policy <文>      方針を記録する（contracts/policies.json）
+  decide --policy <文>      方針を記録する（docs/DEV_GUIDELINE.md の「個別の方針」）
   integrate                 z-drive のコミット（loop/w1）を主ツリーのブランチへ取り込む。衝突したら捨てる。
                             保護ファイルの変更は取り込まず提案（PROP-<sha>）にする
   release <item>            印を外す（z-drive の後片付け）
@@ -62,7 +62,7 @@ case "$cmd" in
   help|-h|--help)
     if [ "${1:-}" = "--all" ]; then help_all; else help_human; fi ;;
 
-  # 人間の入口は scripts/migrate/z-*.sh。status は z-status と同じ
+  # 人間の入口は ./z-*。status は z-status と同じ
   status) exec python3 "$S/migrate.py" status "$@" ;;
   board)  exec python3 "$S/migrate.py" board "$@" ;;
   show)   exec python3 "$S/show.py" "$@" ;;
@@ -86,7 +86,7 @@ case "$cmd" in
   pending)    exec python3 "$S/migrate.py" pending "$@" ;;
   replay)     exec python3 "$S/migrate.py" replay "$@" ;;
   mutate)
-    [ $# -ge 1 ] || { echo "使い方: migrate.sh mutate <slice>（待ちのスライス全部は scripts/migrate/z-golden-mutate.sh）" >&2; exit 2; }
+    [ $# -ge 1 ] || { echo "使い方: migrate.sh mutate <slice>（待ちのスライス全部は ./z-golden-mutate）" >&2; exit 2; }
     exec python3 "$S/legacy_mutate.py" full "$1" ;;
   refresh)    exec python3 "$S/refresh.py" "$@" ;;
   lint)       exec python3 "$S/lint.py" "$@" ;;

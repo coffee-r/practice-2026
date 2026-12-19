@@ -5,13 +5,13 @@
 
 ## 基本方針
 
-- タスクはチケットで管理せず、仕様定義（`contracts/`）と git の状態から毎回動的に算出する（`scripts/migrate.py` の `work_items`、`scripts/stages.py`）。状態ファイルを持たないため途中で落ちても再実行するだけでよい。チケットの競合も、人間が読む Markdown の増加も起きない。
+- タスクはチケットで管理せず、仕様定義（`data/contracts/`）と git の状態から毎回動的に算出する（`scripts/migrate.py` の `work_items`、`scripts/stages.py`）。状態ファイルを持たないため途中で落ちても再実行するだけでよい。チケットの競合も、人間が読む Markdown の増加も起きない。
 - 人間に届くのは判断待ちリストだけ（`/z-decide`）。判断待ちの間も AI は止まらず、`proposed` のまま現行と同じ出力で作業を進める。
 - コストは「往復回数 × コンテキストサイズ」で決まる（ログから実測）。そのためセッション内で重い処理を待たず、出力を短く保ち（`check` は未検出を 1 件 1 行で表示）、大きなファイルを丸ごと読ませない（`next` が legacy の該当行範囲だけを渡す）。
 
 ## 人間の操作を 3 コマンドに絞る
 
-- 人間が直接使うのは `scripts/migrate/z-status.sh`、`z-drive.sh`、`z-golden-mutate.sh` と `/z-decide` だけ。それ以外は `/operate` で AI に任せる。`scripts/migrate.sh` は AI とスクリプトの内部部品。
+- 人間が直接使うのは `./z-status`、`./z-drive`、`./z-golden-mutate` と `/z-decide` だけ。それ以外は `/operate` で AI に任せる。`scripts/migrate.sh` は AI とスクリプトの内部部品。
 - 昼はトークンと人間の時間（判断、受け入れテスト）、夜は CPU の時間（ミューテーションテスト）に分ける。工程 3 のミューテーションテストは legacy が対象なので、帰宅前に `z-drive` と `z-golden-mutate` を同時にバックグラウンド実行できる。
 - `z-drive`: 対象のスライスを legacy のコントローラー単位で指定し、順番に処理する。まず `_shared` のタスクを片付け、ミューテーション待ちや回答待ちのスライスはスキップする。使用上限（usage limit）に達したら待たずに終了する（朝の `/z-decide` 用の枠を残すため）。未登録のコントローラーを渡すと `slice.json` を自動生成して登録する。
 - ゴールデン取得（数秒）は `z-drive` の中で実行する。工程 3 のミューテーションテストは裏で回せるが、実装は工程 3 が終わり理由のない未検出が 0 件になってから始める。シナリオの穴を実装後に見つけると、実装とレビューの手戻りが大きいため。
@@ -39,7 +39,7 @@
 
 ## 共通コード（`_shared`）
 
-- 複数スライスで使う共通ファイル（`ApiQuery`、認証ミドルウェア、`UserAccountService` など）は `contracts/slices/_shared/slice.json` の `mutate` に 1 回だけ登録し、単体テストとレビューの対象にする。
+- 複数スライスで使う共通ファイル（`ApiQuery`、認証ミドルウェア、`UserAccountService` など）は `data/contracts/slices/_shared/slice.json` の `mutate` に 1 回だけ登録し、単体テストとレビューの対象にする。
 - `finish` では全スライスのゴールデンテストも実行する。HEAD 時点からすでに落ちていた項目は失敗として数えない（`golden-baseline/<sha>.json`）。
 
 ## ミューテーションの合格基準: 検出するか理由を書く（allowlist）
@@ -48,18 +48,18 @@
 - 許可できる理由は 3 種類だけ: `equivalent`（どんな入力でもレスポンスと DB が変わらない。デッドコードを含む）、`unobservable`（テスト対象外で外部から観測できない: ログ、外部 API、メール、画面専用処理）、`time`（時刻の違いでしか分岐しない。`slice.json` の `time_logic` に記載し、target の PHPUnit で確認する）。どのシナリオも通らない行（`uncovered`）も同じ扱い（legacy のコードは消せないため、対象外なら理由を書く）。
 - 識別キーはファイル名・メソッド名・ミューテーションの種類・変更前後のコードのハッシュ（行番号は使わない）。
 - テスト漏れを安易に `equivalent` と書いて逃げるリスクへの対策として、理由を 3 種類に限定し、許可件数が全体の 15% を超えたら `z-status` で人間に警告し、差分で人間が確認できるようにしている。
-- 基準の定義は `contracts/policies.json` の `mutation_gate`（実装は `scripts/mutation_gate.py`）。
+- 基準の定義は `data/contracts/workflow.json` の `mutation_gate`（実装は `scripts/mutation_gate.py`）。
 
 ## 時刻の扱い
 
-- legacy の現在時刻は `contracts/clock.env` の日時から始まり、参照されるたびに 100ns だけ進む（`FAKETIME="@<日時> i0.0000001"`）。完全に止めると PHP の `uniqid()` が無限待ちになり、ゴールデン取得が止まったため。
+- legacy の現在時刻は `data/contracts/clock.env` の日時から始まり、参照されるたびに 100ns だけ進む（`FAKETIME="@<日時> i0.0000001"`）。完全に止めると PHP の `uniqid()` が無限待ちになり、ゴールデン取得が止まったため。
 - シナリオごとに legacy の時刻を動的に変える案は不採用とした（毎回読み直すと遅い、Apache 再起動で固まる、読み込み時に実時刻が混入する）。legacy には Carbon がなく、PHP 側で差し替えても `new DateTime()` をカバーできない。
 - そのため、時間帯や期間の境界テストは target の PHPUnit（`freezeClock($at)`）で行う。期待値は legacy のコードを読んで決めるためゴールデンテストほどの厳密さはない。手順は `/migrate-item` を参照。
 - legacy のレート制限（120 秒間に 100 回）は固定時刻でカウントされるため時間経過でリセットされない。`bootstrap.sh legacy` のたびに記録を消去している。1 スライスのシナリオ数は 100 回以内にする。
 
 ## 保護ファイルと変更提案
 
-- ファイルの分け方は編集者ではなく「変更に人間の承認が必要かどうか」で決める。一覧は `contracts/policies.json` の `protected`。
+- ファイルの分け方は編集者ではなく「変更に人間の承認が必要かどうか」で決める。一覧は `data/contracts/workflow.json` の `protected`。
 - 取り込み処理（`loop.py integrate`、`scripts/proposals.py`）は、worker のコミットを git の低レベルコマンドで 2 つに分割する: 保護ファイルだけの変更提案（`refs/heads/proposal/<sha7>`）と、それ以外の通常変更。通常変更はそのまま取り込み、提案は `/z-decide` で `a`（cherry-pick）か `b`（破棄して patch-id を記録）を選ぶ。これにより作業全体は止まらない。
 - メインの作業ディレクトリで直接コミットした変更（人間による変更や判断の記録）はこの仕組みを通らない。分割するのは worker からの取り込みだけ。
 - メインの作業ディレクトリの index を触る処理（取り込み、判断の記録、メインで実行した `finish`）はすべて同じロック（`integrate.lock`）で排他制御する。
@@ -67,7 +67,7 @@
 ## ガイドラインが変わったとき
 
 - 影響範囲を洗い出して該当箇所だけを直す（全スライスを作り直さない。過去の判断や追加テストが失われ、変更と無関係な箇所まで壊れるため）。
-- ルールのバージョンは `DEV_GUIDELINE.md` と方針（`POL-*`）のハッシュ 12 桁。`slice.json` の `rules_version` と違えば `_shared/rules-<バージョン>`（1 セッションで全スライスの影響有無を判定）が走り、影響ありのスライスには `rules_impact` を書いて `<slice>/rules-<バージョン>` で修正する。出力が変わる場合は `proposed` と `rule` を記録し、`/z-decide` で同じルール由来の差分をまとめて確認する。
+- ルールのバージョンは `DEV_GUIDELINE.md`（「個別の方針」の `POL-*` を含む）のハッシュ 12 桁。`slice.json` の `rules_version` と違えば `_shared/rules-<バージョン>`（1 セッションで全スライスの影響有無を判定）が走り、影響ありのスライスには `rules_impact` を書いて `<slice>/rules-<バージョン>` で修正する。出力が変わる場合は `proposed` と `rule` を記録し、`/z-decide` で同じルール由来の差分をまとめて確認する。
 - `AGENTS.md` と `docs/reference/` はバージョン計算に含めない（出力ルールそのものではない、または人間が判断の前提として渡す資料のため）。
 - grep で機械チェックできるルールは順次 `lint` に追加していく（現在は一部のみ）。
 

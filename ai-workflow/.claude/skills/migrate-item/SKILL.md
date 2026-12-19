@@ -13,7 +13,7 @@ description: 移行の AI の仕事を1件だけ進める（シナリオ、網�
 1. `AGENTS.md` を読む（docs/DEV_GUIDELINE.md が最優先）。
 2. `scripts/migrate.sh next` を流す。`NEXT: なし` なら1行で伝えて終わる。z-drive から起こされたときは ITEM と指示がプロンプトにあるので next は流さない。「前回の続き」とあれば前のセッションの変更が未コミットで残っている（`git status`、`git diff`）。
 3. ITEM の「やること」に従う。読むのは「ファイル」に出たものから。大きなログは丸ごと読まない。
-   legacy は「現行」の行の範囲だけを Read の offset と limit で読む。範囲の外は `scripts/migrate.sh where <名前>` で場所を出してから読む。「共通」の分は target の共通コード（`contracts/slices/_shared/slice.json` の mutate）にあればそれを使う。「たどれなかった呼び出し」はその行だけ見て要るか確かめる。
+   legacy は「現行」の行の範囲だけを Read の offset と limit で読む。範囲の外は `scripts/migrate.sh where <名前>` で場所を出してから読む。「共通」の分は target の共通コード（`data/contracts/slices/_shared/slice.json` の mutate）にあればそれを使う。「たどれなかった呼び出し」はその行だけ見て要るか確かめる。
 4. 作業中は `scripts/migrate.sh check <slice>` を回す。
 5. 現行のバグに気づいたら DEV_GUIDELINE の「既存バグの扱い」に従う。
    - AI に任されているもの（セキュリティの規則に反する、500 を 4xx で弾くか漏れを止める）: 直して divergences.json に `approved` で記録し、`rule` に根拠の文を書く。
@@ -30,7 +30,7 @@ description: 移行の AI の仕事を1件だけ進める（シナリオ、網�
 - 問いの答え（answer-）: 問いの「判断（人間）」に従う。終えたら `git rm` で問いを消してから finish。答えが「ガイドラインに足す」を認めていれば、案を答えに合わせ、入れる先の変更だけを `提案:` でコミットする。
 - シナリオ（<slice>/scenario）: 実装はしない。登録したばかりのスライスは endpoints も空なので入口の URL を書く。`scenarios` に、現行のコードを読んで境界値、エラー、並べ替え、絞り込みを網羅する。`auth` は `false`、`true`（API の Basic 認証）、`"session"`（管理者でログインしたセッション。legacy はシナリオごとに `/login` と `/login/validate` でログインし cookie と `X-CSRF` を付ける。target の照合は `actingAs`。`--http` で照合するなら target にも同じパスのログインが要る）。
 - 1 シナリオの網羅（<slice>/cover）: `check <slice> --survivors` が説明のない legacy の変異の生き残りを1件1行で出す（`ESCAPED`: その行は通るが壊しても応答が golden と同じ、`UNCOVERED`: どのシナリオもその行を通らない）。legacy のその行を読み、違いが応答か DB に出る入力のシナリオを `slice.json` に足して殺す。足したら同じ `check --survivors` を流す（採取と生き残りの流し直しをする）。target は変えない（足したシナリオで照合が落ちれば、次の仕事で実装を直す）。殺せないものだけ `scripts/migrate.sh allow <slice> <key>|<file>::<method> equivalent|unobservable|time "<理由>"`。載せてよいのは、どんな入力でも応答と DB が変わらない（`equivalent`、死んだコードを含む）、契約の外で観測できない（`unobservable`: ログ、外部 API、メール、画面だけの処理）、時刻でしか分けられない（`time`: `time_logic` に書き target の PHPUnit で確かめる）ものだけ。入力の検査、境界値、絞り込み、件数は載せずに殺す。迷ったらシナリオで殺す。
-- 5 レビュー（<slice>/review）: 読むだけで target は変えない（変えると finish が止まる）。`lint <slice>` を見てから、mutate のファイルを DEV_GUIDELINE と一般的なプラクティス（IDOR、N+1、一括代入、生 SQL、hidden、置き場所、型注釈、例外）に照らして読む。前のレビューがあれば差分から読む。結果を `contracts/slices/<slice>/review.json` に書く（`commit` と `reviewed_at` は finish が書く）:
+- 5 レビュー（<slice>/review）: 読むだけで target は変えない（変えると finish が止まる）。`lint <slice>` を見てから、mutate のファイルを DEV_GUIDELINE と一般的なプラクティス（IDOR、N+1、一括代入、生 SQL、hidden、置き場所、型注釈、例外）に照らして読む。前のレビューがあれば差分から読む。結果を `data/contracts/slices/<slice>/review.json` に書く（`commit` と `reviewed_at` は finish が書く）:
   ```json
   {"impl_hash": "<やることに出た値>",
    "findings": [{"id": "R1", "rule": "DEV_GUIDELINE セキュリティ: IDOR", "where": "app/...:12",
@@ -43,7 +43,7 @@ description: 移行の AI の仕事を1件だけ進める（シナリオ、網�
 
 ## 時刻や期間で分かれる処理
 
-legacy の時刻は `contracts/clock.env` の1点にしか固定できないので、境界はゴールデンでなく target の手書きの PHPUnit で確かめる。
+legacy の時刻は `data/contracts/clock.env` の1点にしか固定できないので、境界はゴールデンでなく target の手書きの PHPUnit で確かめる。
 - シナリオ: `date()`、`time()`、`strtotime()` などと比べる条件があれば `slice.json` の `time_logic` に書く: `[{"where": "Booking.php:120", "rule": "11:00 <= 今 < 12:00 は受け付けない"}]`。
 - 実装: 境界ごとに `$this->freezeClock('2026-12-19 10:59:59')` で前後の時刻と日付の変わり目のテストを書く。期待値は legacy のコードを読んで決め、テストの名前か注釈に where を書く。
 - 網羅（cover）: 時刻の比較の変異体は `time` で許可リストに載せ、`slice.json` の `time_logic` に書く（`unobservable` にしない）。
@@ -59,6 +59,6 @@ legacy の時刻は `contracts/clock.env` の1点にしか固定できないの�
 ## しないこと
 
 - push、ブランチの切り替え
-- 保護ファイル（`contracts/policies.json` の `protected`）を仕事の変更に混ぜること（変えるなら AGENTS.md の「保護ファイル」のとおり別のコミット）
+- 保護ファイル（`data/contracts/workflow.json` の `protected`）を仕事の変更に混ぜること（変えるなら AGENTS.md の「保護ファイル」のとおり別のコミット）
 - 対象以外の仕事、承認されていない proposed の差分の実装
 - `golden.json` の手での編集、判断の記録（decision の値）の書き換え

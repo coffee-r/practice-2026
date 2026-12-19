@@ -154,7 +154,7 @@ def mutants(tg):
 def dc(*args, check=True):
     env = dict(os.environ, COMPOSE_PROJECT_NAME=PROJECT, LEGACY_PORT=PORT, EA_LEGACY_DIR=str(MUT_DIR),
                EA_LEGACY_INI_SCAN="/usr/local/etc/php/conf.d:/var/www/html/.ea-coverage",
-               EA_FAKETIME=(ROOT / "contracts" / "clock.env").read_text().split("FAKETIME=", 1)[1].splitlines()[0])
+               EA_FAKETIME=(ROOT / "data" / "contracts" / "clock.env").read_text().split("FAKETIME=", 1)[1].splitlines()[0])
     return subprocess.run(["docker", "compose", *args], cwd=MAIN, env=env, capture_output=True, text=True, check=check)
 
 
@@ -170,7 +170,7 @@ def sync():
 
 def up():
     dc("up", "-d", "legacy-app")
-    want = (ROOT / "contracts" / "clock.env").read_text().split("FAKETIME=", 1)[1].splitlines()[0]
+    want = (ROOT / "data" / "contracts" / "clock.env").read_text().split("FAKETIME=", 1)[1].splitlines()[0]
     for _ in range(60):
         r = dc("exec", "-T", "legacy-app", "date", "-u", "+%Y-%m-%d %H:%M:%S", check=False)
         if r.returncode == 0:
@@ -322,7 +322,7 @@ def full(slice_id, quiet=False):
 def recheck(slice_id):
     rec = record(slice_id)
     if not rec:
-        sys.exit(f"LEGACY_MUTATE: {slice_id} の変異の結果がない（scripts/migrate/z-golden-mutate.sh --slices={slice_id}）")
+        sys.exit(f"LEGACY_MUTATE: {slice_id} の変異の結果がない（./z-golden-mutate --slices={slice_id}）")
     meta, golden, _ = load_slice(slice_id)
     if golden.get("scenarios_hash") != scenarios_hash(meta["scenarios"]):
         r = subprocess.run([str(ROOT / "scripts" / "capture-golden.sh"), slice_id], cwd=ROOT, capture_output=True, text=True)

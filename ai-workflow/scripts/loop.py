@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""AI のセッションを流す部品（scripts/migrate/z-drive.sh と migrate.sh integrate の中身）。推論は使わない。
+"""AI のセッションを流す部品（./z-drive と migrate.sh integrate の中身）。推論は使わない。
 
   loop.py drive --slices=<a,b,...> --timeout=<3h|90m|秒> [--provider=claude|gemini]  指定したスライスを、その順に直列で進める
   loop.py drive --stop                                       動いている drive を止める（作業は WIP に残す）
@@ -10,8 +10,11 @@ drive の仕組み（docs/design/REDESIGN.md の「人間の入口を3つにす�
 - スライスは legacy のコントローラーのファイル名（Customers_api_v1.php）で指定する。スライスの名前（S06-customers）、
   番号（S06、6）でもよい。どのスライスの legacy_files にもないコントローラーは、その場で slice.json を作って登録する
   （次の仕事が「シナリオを書く」になる）。
-- 毎回、先に共通の仕事（_shared: 規則の変更の洗い出し、全体への答えの反映、共通コードの失敗）を片付けてから、
-  指定したスライスを順に1つずつ進める。1スライスの中では、AI の仕事がなくなるまで1件1セッションで続ける。
+- 共通の仕事（_shared: 規則の変更の洗い出し、全体への答えの反映、共通コードの失敗）は、開始時だけでなく
+  仕事の切れ目ごとに見て、あればスライスの仕事より先に片付ける（drive の途中で人間が規則を変えたり、全体への
+  問いに答えたりしたときも、次の1件の前に拾う）。ほかの z-drive が規則・答え・失敗の共通の仕事をしているあいだは、
+  それが終わるまで待つ（その結果を前提にしないと、スライスの仕事が finish を通らないか、古い規則のまま進むため）。
+  そのうえで、指定したスライスを順に1つずつ進める。1スライスの中では、AI の仕事がなくなるまで1件1セッションで続ける。
 - AI の仕事がなくなったら次のスライスへ。次が 3 変異（sh）の待ちのスライス、答え待ちの問いで中断したスライス
   （DEV_GUIDELINE「既存バグの扱い」）、AI が上の段まで試して通せなかったスライスも、ここで飛ばす。
 - sh の工程（採取、変異の生き残りの流し直し、照合、lint）は、仕事を取る前に毎回流す（migrate.sh refresh）。
@@ -22,7 +25,8 @@ drive の仕組み（docs/design/REDESIGN.md の「人間の入口を3つにす�
 - 落ちたセッションの作業（未コミットの変更）は wip/<仕事> のブランチに残し、次に同じ仕事を取ったセッションに
   「前回の続き」として渡す。1日を超えた WIP は捨てる。
 - 状態の置き場: $GIT_COMMON_DIR/ai-workflow/（drive.json、drive.lock、loop/、attempts/、claims/）。
-  ログは主ツリーの var/drive/（セッションごとのログは var/drive/sessions/）。
+  ログは主ツリーの var/drive/（セッションごとのログは var/drive/sessions/）。各行の頭に [w1] [impl] のように
+  worker と工程が付く（drive / refresh / shared / rules / scenario / impl / review / wait。phase_of）。
 
 環境変数:
   EA_ITEM_TIMEOUT   1件の上限（秒、既定 1800）。超えたらセッションを止め、WIP にする
@@ -67,6 +71,11 @@ GEMINI_MODELS = {
     "fable": "gemini-4-neon-xhigh",
 }
 _LOG_PREFIX = ""
+_PHASE = "drive"  # ログの行頭に出す工程（phase_of）
+# ほかの z-drive がしていたら、終わるまでスライスの仕事を待つ共通の仕事の種類（item_kind）。
+# 規則の洗い出し、全体への答え、共通コードの失敗と、その付け直し。レビューなどは待たない
+SHARED_BLOCKING = {"rules", "answer", "fail", "rescue"}
+WAIT_POLL = 30  # 待つときに見に行く間隔（秒）
 
 
 def item_kind(key: str) -> str:
@@ -75,6 +84,24 @@ def item_kind(key: str) -> str:
         if part.startswith(p):
             return p.rstrip("-")
     return part
+
+
+def phase_of(key: str) -> str:
+    """仕事がどの工程のものか（drive のログの行頭に出す）。工程は docs/SCRIPTS.md の「スライスの5工程」。
+    判断と答えの反映、レビューの指摘の直し、付け直し、規則に合わせる仕事は 4 実装に数える。"""
+    slc, kind = key.split("/", 1)[0], item_kind(key)
+    if slc == SHARED:
+        return "rules" if kind == "rules" else "shared"
+    if kind in ("scenario", "cover"):
+        return "scenario"
+    if kind == "review":
+        return "review"
+    return "impl"
+
+
+def set_phase(phase: str):
+    global _PHASE
+    _PHASE = phase
 
 
 def fmt_dur(sec: float) -> str:
@@ -126,6 +153,28 @@ def active_drives() -> list:
     return out
 
 
+def shared_claimed_elsewhere(own_pid: int):
+    """ほかの z-drive（か手で流したセッション）がいま取っている共通の仕事（_shared）のキー。なければ None。
+    印（claims/）で見る。drive-w*.json の item は仕事を取ってから少し遅れて書かれるので。"""
+    d = STATE / "claims"
+    if not d.exists():
+        return None
+    for c in sorted(d.glob(f"{SHARED}__*")):
+        try:
+            info = json.loads((c / "owner").read_text())
+            at = float(info.get("at", 0))
+        except (OSError, ValueError, TypeError):
+            info, at = {}, c.stat().st_mtime if c.exists() else 0
+        owner = info.get("owner_pid")
+        if owner and str(owner) == str(own_pid):
+            continue
+        if owner and not pid_alive(owner):
+            continue
+        if time.time() - at < 2 * 3600:  # migrate.py の LEASE_SECONDS と同じ
+            return c.name.replace("__", "/", 1)
+    return None
+
+
 def busy_slices(exclude_pid: int) -> set:
     """ほかの動作中 z-drive がいま処理しているスライス。"""
     out = set()
@@ -171,7 +220,7 @@ def main_dir() -> Path:
 
 
 def log(msg):
-    print(f"{datetime.now():%F %T} {_LOG_PREFIX}{msg}", flush=True)
+    print(f"{datetime.now():%F %T} {_LOG_PREFIX}[{_PHASE}] {msg}", flush=True)
 
 
 def pid_alive(pid) -> bool:
@@ -221,7 +270,7 @@ def main_dirty() -> str:
 def integrate(quiet=False):
     """loop/w* のコミットのうち、主ツリーのブランチにまだないもの（パッチで比べる）を順に cherry-pick する。
     衝突したらそのブランチの残りを捨てる（同じ仕事は状態からまた導かれる）。
-    保護ファイル（contracts/policies.json の protected）を変えたコミットは、その部分を提案として止め、
+    保護ファイル（data/contracts/workflow.json の protected）を変えたコミットは、その部分を提案として止め、
     残りだけを取り込む（scripts/proposals.py。人間が /z-decide で通す）。
     主ツリーに未コミットの変更があれば取り込まない。"""
     with _integrate_lock, open(STATE / "integrate.lock", "w") as lk:
@@ -389,6 +438,13 @@ class Worker:
                            env=self.env(), capture_output=True, text=True)
         m = re.search(r"^ITEM: (\S+)", r.stdout, re.M)
         return (m.group(1) if m else None), r.stdout
+
+    def peek(self, slice_id: str):
+        """そのスライスに AI の仕事があるか（印は付けない。sh の工程は流さない）。あればキー、なければ None。"""
+        r = subprocess.run([str(self.main / "scripts" / "migrate.sh"), "next", "--peek", "--slice", slice_id], cwd=self.main,
+                           env=self.env(), capture_output=True, text=True)
+        m = re.search(r"^ITEM: ([^\s（]+)", r.stdout, re.M)
+        return m.group(1) if m else None
 
     def restore_wip(self, key: str) -> str:
         ref = key_ref(key)
@@ -590,9 +646,20 @@ class Worker:
         """スライスの仕事を1件処理する。戻り値 (結果, 仕事): 結果は none（取れる仕事がない）、done、
         limited（usage limit）、stopped（止められた）、unintegrated（主ツリーに取り込めなかった）。"""
         base = self.reset()
-        key, out = self.take(slice_id)
+        set_phase("refresh")
+        try:
+            key, out = self.take(slice_id)
+        finally:
+            set_phase("drive")
         if key is None:
             return "none", None
+        set_phase(phase_of(key))
+        try:
+            return self._run_item(key, out, base, on_start)
+        finally:
+            set_phase("drive")
+
+    def _run_item(self, key: str, out: str, base: str, on_start=None):
         if self.stopping:  # refresh と next のあいだに止められた
             undo_attempt(key)
             self.release(key)
@@ -727,8 +794,8 @@ def cmd_drive(args):
         return drive_stop(target)
     spec, tmo = opt(args, "--slices"), opt(args, "--timeout")
     if not spec or not tmo:
-        sys.exit("使い方: z-drive.sh --slices=<コントローラー,...> --timeout=<3h|90m> [--provider=claude|gemini] [--background]\n"
-                 "       z-drive.sh --stop[=pid|wN]")
+        sys.exit("使い方: ./z-drive --slices=<コントローラー,...> --timeout=<3h|90m> [--provider=claude|gemini] [--background]\n"
+                 "       ./z-drive --stop[=pid|wN]")
     prov_raw = (opt(args, "--provider") or "claude").lower()
     provider = PROVIDERS.get(prov_raw)
     if not provider:
@@ -736,7 +803,7 @@ def cmd_drive(args):
     timeout = parse_duration(tmo)
     worker_id, _locks = acquire_worker()
     if worker_id is None:
-        sys.exit(f"DRIVE: 空いているスロット（1..{MAX_WORKERS}）がない。止めるなら z-drive.sh --stop")
+        sys.exit(f"DRIVE: 空いているスロット（1..{MAX_WORKERS}）がない。止めるなら ./z-drive --stop")
     _LOG_PREFIX = f"[w{worker_id}] "
     if main_dirty():
         sys.exit("DRIVE: 主ツリーに未コミットの変更がある（取り込めないので始めない）。コミットするか戻してから流す")
@@ -747,7 +814,7 @@ def cmd_drive(args):
     slices = []
     for s in resolved:
         sid = register(s) if isinstance(s, Path) else s
-        if sid not in slices:
+        if sid not in slices and sid != SHARED:  # _shared は指定しなくても仕事の切れ目ごとに見る
             slices.append(sid)
 
     w = Worker(worker_id=worker_id, provider=provider)
@@ -764,26 +831,79 @@ def cmd_drive(args):
     for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         signal.signal(sig, lambda *_: w.stop())
 
+    ends = {"limited": "usage limit", "stopped": "止められた",
+            "unintegrated": f"主ツリーに未コミットの変更ができて取り込めない（loop/w{worker_id} に残した）"}
+
+    def halt_reason():
+        if w.stopping:
+            return "止められた"
+        if time.time() >= deadline:
+            return "時間切れ（--timeout）"
+        return None
+
+    shared = {"sessions": 0, "taken": {}, "skip": False}
+
+    def run_shared():
+        """共通の仕事（_shared）があれば、スライスの仕事より先に片付ける。仕事の切れ目ごとに呼ぶので、
+        drive の途中で増えたもの（人間が規則を変えた、全体への問いに答えた、共通コードが落ちた）もここで拾う。
+        ほかの z-drive が SHARED_BLOCKING の共通の仕事をしていれば、終わるまで待つ。
+        戻り値は drive を終える理由（続けるなら None）。"""
+        waiting = None
+        while True:
+            if halt_reason():
+                return halt_reason()
+            other = shared_claimed_elsewhere(os.getpid())
+            if other:
+                if item_kind(other) not in SHARED_BLOCKING:
+                    return None  # レビューなどは待たずにスライスの仕事を進める
+                if waiting != other:
+                    set_phase("wait")
+                    log(f"ほかの z-drive が共通の仕事 {other} をしているので、終わるまでスライスの仕事を待つ")
+                    set_phase("drive")
+                    waiting = other
+                for _ in range(WAIT_POLL):
+                    if halt_reason():
+                        break
+                    time.sleep(1)
+                continue
+            if waiting:
+                log(f"共通の仕事 {waiting} が終わった。続ける")
+                waiting = None
+            if shared["skip"] or not w.peek(SHARED):
+                return None
+            res, key = w.run_one(SHARED, on_start)
+            state.update(item=None, eta=None)
+            write_json(state_f, state)
+            if res == "none":
+                return None
+            shared["sessions"] += 1
+            if res in ends:
+                return ends[res]
+            shared["taken"][key] = shared["taken"].get(key, 0) + 1
+            if shared["taken"][key] >= MAX_TAKES:
+                log(f"{key} を {MAX_TAKES} 回取ったが状態から消えないので、この drive では共通の仕事を飛ばす")
+                shared["skip"] = True
+                return None
+
     log(f"DRIVE: 開始 pid={os.getpid()} worker=w{worker_id} provider={provider} 終わり={datetime.fromtimestamp(deadline):%m-%d %H:%M} "
-        f"スライス={', '.join(slices)}")
+        f"スライス={', '.join(slices) or '（_shared だけ）'}")
     results = {}
-    end_reason = "指定したスライスを一巡した"
+    end_reason = None
     try:
         if not w.setup():
             sys.exit("DRIVE: worktree かスロットを起こせない")
         integrate(quiet=True)  # 前の drive が取り込めずに残したもの
-        queue = [SHARED] + [s for s in slices if s != SHARED]
-        for qi, s in enumerate(queue):
-            state.update(pending_slices=[x for x in queue[qi + 1:] if x != SHARED])
+        end_reason = run_shared()
+        for qi, s in enumerate(slices):
+            if end_reason:
+                break
+            state.update(pending_slices=slices[qi + 1:])
             write_json(state_f, state)
             taken = {}
             sessions = 0
             while True:
-                if w.stopping:
-                    end_reason = "止められた"
-                    break
-                if time.time() >= deadline:
-                    end_reason = "時間切れ（--timeout）"
+                end_reason = halt_reason() or run_shared()
+                if end_reason:
                     break
                 if s in busy_slices(os.getpid()):
                     log(f"{s}: ほかの z-drive が実行中なので飛ばす")
@@ -794,22 +914,22 @@ def cmd_drive(args):
                 if res == "none":
                     break
                 sessions += 1
-                if res in ("limited", "stopped", "unintegrated"):
-                    end_reason = {"limited": "usage limit", "stopped": "止められた",
-                                  "unintegrated": "主ツリーに未コミットの変更ができて取り込めない（loop/w1 に残した）"}[res]
+                if res in ends:
+                    end_reason = ends[res]
                     break
                 taken[key] = taken.get(key, 0) + 1
                 if taken[key] >= MAX_TAKES:
                     log(f"{key} を {MAX_TAKES} 回取ったが状態から消えないので、{s} を飛ばす")
                     break
-            if s != SHARED or sessions:
-                results[s] = (sessions, slice_flag(s))
-                log(f"{s}: セッション {sessions} 件。いま: {results[s][1] or '-'}")
-            if end_reason != "指定したスライスを一巡した":
-                break
+            results[s] = (sessions, slice_flag(s))
+            log(f"{s}: セッション {sessions} 件。いま: {results[s][1] or '-'}")
+        if not end_reason:
+            end_reason = run_shared() or "指定したスライスを一巡した"  # 最後のスライスの途中で増えた共通の仕事
     finally:
         state_f.unlink(missing_ok=True)
     log(f"DRIVE: 終了（{end_reason}）")
+    if shared["sessions"]:
+        print(f"  {SHARED}: セッション {shared['sessions']} 件、{slice_flag(SHARED) or '-'}")
     for s in slices:
         if s not in results:
             results[s] = (0, slice_flag(s) + "（手を付けていない）")

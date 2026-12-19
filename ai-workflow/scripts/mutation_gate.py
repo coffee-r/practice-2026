@@ -1,9 +1,9 @@
 """変異の合格の決め方: 殺すか、理由を書く（legacy_mutate.py、stages.py、migrate.py が使う）。
 
 3 変異（legacy の変異）の生き残りを1件ずつ見る。どの生き残りも、シナリオを足して殺すか、
-contracts/slices/<slice>/allowed-mutants.json に理由付きで載っていれば合格。割合は表示だけにする。
+data/contracts/slices/<slice>/allowed-mutants.json に理由付きで載っていれば合格。割合は表示だけにする。
 どのシナリオも通らない行の変異体（uncovered）も同じ扱い（legacy のコードは消せないので、契約の外なら理由を書く）。
-許可が変異体の総数の max_allowed_ratio（contracts/policies.json の mutation_gate、既定0.15）を超えたら、
+許可が変異体の総数の max_allowed_ratio（data/contracts/workflow.json の mutation_gate、既定0.15）を超えたら、
 合否は変えずに人間に知らせる。
 
 許可リストの形（AI が `scripts/migrate.sh allow` で書く）:
@@ -18,7 +18,7 @@ import re
 
 from ea import ROOT, SLICES_DIR, load_json
 
-POLICIES = ROOT / "contracts" / "policies.json"
+WORKFLOW = ROOT / "data" / "contracts" / "workflow.json"
 ALLOW_FILE = "allowed-mutants.json"
 REASONS = {
     "equivalent": "等価: どの入力でも応答と DB が変わらない（死んだコードを含む）",
@@ -29,7 +29,7 @@ DEFAULT_MAX_ALLOWED_RATIO = 0.15
 
 
 def max_allowed_ratio() -> float:
-    pol = (load_json(POLICIES, {}) or {}).get("mutation_gate") or {}
+    pol = (load_json(WORKFLOW, {}) or {}).get("mutation_gate") or {}
     return float(pol.get("max_allowed_ratio", DEFAULT_MAX_ALLOWED_RATIO))
 
 

@@ -8,14 +8,14 @@
   4 実装        AI   照合と PHPUnit（var/reports/<slice>/summary.json）。落ちた、判断や答えが出た、
                      レビューに直す指摘が残っているなら再。2 と 3 が ✓ で、説明のない生き残りがなくなるまで
                      実装の仕事は出さない（upstream_ready。穴は 1 シナリオの cover で先に埋める）
-  5 レビュー    AI   contracts/slices/<slice>/review.json。実装が変わったなら再
+  5 レビュー    AI   data/contracts/slices/<slice>/review.json。実装が変わったなら再
 
 状態は ✓（済）、再（再実行が必要）、空（未着手）、-（持たない）。
 
 結果の置き場:
   3     $GIT_COMMON_DIR/ai-workflow/stages/<slice>/legacy-mutation.json（作業ツリーをまたいで共有）
   lint  $GIT_COMMON_DIR/ai-workflow/stages/<slice>/lint.json（機械のレビュー。scripts/lint.py）
-  5     contracts/slices/<slice>/review.json（AI が書いてコミットする）
+  5     data/contracts/slices/<slice>/review.json（AI が書いてコミットする）
 """
 
 import hashlib

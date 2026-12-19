@@ -9,7 +9,7 @@
       --list は流さずに一覧だけ出す。
 
   refresh.py mutate [--recreate] [--slices=<a,b,...>] [--until HH:MM]
-      3 変異の全体（scripts/migrate/z-golden-mutate.sh の中身）: 2 採取が ✓ で、legacy の変異の結果がない、
+      3 変異の全体（./z-golden-mutate の中身）: 2 採取が ✓ で、legacy の変異の結果がない、
       または legacy の範囲か変異の作り方が変わったスライスを、1スライスずつ流す（scripts/legacy_mutate.py full）。
       z-drive と並行して流せる（変異用の legacy は採取用と別なので、採取も止めない）。実装はこれが終わるまで始まらない。
       z-drive と同じく、別のターミナルから何本でも流せる。空いているスロット w1..w8 を取り（変異用の legacy も
@@ -101,7 +101,7 @@ def quick(args):
         if r.returncode != 0:
             failed.append(f"採取（var/reports/refresh/capture.log）")
         else:
-            files = [f"contracts/slices/{s}/golden.json" for s in captured]
+            files = [f"data/contracts/slices/{s}/golden.json" for s in captured]
             run([sys.executable, str(ROOT / "scripts" / "loop.py"), "commit", f"ai-workflow: ゴールデンの採取（{', '.join(captured)}）", *files], env)
             done += len(captured)
         st = states()  # 採取で照合の入力が変わった

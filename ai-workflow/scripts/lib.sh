@@ -43,7 +43,7 @@ else
 fi
 export TARGET_PORT="$((18081 + 10 * EA_SLOT))"
 # legacy-app の「今」（docker-compose.yml の FAKETIME が使う）
-EA_FAKETIME="$(sed -n 's/^FAKETIME=//p' "$ROOT_DIR/contracts/clock.env")"
+EA_FAKETIME="$(sed -n 's/^FAKETIME=//p' "$ROOT_DIR/data/contracts/clock.env")"
 export EA_FAKETIME
 export EA_VENDOR_DIR="${EA_VENDOR_DIR:-$MAIN_DIR/target/vendor}"
 export EA_TARGET_ENV="${EA_TARGET_ENV:-$MAIN_DIR/target/.env}"
@@ -71,4 +71,4 @@ with_lock() {
 }
 
 
-slices() { (cd "$ROOT_DIR/contracts/slices" && ls -d */ | tr -d / | grep -v "^_"); }
+slices() { (cd "$ROOT_DIR/data/contracts/slices" && ls -d */ | tr -d / | grep -v "^_"); }

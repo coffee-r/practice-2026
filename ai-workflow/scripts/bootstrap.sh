@@ -6,11 +6,11 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 MODE="${1:-both}"
 if [[ "$MODE" == "legacy" || "$MODE" == "both" ]]; then
-  # 採取の「今」が contracts/clock.env と同じでなければ止める（ずれた golden を取らない。target のテストはこの時刻で照合する）
-  want="$(sed -n 's/^FAKETIME=//p' "$ROOT_DIR/contracts/clock.env")"
+  # 採取の「今」が data/contracts/clock.env と同じでなければ止める（ずれた golden を取らない。target のテストはこの時刻で照合する）
+  want="$(sed -n 's/^FAKETIME=//p' "$ROOT_DIR/data/contracts/clock.env")"
   got="$(dc_legacy exec -T legacy-app date -u '+%Y-%m-%d %H:%M:%S')"
   if [ "$got" != "$want" ]; then
-    echo "legacy-app の時刻が固定されていない（${got}、期待は contracts/clock.env の ${want}）。" >&2
+    echo "legacy-app の時刻が固定されていない（${got}、期待は data/contracts/clock.env の ${want}）。" >&2
     echo "メインの作業ツリーで scripts/bootstrap.sh を流す前に、source scripts/lib.sh && dc_legacy up -d --build legacy-app で作り直す（EA_FAKETIME を渡すため素の docker compose では作らない）" >&2
     exit 1
   fi

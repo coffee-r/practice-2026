@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """保護ファイルへの AI の変更を、提案として止めて人間の判断（/z-decide）で取り込む。推論は使わない。
 
-保護ファイルは contracts/policies.json の "protected" の "paths" に書く（"dir/" で終わるものはその下の全部）。
+保護ファイルは data/contracts/workflow.json の "protected" の "paths" に書く（"dir/" で終わるものはその下の全部）。
 人間の承認なしに変えたくない高レベルの資料（基準、AI の権限、方針）を置く。
 
 - 取り込み（loop.py integrate）は、worker のコミットが保護ファイルを変えていれば、その部分を main に入れない。
@@ -28,7 +28,7 @@ from pathlib import Path
 
 from ea import ROOT, load_json, write_json
 
-POLICIES = ROOT / "contracts" / "policies.json"
+WORKFLOW = ROOT / "data" / "contracts" / "workflow.json"
 REF_PREFIX = "refs/heads/proposal/"
 
 
@@ -66,8 +66,8 @@ def integrate_lock():
 
 
 def protected() -> dict:
-    """保護ファイル（プロジェクトからの相対パス）→ 理由。主ツリーの policies.json を読む（コミットの側のものは信じない）。"""
-    return ((load_json(POLICIES, {}) or {}).get("protected") or {}).get("paths") or {}
+    """保護ファイル（プロジェクトからの相対パス）→ 理由。主ツリーの workflow.json を読む（コミットの側のものは信じない）。"""
+    return ((load_json(WORKFLOW, {}) or {}).get("protected") or {}).get("paths") or {}
 
 
 def is_protected(rel: str, prot=None) -> bool:

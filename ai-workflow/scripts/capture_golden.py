@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""legacy-app からゴールデン（現行の応答）を採取して contracts/slices/<slice>/golden.json に書く。
+"""legacy-app からゴールデン（現行の応答）を採取して data/contracts/slices/<slice>/golden.json に書く。
 
 使い方: capture-golden.sh <slice>... | --changed | --all
   --changed  slice.json のシナリオが golden.json の採取時から変わったスライスだけ取り直す

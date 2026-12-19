@@ -15,10 +15,10 @@ description: 移行の判断待ち（申し送りの問い、現行と変える�
    - 問い（`[問い] docs/handoff/...`）: `---` より上を見せる
    - 提案（`[PROP-xxxxxxx]`）: ファイルと保護の理由、変えると（差分の要点と AI の理由）、推奨。差分を見たいと言われたら pending の差分か `git show proposal/<sha>`
    同じ `rule` から出た差分はまとめて1回で聞く（「この規則で N 件の出力が変わる。まとめて採用しますか」）。
-3. 質問には答える。使ってよいもの: `scripts/migrate.sh replay <slice> <scenario>`（両方の DB を初期化するので先に一言伝える）、`legacy/`、`target/`、`contracts/slices/<slice>/`、`docs/DEV_GUIDELINE.md`、`contracts/policies.json`。
+3. 質問には答える。使ってよいもの: `scripts/migrate.sh replay <slice> <scenario>`（両方の DB を初期化するので先に一言伝える）、`legacy/`、`target/`、`data/contracts/slices/<slice>/`、`docs/DEV_GUIDELINE.md`。
 4. 記録する（人間の補足はそのまま短く）:
    - 差分と提案: `scripts/migrate.sh decide <ID> <a|b> [補足]`。提案の a は主ツリーに取り込む（主ツリーで流す）、b は捨てる。文言を直したいと言われたら b にして、直した形を問いに書くか人間に直してもらう。
-   - 問い: `scripts/decide.sh <ファイル> <答え>`。決められなかった理由が規則がない・あいまい・矛盾なら「ガイドラインに足しますか（案: …）」と聞き、足すなら答えに「ガイドラインに足す」と人間の文を添える。狭い判断は `decide --policy` で policies.json に残してもよい（どちらにするか聞く）。
+   - 問い: `scripts/decide.sh <ファイル> <答え>`。決められなかった理由が規則がない・あいまい・矛盾なら「ガイドラインに足しますか（案: …）」と聞き、足すなら答えに「ガイドラインに足す」と人間の文を添える。狭い判断は `decide --policy` でガイドラインの「個別の方針」に残してもよい（どちらにするか聞く）。
 5. 差分を記録したら「同じ種類にも広げますか」と聞く。広げるなら方針を1文にして見せ、了承後に `scripts/migrate.sh decide --policy "<文>"`。
 6. 最後に、記録した件数と「次の z-drive で AI が反映し、次の /z-decide で知らせる」を1〜2行で。バグの問いで中断していたスライスは z-drive が再び進める。
 

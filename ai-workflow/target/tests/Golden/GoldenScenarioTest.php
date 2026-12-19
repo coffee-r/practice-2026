@@ -11,14 +11,14 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
- * contracts/slices/<slice>/ のシナリオとゴールデンを PHPUnit の中で再生する（scripts/verify_slice.py の照合）。
+ * data/contracts/slices/<slice>/ のシナリオとゴールデンを PHPUnit の中で再生する（scripts/verify_slice.py の照合）。
  * HTTP サーバーを介さないので速く、Infection がこのテストで変異体を殺せる。手書きのテストは残りを殺す分だけでよい。
- * 契約の場所: 環境変数 EA_CONTRACTS_DIR、なければ target の隣の contracts/（コンテナでは読み取り専用でマウント）。
+ * 契約の場所: 環境変数 EA_CONTRACTS_DIR、なければ target の隣の data/contracts/（コンテナでは読み取り専用でマウント）。
  * EA_GOLDEN_SLICES=S01-...,S02-... で絞る。EA_GOLDEN_REPORT=<ファイル> で結果を JSON に書く（verify_slice.py が読む）。
  * EA_GOLDEN_ACTUALS=1 なら、全シナリオの target の応答も書く（migrate.sh show）。
  * シナリオの auth: false（なし）、true（API の Basic 認証）、"session"（管理画面にログインした管理者。scripts/ea.py の http_call と同じ）。
  * session はシナリオごとにセッションを空にしてログインし直す（legacy の採取もシナリオごとにログインする）。
- * 「今」は contracts/clock.env の日時に固定する（Carbon::setTestNow。legacy の採取は同じ日時を libfaketime で固定する）。
+ * 「今」は data/contracts/clock.env の日時に固定する（Carbon::setTestNow。legacy の採取は同じ日時を libfaketime で固定する）。
  * CSRF: 単体テストの実行中は Laravel が CSRF の検査を飛ばすが、ここでは HTTP と同じく検査する（DIV-S16-03 の 419 を見るため）。
  * session のシナリオは scripts/ea.py の http_call と同じくトークンを付ける。それ以外は付けない（legacy の採取と同じ）。
  */
@@ -30,7 +30,7 @@ class GoldenScenarioTest extends TestCase
 
     public static function slices(): array
     {
-        $dir = (getenv('EA_CONTRACTS_DIR') ?: dirname(__DIR__, 3).'/contracts').'/slices';
+        $dir = (getenv('EA_CONTRACTS_DIR') ?: dirname(__DIR__, 3).'/data/contracts').'/slices';
         $only = getenv('EA_GOLDEN_SLICES');
         $out = [];
         foreach (glob($dir.'/*/slice.json') ?: [] as $f) {

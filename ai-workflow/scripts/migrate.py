@@ -7,7 +7,7 @@
   migrate.py decide <ID> <a|b> [補足...] [--no-commit]
                                             差分の判断を記録する。a=差分を採用、b=却下（現行のまま）
   migrate.py decide --policy <文> [--no-commit]
-                                            方針を contracts/policies.json に記録する
+                                            方針を docs/DEV_GUIDELINE.md の「個別の方針」に記録する
   migrate.py decide PROP-<sha> <a|b> [補足...]
                                             保護ファイルの提案を決める。a=主ツリーに取り込んでコミット、b=捨てる
 
@@ -30,7 +30,7 @@
   規則の変更 スライスの rules_version がいまの規則の版と違う（scripts/rules.py）
 
   migrate.py allow <slice> <key>|<file>::<method> <equivalent|unobservable|time> <理由...>
-                                            legacy の変異の生き残りを許可リスト（contracts/slices/<slice>/allowed-mutants.json）に
+                                            legacy の変異の生き残りを許可リスト（data/contracts/slices/<slice>/allowed-mutants.json）に
                                             載せる。<file>::<method> はそのメソッドの生き残り全部
 """
 
@@ -51,7 +51,6 @@ import rules
 import stages
 from ea import HANDOFF_REL, LEGACY_BASE, ROOT, REPORTS_DIR, SHARED, SLICES_DIR, TARGET_BASE, all_slices, handoff_files, http_call, legacy_lock, load_json, load_slice, scenarios_hash, write_json
 
-POLICIES = ROOT / "contracts" / "policies.json"
 ANSWERS = {
     "a": "approved", "approve": "approved", "approved": "approved", "採用": "approved",
     "b": "rejected", "reject": "rejected", "rejected": "rejected", "却下": "rejected",
@@ -206,7 +205,7 @@ def commit(path, message, enabled):
 
 
 def find_divergence(did: str):
-    # DIV-S06-03 → contracts/slices/S06-*/divergences.json。見つからなければ全スライスを探す
+    # DIV-S06-03 → data/contracts/slices/S06-*/divergences.json。見つからなければ全スライスを探す
     parts = did.split("-")
     prefix = parts[1] if len(parts) >= 3 else ""
     candidates = sorted(SLICES_DIR.glob(f"{prefix}-*/divergences.json")) if prefix else []
@@ -227,12 +226,8 @@ def decide(args):
         if not text:
             sys.exit("使い方: migrate.sh decide --policy <文>")
         with proposals.integrate_lock():
-            data = load_json(POLICIES, {})
-            nums = [int(k[4:]) for k in data if re.fullmatch(r"POL-\d+", k)]  # "protected" などの POL- でないキーは数えない
-            pid = f"POL-{max(nums, default=0) + 1:03d}"
-            data[pid] = {"text": text, "decided_at": today}
-            write_json(POLICIES, data)
-            commit(POLICIES, f"ai-workflow: 方針 {pid}", do_commit)
+            pid = rules.add_policy(text, today)  # docs/DEV_GUIDELINE.md の「個別の方針」に足す
+            commit(ROOT / rules.GUIDELINE, f"ai-workflow: 方針 {pid}", do_commit)
         print(f"POLICY: {pid} {text}")
         return
 
@@ -248,7 +243,7 @@ def decide(args):
     with proposals.integrate_lock():  # 読んでから書いてコミットするまで、取り込みと重ならないように
         path, data = find_divergence(did)
         if path is None:
-            sys.exit(f"見つからない: {did}（contracts/slices/*/divergences.json）")
+            sys.exit(f"見つからない: {did}（data/contracts/slices/*/divergences.json）")
         before = data[did].get("decision")
         data[did]["decision"] = decision
         data[did]["decided_at"] = today
@@ -359,7 +354,7 @@ def work_items():
                           "why": f"人間が {HANDOFF_REL}/{q['name']} に答えた: {q['answer'][:80]}",
                           "todo": f"{HANDOFF_REL}/{q['name']} の問いと答え（判断の欄）に従って作業する。"
                                   f"答えが規則にすることを認めていれば（「ガイドラインに足す」「規則にする」など）、問いの「ガイドラインに足す案」を"
-                                  f"答えに合わせて直し、入れる先（docs/DEV_GUIDELINE.md か contracts/policies.json）の変更だけを"
+                                  f"答えに合わせて直し、docs/DEV_GUIDELINE.md（広い規則は該当の節、狭い判断は「個別の方針」の節に POL-xxx で）の変更だけを"
                                   f"`git commit -m \"提案: ...\" -- <ファイル>` でコミットする（保護ファイルなので提案になり、人間が /z-decide で通す）。"
                                   f"終えたら `git rm {HANDOFF_REL}/{q['name']}` で問いを消す（finish がいっしょにコミットする）。"})
     # 実装は通ったのに slice.json の mutate が空（変異とレビューの対象がない）
@@ -426,7 +421,7 @@ def work_items():
     if rescues:
         origs = {r["orig"] for r in rescues}
         items = rescues + [i for i in items if i["key"] not in origs]
-    # 規則（DEV_GUIDELINE、policies.json の方針）が変わったら、既存のスライスに当てる（scripts/rules.py）。
+    # 規則（DEV_GUIDELINE とその個別の方針）が変わったら、既存のスライスに当てる（scripts/rules.py）。
     # まず1セッションで全スライスの影響を洗い出し、影響のあるスライスだけを直す。全部を作り直さない。
     cur, unchecked, impacted = rules.stale()
     if unchecked:
@@ -612,7 +607,7 @@ def next_item(args):
              and run_spec(i, attempts(i["key"]) + 1) and (not only or i["slice"] in only)]
     halted = halted_slices()
     if not items:
-        print("NEXT: なし（AI が進められる仕事はない。スライスごとの次は scripts/migrate/z-status.sh の「次」の列）")
+        print("NEXT: なし（AI が進められる仕事はない。スライスごとの次は ./z-status の「次」の列）")
     for slc, name in sorted(halted.items()):
         if only and slc not in only:
             continue
@@ -633,12 +628,12 @@ def next_item(args):
     print(f"理由: {item['why']}")
     print(f"やること: {item['todo']}")
     if item["kind"] == "rules":
-        print("ファイル: 各スライスの contracts/slices/<slice>/slice.json（mutate に target のファイル）、docs/DEV_GUIDELINE.md、contracts/policies.json")
+        print("ファイル: 各スライスの data/contracts/slices/<slice>/slice.json（mutate に target のファイル）、docs/DEV_GUIDELINE.md")
     elif item["kind"] in ("review", "review-fix"):
         print(f"ファイル: {stages.review_path(item['slice']).relative_to(ROOT)}、docs/DEV_GUIDELINE.md、"
               + "、".join(f"target/{f}" for f in meta["mutate"]))
     else:
-        print(f"ファイル: contracts/slices/{item['slice']}/、" + "、".join(f"target/{f}" for f in meta["mutate"] + meta["tests"]))
+        print(f"ファイル: data/contracts/slices/{item['slice']}/、" + "、".join(f"target/{f}" for f in meta["mutate"] + meta["tests"]))
     legacy = legacy_brief(item["slice"], meta) if item["kind"] not in ("rules", "review") else []
     if legacy:
         print("\n".join(legacy))
@@ -714,7 +709,7 @@ def golden_baseline():
         if bp.exists():  # 待っているあいだにほかの worker が数えた
             return set(load_json(bp, {}).get("failures", []))
         before = len(git("stash", "list").stdout.splitlines())
-        git("stash", "push", "-u", "-q", "-m", "migrate.sh finish: HEAD の照合を数える", "--", "contracts", "target")
+        git("stash", "push", "-u", "-q", "-m", "migrate.sh finish: HEAD の照合を数える", "--", "data/contracts", "target")
         stashed = len(git("stash", "list").stdout.splitlines()) > before
         try:
             fails = golden_all()
@@ -823,9 +818,9 @@ def finish(args):
     if peek:
         print("FINISH(--peek): 検証は通った。コミットも印の解除もしていない")
         return
-    paths = [f"contracts/slices/{slc}", "target", HANDOFF_REL]
+    paths = [f"data/contracts/slices/{slc}", "target", HANDOFF_REL]
     if slc == SHARED:
-        paths = ["contracts/slices", "target", HANDOFF_REL]
+        paths = ["data/contracts/slices", "target", HANDOFF_REL]
     if review_item:
         rv = stages.review(slc)
         rv["commit"] = git("rev-parse", "HEAD").stdout.strip()  # 読んだ版。次のレビューが差分を読む起点

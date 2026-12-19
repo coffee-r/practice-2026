@@ -1,6 +1,6 @@
 ---
 name: audit-rules
-description: これまでの人間の判断（DEV_GUIDELINE、policies.json の方針、差分の判断、申し送りの答え、AGENTS.md のバグと権限の規則）を並べ、食い違う組を見つけて申し送りの問いにする。人間が /audit-rules と打ったとき、ガイドラインを書き換えたあと、判断が10件ほどたまったときに使う。どちらが正しいかは決めない。
+description: これまでの人間の判断（DEV_GUIDELINE とその個別の方針、差分の判断、申し送りの答え、AGENTS.md のバグと権限の規則）を並べ、食い違う組を見つけて申し送りの問いにする。人間が /audit-rules と打ったとき、ガイドラインを書き換えたあと、判断が10件ほどたまったときに使う。どちらが正しいかは決めない。
 ---
 
 # /audit-rules: 人間の判断の矛盾を探す
@@ -9,7 +9,7 @@ AI は矛盾を見つけて並べるだけ。どちらを正にするか、共�
 
 ## 手順
 
-1. `scripts/migrate.sh rules ledger --topics` を流す。話題ごとに、出どころ（DEV_GUIDELINE / policies.json / 差分の判断 / 申し送りの答え / AGENTS.md）が2つ以上ある話題が先に並ぶ。全文が要るときは `--json`。
+1. `scripts/migrate.sh rules ledger --topics` を流す。話題ごとに、出どころ（DEV_GUIDELINE / 差分の判断 / 申し送りの答え / AGENTS.md）が2つ以上ある話題が先に並ぶ。全文が要るときは `--json`。
    - 「判断のコミットなし」とある差分の判断は、AI が付けたか、まとめて取り込んだ古い記録。人間の判断として数えず、規則と食い違っていれば「人間の確認がない」組として出す。
 2. 話題ごとに組を見る。次のどれかに当たれば矛盾の候補:
    - 同じ対象に違う答え（例: 「API のエラーは RFC 9457」と「画面の API は {success, message}」）

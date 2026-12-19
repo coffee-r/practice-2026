@@ -7,8 +7,8 @@ services:
     tmpfs:
       - /var/lib/mysql
     volumes:
-      # 人間が渡す DB の dump（inputs/README.md）。自動では読み込まない
-      - ./inputs/dumps:/dumps:ro
+      # 人間が渡す DB の dump（data/README.md）。自動では読み込まない
+      - ./data/dumps:/dumps:ro
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 5s
@@ -19,7 +19,7 @@ services:
     build:
       context: ./docker/legacy
     image: ea-legacy-app
-    # 採取の「今」（libfaketime）。EA_FAKETIME は scripts/lib.sh が contracts/clock.env から渡す。
+    # 採取の「今」（libfaketime）。EA_FAKETIME は scripts/lib.sh が data/contracts/clock.env から渡す。
     # 時計は止めずに、時刻を読むたびに 100ns ずつ進める（i0.0000001）。止めると PHP の uniqid() が2回目で永久に待つ。
     # 1千万回読んで1秒なので、秒の単位では止まって見える。ファイルから読む形（FAKETIME_TIMESTAMP_FILE）は使わない
     # （毎回読み直すと遅く、キャッシュすると読み直しのときに実時刻が漏れた）。clock.env を変えたら legacy-app を作り直す
@@ -64,7 +64,7 @@ services:
       - ${EA_VENDOR_DIR:-./target/vendor}:/var/www/html/vendor
       - ${EA_TARGET_ENV:-./target/.env}:/var/www/html/.env
       # 契約。PHPUnit のゴールデン照合（target/tests/Golden）が読む。書き手は sh と AI のホスト側だけ
-      - ./contracts:/var/www/contracts:ro
+      - ./data/contracts:/var/www/data/contracts:ro
     working_dir: /var/www/html
     command: sh -c "if [ -f artisan ]; then php artisan serve --host=0.0.0.0 --port=8000; else tail -f /dev/null; fi"
     depends_on:

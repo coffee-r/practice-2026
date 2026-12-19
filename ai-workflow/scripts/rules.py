@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """人間の規則（ガイドラインと方針）の版。推論は使わない。
 
-  rules.py version            いまの規則の版（docs/DEV_GUIDELINE.md と policies.json の方針 POL-* のハッシュ 12桁）
+  rules.py version            いまの規則の版（docs/DEV_GUIDELINE.md のハッシュ 12桁。「個別の方針」の POL-* は ID と文で数える）
   rules.py base <版>          その版だったころのコミット（git の履歴から探す）。見つからなければ何も出さない
   rules.py diff [<版>]        その版からいままでの規則の差分。省くと、スライスの中で最も古い版から
   rules.py stale              規則が変わったあと、まだ確かめていないスライスと、影響の洗い出しの結果
   rules.py stamp [<slice>...] slice.json の rules_version をいまの版にする（導入時の初期化と、新しいスライスの finish）
   rules.py ledger [--topics] [--json]
-                              人間の判断を1か所に並べる（ガイドライン、方針、差分の判断、申し送りの答え、AGENTS.md の
+                              人間の判断を1か所に並べる（ガイドラインとその個別の方針、差分の判断、申し送りの答え、AGENTS.md の
                               バグと権限の規則）。--topics は話題ごとにまとめ、2つ以上の出どころがある話題を先に出す。
                               矛盾かどうかの判断は AI がする（スキル /audit-rules）。ここは集めて並べるだけ
 
@@ -28,38 +28,86 @@ import sys
 from ea import ROOT, SLICES_DIR, all_slices, load_json, write_json
 
 GUIDELINE = "docs/DEV_GUIDELINE.md"
-POLICIES = "contracts/policies.json"
-RULE_FILES = [GUIDELINE, POLICIES]
+POLICY_HEADING = "## 個別の方針"
+POLICY_RE = re.compile(r"^[*-] (POL-\d+)(?:（(\d{4}-\d{2}-\d{2})）)?[:：] ?(.+)$")
+# 方針（POL-*）は 2026-12-20 まで contracts/policies.json（のちの data/contracts/workflow.json）にあった。
+# どこにあっても同じ版になるよう、両方の POL-* も読む（古いコミットの版を出すときと、移す提案が通るまで）
+OLD_POLICIES = ["contracts/policies.json", "data/contracts/workflow.json"]
+RULE_FILES = [GUIDELINE, *OLD_POLICIES]
 
 
 def git(*args):
     return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True)
 
 
-def _policy_rules(text: str) -> str:
-    """policies.json のうち方針（POL-*）だけ。保護ファイルの一覧（protected）は規則の版に入れない。"""
+def split_guideline(text: str):
+    """ガイドラインを (「個別の方針」の節を除いた本文, {POL-ID: (日付, 文)}) に分ける。"""
+    body, pols, in_sec = [], {}, False
+    for l in text.splitlines():
+        if l.startswith("## "):
+            in_sec = l.strip() == POLICY_HEADING
+        if not in_sec:
+            body.append(l)
+            continue
+        m = POLICY_RE.match(l.strip())
+        if m:
+            pols[m.group(1)] = (m.group(2) or "", m.group(3).strip())
+    return "\n".join(body), pols
+
+
+def _old_policies(text: str) -> dict:
+    """移す前の policies.json の方針（POL-*）。"""
     try:
         data = json.loads(text) if text else {}
     except ValueError:
-        return text
-    pols = {k: v.get("text", "") for k, v in data.items() if k.startswith("POL-")}
-    return json.dumps(pols, ensure_ascii=False, sort_keys=True)
+        return {}
+    return {k: (v.get("decided_at", ""), v.get("text", "")) for k, v in data.items() if k.startswith("POL-")}
 
 
-def _version_of(guideline: str, policies: str) -> str:
+def _all_policies(guideline: str, old_policies) -> dict:
+    pols = {}
+    for t in old_policies:
+        pols.update(_old_policies(t))
+    pols.update(split_guideline(guideline)[1])
+    return pols
+
+
+def _version_of(guideline: str, old_policies=()) -> str:
+    """本文と方針の文から出す。方針を policies.json からガイドラインの節へ移しても、文が同じなら版は変わらない。"""
+    body = split_guideline(guideline)[0]
+    pols = _all_policies(guideline, old_policies)
     h = hashlib.sha256()
-    h.update(guideline.strip().encode() + b"\0" + _policy_rules(policies).encode())
+    h.update(body.strip().encode() + b"\0" + json.dumps({k: v[1] for k, v in pols.items()}, ensure_ascii=False, sort_keys=True).encode())
     return h.hexdigest()[:12]
 
 
-def version(rev: str = None) -> str:
+def _read(rel: str, rev: str = None) -> str:
     if rev is None:
-        g = (ROOT / GUIDELINE).read_text(encoding="utf-8") if (ROOT / GUIDELINE).exists() else ""
-        p = (ROOT / POLICIES).read_text(encoding="utf-8") if (ROOT / POLICIES).exists() else ""
+        return (ROOT / rel).read_text(encoding="utf-8") if (ROOT / rel).exists() else ""
+    return git("show", f"{rev}:./{rel}").stdout
+
+
+def version(rev: str = None) -> str:
+    return _version_of(_read(GUIDELINE, rev), [_read(f, rev) for f in OLD_POLICIES])
+
+
+def add_policy(text: str, date: str) -> str:
+    """ガイドラインの「個別の方針」の節の末尾に方針を足し、ID（POL-xxx）を返す。節がなければ末尾に作る。"""
+    p = ROOT / GUIDELINE
+    lines = p.read_text(encoding="utf-8").rstrip("\n").splitlines()
+    nums = [int(k[4:]) for k in _all_policies("\n".join(lines), [_read(f) for f in OLD_POLICIES])]
+    pid = f"POL-{max(nums, default=0) + 1:03d}"
+    entry = f"* {pid}（{date}）: {text}"
+    start = next((n for n, l in enumerate(lines) if l.strip() == POLICY_HEADING), None)
+    if start is None:
+        lines += ["", POLICY_HEADING, "", entry]
     else:
-        g = git("show", f"{rev}:./{GUIDELINE}").stdout
-        p = git("show", f"{rev}:./{POLICIES}").stdout
-    return _version_of(g, p)
+        end = next((n for n in range(start + 1, len(lines)) if lines[n].startswith("## ")), len(lines))
+        while end > start + 1 and not lines[end - 1].strip():
+            end -= 1
+        lines.insert(end, entry)
+    p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return pid
 
 
 def base(ver: str):
@@ -170,12 +218,6 @@ def _guideline_entries(path: str, src: str, sections=None):
     return out
 
 
-def _policy_entries():
-    data = load_json(ROOT / POLICIES, {}) or {}
-    return [{"source": "policies.json", "id": k, "date": v.get("decided_at", ""), "human": True, "text": v.get("text", "")}
-            for k, v in data.items() if k.startswith("POL-")]
-
-
 def _decision_commits():
     """「ai-workflow: 判断 <名前>」のコミット（/z-decide と decide.sh の記録）。消えた記録も履歴から拾う。"""
     log = git("log", "--format=%H%x09%ad%x09%s", "--date=short", "--", ".").stdout
@@ -228,8 +270,7 @@ def _handoff_entries():
 
 
 def ledger():
-    return (_guideline_entries(GUIDELINE, "DEV_GUIDELINE")
-            + _policy_entries()
+    return (_guideline_entries(GUIDELINE, "DEV_GUIDELINE")  # 「個別の方針」の POL-* もここに入る
             + _handoff_entries()
             + _divergence_entries()
             + _guideline_entries("AGENTS.md", "AGENTS.md", {"現行のバグ", "AI が決めてよい範囲"}))
@@ -258,7 +299,7 @@ def main():
         cur, unchecked, impacted = stale()
         b = base(args[0]) if args else oldest_base(unchecked + impacted)
         if not b:
-            sys.exit("規則の変わる前のコミットが見つからない（全文を読む: docs/DEV_GUIDELINE.md と contracts/policies.json の POL-*）")
+            sys.exit("規則の変わる前のコミットが見つからない（全文を読む: docs/DEV_GUIDELINE.md）")
         print(f"# {b[:7]}（版 {version(b)}）→ いま（版 {cur}）")
         sys.stdout.flush()
         subprocess.run(["git", "diff", b, "--", *RULE_FILES], cwd=ROOT)

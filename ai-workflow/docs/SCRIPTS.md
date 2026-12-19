@@ -1,15 +1,15 @@
 # スクリプトのリファレンス
 
-すべて `ai-workflow/` ディレクトリで実行する。人間が直接使うのは `scripts/migrate/` の 3 つと `/z-decide` だけ。それ以外の操作は Claude Code に任せる（`/operate`）。
+すべて `ai-workflow/` ディレクトリで実行する。人間が直接使うのはルートの `z-` で始まる 3 つ（`./z-status`、`./z-drive`、`./z-golden-mutate`）と `/z-decide` だけ。それ以外の操作は Claude Code に任せる（`/operate`）。
 `scripts/migrate.sh` は AI やスクリプトが内部で使う共通コマンド（一覧は `scripts/migrate.sh help --all`）。設計の背景は `docs/design/REDESIGN.md` を参照。
 
 ## 人間が使うコマンド
 
 | やりたいこと | コマンド | 補足 |
 |---|---|---|
-| 進捗を確認する | `scripts/migrate/z-status.sh`（Excel に貼るなら `--tsv \| pbcopy`） | 5 工程の状況（`✓` 完了、`再` やり直し、空欄 未着手）と「次」の列、実行中タスク・判断待ち件数を表示 |
-| AI に作業を進める | `scripts/migrate/z-drive.sh --slices=<a,b,...> --timeout=<3h> [--provider=claude\|gemini] [--background]`（停止は `--stop`） | 引数なしで使い方を表示。`--provider` のデフォルトは `claude`（`gemini` は Antigravity の `agy` CLI） |
-| ミューテーションテストを実行する | `scripts/migrate/z-golden-mutate.sh --run \| [--recreate] [--slices=...] [--until HH:MM] [--background]` | 引数なしで使い方を表示 |
+| 進捗を確認する | `./z-status`（Excel に貼るなら `--tsv \| pbcopy`） | 5 工程の状況（`✓` 完了、`再` やり直し、空欄 未着手）と「次」の列、実行中タスク・判断待ち件数を表示 |
+| AI に作業を進める | `./z-drive --slices=<a,b,...> --timeout=<3h> [--provider=claude\|gemini] [--background]`（停止は `--stop`） | 引数なしで使い方を表示。`--provider` のデフォルトは `claude`（`gemini` は Antigravity の `agy` CLI） |
+| ミューテーションテストを実行する | `./z-golden-mutate --run \| [--recreate] [--slices=...] [--until HH:MM] [--background]` | 引数なしで使い方を表示 |
 | 判断待ちに回答する | Claude Code で `/z-decide` | 確認事項（handoff）、仕様差分の提案、保護ファイルの変更提案を 1 件ずつ確認・回答 |
 
 「次」の列の意味: `z-drive`（AI の作業待ち）、`z-golden-mutate`（ミューテーションテスト待ち）、`/z-decide`（人間の回答待ち。`（中断）` はバグ確認のため一時停止中）、`人間の番`（AI が上位モデルまで試しても解決できなかった）、`完了`。
@@ -19,7 +19,7 @@
 | 時間帯 | 担当 | やること |
 |---|---|---|
 | 朝 | 人間 | `z-status` で進捗確認。判断待ちがあれば `/z-decide` で回答。ゴールデンテストの対象外（画面など）の受け入れテスト |
-| 帰宅前 | 人間 | `z-drive.sh --slices=... --timeout=10h --background` と `z-golden-mutate.sh --until 07:00 --background` をバックグラウンドで起動（同時実行してよい） |
+| 帰宅前 | 人間 | `./z-drive --slices=... --timeout=10h --background` と `./z-golden-mutate --until 07:00 --background` をバックグラウンドで起動（同時実行してよい） |
 | 夜間 | AI / スクリプト | `z-drive` がトークンの続く限り移行を進め、`z-golden-mutate` がゴールデン取得済みのスライスに対して legacy のミューテーションテストを実行 |
 
 工程 3 のミューテーションテスト（legacy 対象）は `z-drive` と並行して動かせる。ただし実装（工程 4）は工程 3 が終わるまで始まらないので、ゴールデン取得が済んだスライスは早めに流す。未検出のミュータントが出たスライスは、`z-drive` の AI（`<slice>/cover`）がシナリオを追加してカバーし、そのあとで実装に進む。
@@ -27,7 +27,8 @@
 ## z-drive と z-golden-mutate の補足
 
 - `z-drive` はメインの作業ディレクトリに未コミットの変更（保護ファイルと未追跡ファイルを除く）があると開始しない。別ターミナルから複数本を同時実行できる（空いている worktree `var/worktrees/w1..w8`・スロット 1..8 を自動確保し、他が実行中のスライスはスキップする）。1 タスク完了ごとにメインブランチへ取り込む。停止は `--stop`（全件）または `--stop=w2` / `--stop=<pid>`。
-- `z-drive` のログ: `var/drive/drive.log`（`--background` 時）、セッションごとのログは `var/drive/sessions/`。環境変数: `EA_ITEM_TIMEOUT`（1 タスクの上限秒数、デフォルト 1800 秒）、`CLAUDE_SETTINGS`（`z-drive` 専用の設定）、`CLAUDE_ARGS`、`AGY_BIN` / `AGY_SETTINGS` / `AGY_ARGS`（`--provider=gemini` のとき）。
+- `z-drive` は共通の仕事（`_shared`）を開始時だけでなく 1 タスクごとに確認し、スライスの仕事より先に片付ける。途中で規則が変わったり全体への問いに答えたりしても、次のタスクの前に拾う。並列のときは、ほかの `z-drive` が規則・回答・失敗の `_shared` を処理しているあいだ待つ（レビューなどは待たない）。
+- `z-drive` のログ: `var/drive/drive.log`（`--background` 時）、セッションごとのログは `var/drive/sessions/`。各行の頭に `[w1] [impl]` のようにスロットと工程が付く（`drive` 全体、`refresh` sh の工程、`shared` / `rules` 共通の仕事、`scenario`、`impl`、`review`、`wait` ほかの z-drive 待ち）。環境変数: `EA_ITEM_TIMEOUT`（1 タスクの上限秒数、デフォルト 1800 秒）、`CLAUDE_SETTINGS`（`z-drive` 専用の設定）、`CLAUDE_ARGS`、`AGY_BIN` / `AGY_SETTINGS` / `AGY_ARGS`（`--provider=gemini` のとき）。
 - `z-golden-mutate` はミューテーションテスト専用の legacy コンテナ（ゴールデン取得用とは別の Compose プロジェクト。OPcache 無効）で動くため、`z-drive` と同時に実行できる。
 - `z-golden-mutate` も `z-drive` と同じく、別ターミナルから複数本を同時実行できる（空いているスロット w1..w8 を自動確保し、他が実行中のスライスと、開始後に他が終えたスライスはスキップする）。スロット N の legacy は全体実行用 `18085+10(N-1)`、再実行用 `18086+10(N-1)` で、DB もスロットごとに別。止めるのは `z-status` に出る pid。
 - `z-golden-mutate` のログは `var/drive/mutate.log`（行頭に `[w2]` のようにスロット番号が付く）、スライスごとの結果は `var/reports/refresh/<日付>/`。`EA_NOTIFY_CMD` に結果の 1 行サマリーを渡せる。
@@ -58,7 +59,7 @@
 | 1 スライスを検証 | `scripts/migrate.sh check <slice> [--survivors\|--full]` | デフォルトはゴールデンテストと PHPUnit（数秒）。`--survivors` はゴールデン再取得＋未検出ミュータントだけ再実行 |
 | 静的チェック | `scripts/migrate.sh lint <slice>\|--all` | PHPStan + Larastan（level 6）と grep チェック |
 | ルールのバージョン管理 | `scripts/migrate.sh rules version\|stale\|diff\|ledger` | |
-| 方針を 1 文で追加 | `scripts/migrate.sh decide --policy "<文>"` | `contracts/policies.json` に追記 |
+| 方針を 1 文で追加 | `scripts/migrate.sh decide --policy "<文>"` | `docs/DEV_GUIDELINE.md` の「個別の方針」に追記 |
 | ルール間の矛盾を探す | `/audit-rules` | |
 | 現行コードの関数を探す | `scripts/migrate.sh where <slice>\|<名前>` | インデックスは `scan-legacy` で再生成 |
 | 次のタスクを確認するだけ | `scripts/migrate.sh next --peek [--slice <s>]` | |
