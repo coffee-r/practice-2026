@@ -50,6 +50,11 @@
 - 答えが「ガイドラインに足す」を認めていたら、反映する AI が案を入れる先（DEV_GUIDELINE か policies.json）の変更だけを提案としてコミットする。
 - 人間が答える（`/decide` か `scripts/decide.sh`）と、答えの反映が AI の仕事として導かれる。反映した AI が問いを `git rm` で消し、finish がいっしょにコミットする。push はしない。
 
+## 規則が変わったとき
+- 人間が DEV_GUIDELINE か方針（policies.json の POL-*）を変えると、規則の版（`scripts/migrate.sh rules version`）が変わる。移したスライスを全部作り直さない。
+- next がまず `_shared/rules-<版>` を出す。差分を読み、スライスごとに影響なしなら slice.json の `rules_version` を上げ、影響ありなら `rules_impact` を書く（コードは直さない）。
+- `rules_impact` のあるスライスは `<slice>/rules-<版>` として出る。直して `rules_version` を上げ、`rules_impact` を消す。出力が変わるなら divergences.json に proposed で記録し、`rule` に規則の文を書く。
+
 ## 並列のセッション
 - worktree ごとにスロット（target のコンテナ、ポート、DB）が自動で割り当たる。worktree で作業を始めたら最初に `scripts/slot.sh up`、終わったら `scripts/slot.sh down`。
 - legacy は1つを共有する。`capture-golden.sh` はロックを取って直列に動く。
