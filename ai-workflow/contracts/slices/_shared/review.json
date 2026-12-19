@@ -7,7 +7,7 @@
       "where": "app/Support/ApiQuery.php:1",
       "what": "app/Support/ は Laravel 標準でもガイドラインの例外でもないので、app/UseCases/Shared/ に移して名前空間・呼び出し元・contracts/slices/_shared/slice.json の mutate を更新する。",
       "action": "fix",
-      "status": "open",
+      "status": "fixed",
       "note": ""
     },
     {
@@ -16,7 +16,7 @@
       "where": "app/Services/UserAccountService.php:1",
       "what": "app/Services/ は Laravel 標準でもガイドラインの例外でもないので、app/UseCases/Shared/ に移して名前空間・呼び出し元・contracts/slices/_shared/slice.json の mutate を更新する。",
       "action": "fix",
-      "status": "open",
+      "status": "fixed",
       "note": ""
     },
     {
@@ -25,7 +25,7 @@
       "where": "app/Models/UserSetting.php:1",
       "what": "password、google_token、caldav_password が hidden に指定されておらずシリアライズ時に秘密情報が漏れる恐れがあるため、#[Hidden(['password', 'google_token', 'caldav_password'])]（または $hidden）を付与する。",
       "action": "fix",
-      "status": "open",
+      "status": "fixed",
       "note": ""
     },
     {
@@ -34,7 +34,7 @@
       "where": "app/Models/User.php:37,42,47",
       "what": "userSettings()・services()・managedProviders() の戻り値にジェネリクス型注釈がなく、UserAccountService.php:409 の encodeStaffSettings() 呼び出しで Model が渡る型不一致（argument.type）の原因にもなっているため @return 注釈を追加する。",
       "action": "fix",
-      "status": "open",
+      "status": "fixed",
       "note": ""
     },
     {
@@ -43,7 +43,7 @@
       "where": "app/Models/UserSetting.php:46",
       "what": "user() の戻り値 BelongsTo にジェネリクス型注釈（@return BelongsTo<User, $this>）がないため追加する。",
       "action": "fix",
-      "status": "open",
+      "status": "fixed",
       "note": ""
     },
     {
@@ -52,7 +52,7 @@
       "where": "app/Support/ApiQuery.php:16",
       "what": "apply() の引数 Builder と戻り値 Collection に @template TModel of Model を使ったジェネリクス型注釈（Builder<TModel>、Collection<int, TModel>）がないため追加する。",
       "action": "fix",
-      "status": "open",
+      "status": "fixed",
       "note": ""
     },
     {
@@ -61,7 +61,7 @@
       "where": "app/Services/UserAccountService.php:315,319,320",
       "what": "encodeStaffSettings() で NOT NULL かつ cast 済みの caldav_sync（bool）・sync_future_days（int）・sync_past_days（int）に対し常に真となる !== null 比較をしているため不要な三項演算を除く。",
       "action": "fix",
-      "status": "open",
+      "status": "fixed",
       "note": ""
     },
     {
@@ -70,7 +70,7 @@
       "where": "app/Services/UserAccountService.php:361,362,370,373,377,378,380",
       "what": "staffSettingsDefaults() で ?? の左辺に不要な nullsafe 演算子 ?-> を7か所使っているため -> に直す。",
       "action": "fix",
-      "status": "open",
+      "status": "fixed",
       "note": ""
     },
     {
@@ -79,7 +79,7 @@
       "where": "app/Services/UserAccountService.php:56-413",
       "what": "decodeUserFields・decodeSettings・validate*・persistSettings・*Defaults*・encode* がすべて素の array<string, mixed> でデータを受け渡しているため、DTO または厳密な配列型シェイプで型を明確にし、decodeUserFields() の first_name/last_name や validateStaff() の email を文字列連結する前の is_string() 確認も行う。",
       "action": "fix",
-      "status": "open",
+      "status": "fixed",
       "note": ""
     },
     {
@@ -88,7 +88,7 @@
       "where": "app/Services/UserAccountService.php:226-239",
       "what": "persistSettings() が password と username の両方を更新するときに $user->save() を2回に分けて発行しており users と user_settings の更新もトランザクションで囲っていないため、users の更新を1回にまとめ DB::transaction() で実行する。",
       "action": "fix",
-      "status": "open",
+      "status": "fixed",
       "note": ""
     }
   ],

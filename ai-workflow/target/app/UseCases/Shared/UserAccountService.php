@@ -1,12 +1,187 @@
 <?php
 
-namespace App\Services;
+namespace App\UseCases\Shared;
 
 use App\Models\Setting;
 use App\Models\User;
 use App\Models\UserSetting;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
+/**
+ * @phpstan-type UserFields array{
+ *     name?: string,
+ *     role?: string,
+ *     password?: string,
+ *     first_name?: mixed,
+ *     last_name?: mixed,
+ *     email?: mixed,
+ *     mobile_number?: mixed,
+ *     phone_number?: mixed,
+ *     address?: mixed,
+ *     city?: mixed,
+ *     state?: mixed,
+ *     zip_code?: mixed,
+ *     notes?: mixed,
+ *     timezone?: mixed,
+ *     language?: mixed,
+ *     is_private?: mixed,
+ *     ldap_dn?: mixed,
+ *     custom_field_1?: mixed,
+ *     custom_field_2?: mixed,
+ *     custom_field_3?: mixed,
+ *     custom_field_4?: mixed,
+ *     custom_field_5?: mixed,
+ * }
+ * @phpstan-type DecodedUserFields array{
+ *     name: string,
+ *     is_private: bool,
+ *     role?: string,
+ *     password?: string,
+ *     first_name?: mixed,
+ *     last_name?: mixed,
+ *     email?: mixed,
+ *     mobile_number?: mixed,
+ *     phone_number?: mixed,
+ *     address?: mixed,
+ *     city?: mixed,
+ *     state?: mixed,
+ *     zip_code?: mixed,
+ *     notes?: mixed,
+ *     timezone?: mixed,
+ *     language?: mixed,
+ *     ldap_dn?: mixed,
+ *     custom_field_1?: mixed,
+ *     custom_field_2?: mixed,
+ *     custom_field_3?: mixed,
+ *     custom_field_4?: mixed,
+ *     custom_field_5?: mixed,
+ * }
+ * @phpstan-type UserModelDefaults array{
+ *     first_name: ?string,
+ *     last_name: ?string,
+ *     email: string,
+ *     mobile_number: ?string,
+ *     phone_number: ?string,
+ *     address: ?string,
+ *     city: ?string,
+ *     state: ?string,
+ *     zip_code: ?string,
+ *     notes: ?string,
+ *     timezone: string,
+ *     language: string,
+ *     is_private: bool,
+ *     ldap_dn: ?string,
+ *     custom_field_1: ?string,
+ *     custom_field_2: ?string,
+ *     custom_field_3: ?string,
+ *     custom_field_4: ?string,
+ *     custom_field_5: ?string,
+ * }
+ * @phpstan-type StaffSettings array{
+ *     username?: mixed,
+ *     password?: mixed,
+ *     calendar_view?: mixed,
+ *     notifications?: bool,
+ *     google_sync?: bool,
+ *     google_token?: mixed,
+ *     google_calendar?: mixed,
+ *     caldav_sync?: bool,
+ *     caldav_url?: mixed,
+ *     caldav_username?: mixed,
+ *     caldav_password?: mixed,
+ *     sync_future_days?: mixed,
+ *     sync_past_days?: mixed,
+ *     working_plan?: mixed,
+ *     working_plan_exceptions?: mixed,
+ * }
+ * @phpstan-type StaffSettingsDefaults array{
+ *     username: ?string,
+ *     notifications: bool,
+ *     calendar_view: string,
+ *     google_sync?: bool,
+ *     google_token?: ?string,
+ *     google_calendar?: ?string,
+ *     caldav_sync?: bool,
+ *     caldav_url?: ?string,
+ *     caldav_username?: ?string,
+ *     caldav_password?: ?string,
+ *     sync_past_days?: int,
+ *     sync_future_days?: int,
+ *     working_plan?: ?string,
+ *     working_plan_exceptions?: string,
+ * }
+ * @phpstan-type EncodedStaffBase array{
+ *     id: int,
+ *     firstName: ?string,
+ *     lastName: ?string,
+ *     email: string,
+ *     mobile: ?string,
+ *     phone: ?string,
+ *     address: ?string,
+ *     city: ?string,
+ *     state: ?string,
+ *     zip: ?string,
+ *     notes: ?string,
+ *     timezone: string,
+ *     language: string,
+ *     ldapDn: ?string,
+ * }
+ * @phpstan-type EncodedCustomer array{
+ *     id: int,
+ *     firstName: ?string,
+ *     lastName: ?string,
+ *     email: string,
+ *     phone: ?string,
+ *     address: ?string,
+ *     city: ?string,
+ *     zip: ?string,
+ *     notes: ?string,
+ *     timezone: string,
+ *     language: string,
+ *     customField1: ?string,
+ *     customField2: ?string,
+ *     customField3: ?string,
+ *     customField4: ?string,
+ *     customField5: ?string,
+ *     ldapDn: ?string,
+ * }
+ * @phpstan-type EncodedStaffSettings array{
+ *     username: ?string,
+ *     notifications: bool,
+ *     calendarView: string,
+ *     googleSync?: ?bool,
+ *     googleToken?: ?string,
+ *     googleCalendar?: ?string,
+ *     caldavSync?: bool,
+ *     caldavUrl?: ?string,
+ *     caldavUsername?: ?string,
+ *     caldavPassword?: ?string,
+ *     syncFutureDays?: int,
+ *     syncPastDays?: int,
+ *     workingPlan?: mixed,
+ *     workingPlanExceptions?: mixed,
+ * }
+ * @phpstan-type EncodedProvider array{
+ *     id: int,
+ *     firstName: ?string,
+ *     lastName: ?string,
+ *     email: string,
+ *     mobile: ?string,
+ *     phone: ?string,
+ *     address: ?string,
+ *     city: ?string,
+ *     state: ?string,
+ *     zip: ?string,
+ *     notes: ?string,
+ *     isPrivate: bool,
+ *     ldapDn: ?string,
+ *     timezone: string,
+ *     language: string,
+ *     services: list<int>,
+ *     settings?: EncodedStaffSettings,
+ * }
+ */
 class UserAccountService
 {
     public const int MIN_PASSWORD_LENGTH = 7;
@@ -35,7 +210,7 @@ class UserAccountService
     ];
 
     /**
-     * @return array<int, string>
+     * @return list<string>
      */
     public function searchableColumns(bool $includeStateAndMobile = true): array
     {
@@ -50,8 +225,8 @@ class UserAccountService
 
     /**
      * @param  array<string, mixed>  $data
-     * @param  array<string, mixed>  $defaults
-     * @return array<string, mixed>
+     * @param  UserFields  $defaults
+     * @return DecodedUserFields
      */
     public function decodeUserFields(array $data, array $defaults): array
     {
@@ -84,8 +259,8 @@ class UserAccountService
             }
         }
 
-        $first = $result['first_name'] ?? '';
-        $last = $result['last_name'] ?? '';
+        $first = is_string($result['first_name'] ?? null) ? $result['first_name'] : '';
+        $last = is_string($result['last_name'] ?? null) ? $result['last_name'] : '';
         $result['name'] = trim($first . ' ' . $last) ?: 'User';
         $result['is_private'] = (bool) ($result['is_private'] ?? false);
 
@@ -94,8 +269,8 @@ class UserAccountService
 
     /**
      * @param  array<string, mixed>  $data
-     * @param  array<string, mixed>  $defaults
-     * @return array<string, mixed>
+     * @param  StaffSettings  $defaults
+     * @return StaffSettings
      */
     public function decodeSettings(array $data, array $defaults): array
     {
@@ -136,7 +311,7 @@ class UserAccountService
     }
 
     /**
-     * @param  array<string, mixed>  $fields
+     * @param  UserFields  $fields
      */
     public function validateCustomer(array $fields, ?int $ignoreId = null): ?string
     {
@@ -175,8 +350,8 @@ class UserAccountService
     }
 
     /**
-     * @param  array<string, mixed>  $fields
-     * @param  array<string, mixed>  $settings
+     * @param  UserFields  $fields
+     * @param  StaffSettings  $settings
      */
     public function validateStaff(array $fields, array $settings, string $role, ?int $ignoreId = null): ?string
     {
@@ -184,8 +359,13 @@ class UserAccountService
             return 'Not all required fields are provided.';
         }
 
-        if (! filter_var($fields['email'], FILTER_VALIDATE_EMAIL)) {
-            return 'Invalid email address provided: ' . $fields['email'];
+        $email = $fields['email'];
+        if (! is_string($email)) {
+            return 'Invalid email address provided: ';
+        }
+
+        if (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return 'Invalid email address provided: ' . $email;
         }
 
         $username = $settings['username'] ?? null;
@@ -213,7 +393,7 @@ class UserAccountService
             return 'The provided calendar view is invalid: ' . $calendarView;
         }
 
-        if ($this->emailInUse($fields['email'], $role, $ignoreId)) {
+        if ($this->emailInUse($email, $role, $ignoreId)) {
             return 'The provided email address is already in use, please use a different one.';
         }
 
@@ -221,31 +401,39 @@ class UserAccountService
     }
 
     /**
-     * @param  array<string, mixed>  $settings
+     * @param  StaffSettings  $settings
      */
     public function persistSettings(User $user, array $settings): void
     {
         $payload = $settings;
-        if (! empty($payload['password'])) {
-            $hashed = Hash::make((string) $payload['password']);
+        $userUpdates = [];
+
+        if (! empty($payload['password']) && is_string($payload['password'])) {
+            $hashed = Hash::make($payload['password']);
             $payload['password'] = $hashed;
-            $user->forceFill(['password' => $hashed])->save();
+            $userUpdates['password'] = $hashed;
         } else {
             unset($payload['password']);
         }
 
         if (array_key_exists('username', $payload)) {
-            $user->forceFill(['username' => $payload['username']])->save();
+            $userUpdates['username'] = $payload['username'];
         }
 
-        UserSetting::query()->updateOrCreate(
-            ['user_id' => $user->id],
-            $payload,
-        );
+        DB::transaction(function () use ($user, $userUpdates, $payload): void {
+            if ($userUpdates !== []) {
+                $user->forceFill($userUpdates)->save();
+            }
+
+            UserSetting::query()->updateOrCreate(
+                ['user_id' => $user->id],
+                $payload,
+            );
+        });
     }
 
     /**
-     * @return array<string, mixed>
+     * @return EncodedStaffBase
      */
     public function encodeStaffBase(User $user): array
     {
@@ -268,7 +456,7 @@ class UserAccountService
     }
 
     /**
-     * @return array<string, mixed>
+     * @return EncodedCustomer
      */
     public function encodeCustomer(User $user): array
     {
@@ -294,7 +482,7 @@ class UserAccountService
     }
 
     /**
-     * @return array<string, mixed>
+     * @return EncodedStaffSettings
      */
     public function encodeStaffSettings(UserSetting $s, bool $providerExtras = false): array
     {
@@ -312,19 +500,19 @@ class UserAccountService
             'googleSync' => $s->google_sync !== null ? (bool) $s->google_sync : null,
             'googleToken' => $s->google_token,
             'googleCalendar' => $s->google_calendar,
-            'caldavSync' => $s->caldav_sync !== null ? (bool) $s->caldav_sync : null,
+            'caldavSync' => $s->caldav_sync,
             'caldavUrl' => $s->caldav_url,
             'caldavUsername' => $s->caldav_username,
             'caldavPassword' => $s->caldav_password,
-            'syncFutureDays' => $s->sync_future_days !== null ? (int) $s->sync_future_days : null,
-            'syncPastDays' => $s->sync_past_days !== null ? (int) $s->sync_past_days : null,
+            'syncFutureDays' => $s->sync_future_days,
+            'syncPastDays' => $s->sync_past_days,
             'workingPlan' => $s->working_plan ? json_decode($s->working_plan, true) : null,
             'workingPlanExceptions' => $s->working_plan_exceptions ? json_decode($s->working_plan_exceptions, true) : null,
         ]);
     }
 
     /**
-     * @return array<string, mixed>
+     * @return UserModelDefaults
      */
     public function userDefaultsFromModel(User $user): array
     {
@@ -352,14 +540,14 @@ class UserAccountService
     }
 
     /**
-     * @return array<string, mixed>
+     * @return StaffSettingsDefaults
      */
     public function staffSettingsDefaults(?UserSetting $s, bool $isProvider = false): array
     {
         $base = [
             'username' => $s?->username,
-            'notifications' => $s?->notifications ?? true,
-            'calendar_view' => $s?->calendar_view ?? 'default',
+            'notifications' => $s->notifications ?? true,
+            'calendar_view' => $s->calendar_view ?? 'default',
         ];
 
         if (! $isProvider) {
@@ -367,22 +555,22 @@ class UserAccountService
         }
 
         return array_merge($base, [
-            'google_sync' => $s?->google_sync ?? false,
+            'google_sync' => $s->google_sync ?? false,
             'google_token' => $s?->google_token,
             'google_calendar' => $s?->google_calendar,
-            'caldav_sync' => $s?->caldav_sync ?? false,
+            'caldav_sync' => $s->caldav_sync ?? false,
             'caldav_url' => $s?->caldav_url,
             'caldav_username' => $s?->caldav_username,
             'caldav_password' => $s?->caldav_password,
-            'sync_past_days' => $s?->sync_past_days ?? 30,
-            'sync_future_days' => $s?->sync_future_days ?? 90,
+            'sync_past_days' => $s->sync_past_days ?? 30,
+            'sync_future_days' => $s->sync_future_days ?? 90,
             'working_plan' => $s?->working_plan,
-            'working_plan_exceptions' => $s?->working_plan_exceptions ?? '{}',
+            'working_plan_exceptions' => $s->working_plan_exceptions ?? '{}',
         ]);
     }
 
     /**
-     * @return array<string, mixed>
+     * @return EncodedProvider
      */
     public function encodeProvider(User $user): array
     {

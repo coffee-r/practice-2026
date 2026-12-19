@@ -1,17 +1,22 @@
 <?php
 
-namespace App\Support;
+namespace App\UseCases\Shared;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class ApiQuery
 {
     /**
+     * @template TModel of Model
+     *
+     * @param  Builder<TModel>  $query
      * @param  array<int, string>  $searchableColumns
      * @param  array<string, string>  $sortableFieldMap
+     * @return Collection<int, TModel>
      */
     public static function apply(
         Builder $query,

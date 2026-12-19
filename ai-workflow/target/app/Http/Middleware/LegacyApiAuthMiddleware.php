@@ -4,7 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\Setting;
 use App\Models\User;
-use App\Support\ApiQuery;
+use App\UseCases\Shared\ApiQuery;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;

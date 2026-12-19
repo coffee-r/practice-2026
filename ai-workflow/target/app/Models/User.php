@@ -34,16 +34,25 @@ class User extends Authenticatable
         ];
     }
 
+    /**
+     * @return HasOne<UserSetting, $this>
+     */
     public function userSettings(): HasOne
     {
         return $this->hasOne(UserSetting::class, 'user_id');
     }
 
+    /**
+     * @return BelongsToMany<Service, $this>
+     */
     public function services(): BelongsToMany
     {
         return $this->belongsToMany(Service::class, 'services_providers', 'user_id', 'service_id');
     }
 
+    /**
+     * @return BelongsToMany<User, $this>
+     */
     public function managedProviders(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'secretaries_providers', 'secretary_id', 'provider_id');

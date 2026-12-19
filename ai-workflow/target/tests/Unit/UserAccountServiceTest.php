@@ -6,8 +6,9 @@ use App\Models\Service;
 use App\Models\Setting;
 use App\Models\User;
 use App\Models\UserSetting;
-use App\Services\UserAccountService;
+use App\UseCases\Shared\UserAccountService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
@@ -96,6 +97,7 @@ class UserAccountServiceTest extends TestCase
 
         $this->assertSame(true, $this->svc->decodeUserFields([], ['is_private' => 1])['is_private']);
         $this->assertSame(false, $this->svc->decodeUserFields(['isPrivate' => 0], ['is_private' => true])['is_private']);
+        $this->assertSame('User', $this->svc->decodeUserFields(['firstName' => ['bad'], 'lastName' => 123], [])['name']);
     }
 
     // ---- decodeSettings ----
@@ -205,6 +207,10 @@ class UserAccountServiceTest extends TestCase
             'Invalid email address provided: bad',
             $this->svc->validateStaff([...$ok, 'email' => 'bad'], $settings, 'provider'),
         );
+        $this->assertSame(
+            'Invalid email address provided: ',
+            $this->svc->validateStaff([...$ok, 'email' => ['bad']], $settings, 'provider'),
+        );
     }
 
     public function test_validate_staff_username_uniqueness(): void
@@ -284,6 +290,32 @@ class UserAccountServiceTest extends TestCase
         $this->assertTrue(Hash::check('newpass1', $user->password));
         $this->assertTrue(Hash::check('newpass1', $setting->password));
         $this->assertSame($user->password, $setting->password);
+    }
+
+    public function test_persist_settings_updates_users_once_and_hides_secrets_on_model(): void
+    {
+        $user = $this->makeUser('provider', 'p@x.org', ['username' => 'before']);
+
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        $this->svc->persistSettings($user, [
+            'username' => 'after',
+            'password' => 'newpass1',
+            'google_token' => 'secret-token',
+            'caldav_password' => 'secret-caldav',
+        ]);
+        $userUpdates = array_filter(
+            DB::getQueryLog(),
+            fn (array $q) => str_starts_with(strtolower($q['query']), 'update "users"'),
+        );
+        DB::disableQueryLog();
+
+        $this->assertCount(1, $userUpdates);
+
+        $serialized = UserSetting::query()->find($user->id)->toArray();
+        $this->assertArrayNotHasKey('password', $serialized);
+        $this->assertArrayNotHasKey('google_token', $serialized);
+        $this->assertArrayNotHasKey('caldav_password', $serialized);
     }
 
     public function test_persist_settings_without_password_or_username_keeps_existing(): void
