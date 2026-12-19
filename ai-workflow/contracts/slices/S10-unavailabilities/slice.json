@@ -115,9 +115,9 @@
   ],
   "rules_version": "7b526c7ea11f",
   "rules_impact": {
-    "version": "983312971d52",
-    "rule": "その他 > 「WebAPIのエラーレスポンスは、RFC 9457に従う」の削除 / 既存バグの扱い（セキュリティ違反または現行500の4xx化・漏れ止め以外は申し送り）",
-    "todo": "ApiQuery::error/notFound の RFC 9457 と divergences.json（DIV-S10-02〜04）・テストの detail 検証を Laravel 既定のエラー形式へ合わせる。また DIV-S10-01（SELECT * 列衝突の修正、人間承認記録なし）を新しい既存バグの扱いに照らして見直す。あわせて book_datetime の date() を Carbon に寄せる。",
-    "where": "target/app/Http/Controllers/Api/V1/UnavailabilityController.php:48,58,71,83,99,111; contracts/slices/S10-unavailabilities/divergences.json:2; target/tests/Feature/UnavailabilitiesApiTest.php:96"
+    "version": "4ceb685ab6f3",
+    "rule": "レガシーリプレイスメント留意 > 既存バグの扱い（セキュリティ違反・現行500の4xx化や漏れ止め・検査書き間違いの4xx化以外は申し送り） / ゴールデンマスターテスト > 「今」の固定（Carbon で読む）",
+    "todo": "DIV-S10-01（SELECT * 列衝突の 200→200 修正、人間承認記録なし）を新しい既存バグの扱いに従い proposed に戻して申し送る。あわせて store() の book_datetime の date() を Carbon::now() に寄せる（RFC 9457 対応は解消済み）。",
+    "where": "target/app/Http/Controllers/Api/V1/UnavailabilityController.php:58; contracts/slices/S10-unavailabilities/divergences.json:2"
   }
 }

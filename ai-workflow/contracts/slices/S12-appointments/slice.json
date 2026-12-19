@@ -112,9 +112,9 @@
   ],
   "rules_version": "7b526c7ea11f",
   "rules_impact": {
-    "version": "983312971d52",
-    "rule": "その他 > 「WebAPIのエラーレスポンスは、RFC 9457に従う」の削除",
-    "todo": "ApiQuery::error/notFound の RFC 9457（application/problem+json）と divergences.json（DIV-S12-01〜02）・テストの detail 検証を Laravel 既定のエラー形式へ合わせる。あわせて book_datetime の date() を Carbon に寄せる。",
-    "where": "target/app/Http/Controllers/Api/V1/AppointmentController.php:93,114,132,144,165,177; contracts/slices/S12-appointments/divergences.json:2; target/tests/Feature/AppointmentsApiTest.php:256"
+    "version": "4ceb685ab6f3",
+    "rule": "レガシーリプレイスメント留意 > ゴールデンマスターテスト > 「今」はコンテナでシステム時刻を1つの日時に固定して採取する（contracts/clock.env）",
+    "todo": "store() の book_datetime で date('Y-m-d H:i:s') を使っているため Carbon の時刻固定が効かない。Carbon::now()->format('Y-m-d H:i:s') に変える（RFC 9457 対応は解消済み）。",
+    "where": "target/app/Http/Controllers/Api/V1/AppointmentController.php:114"
   }
 }
