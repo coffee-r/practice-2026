@@ -18,10 +18,14 @@
     "decision": "approved",
     "reason": "A wrong method is a client error, not a server error; Laravel routing gives 405 without hand-written checks (DEV_GUIDELINE: use Laravel's standard way).",
     "target_expected": {
-      "status": 500
+      "status": 405,
+      "body_contains": {
+        "success": false
+      }
     },
     "decided_at": "2026-12-19",
-    "decision_note": "メソッド違いは Laravel 標準の 405"
+    "decision_note": "メソッド違いは Laravel 標準の 405",
+    "reflected_at": "2026-12-19"
   },
   "DIV-S16-03": {
     "scenario": "search_post_without_csrf_403",

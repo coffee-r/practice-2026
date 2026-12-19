@@ -12,8 +12,8 @@
     "Service_categories.php",
     "Service_categories_model.php"
   ],
-  "tests": [],
-  "mutate": [],
+  "tests": ["tests/Feature/BackendServiceCategoriesTest.php"],
+  "mutate": ["app/Http/Controllers/ServiceCategoryController.php"],
   "scenarios": [
     {
       "name": "find_guest_403",
