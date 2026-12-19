@@ -290,3 +290,10 @@ fsync、synchronous_commit、full_page_writes をすべて off にして比べ�
   - 通らない道: 主ツリーで直接コミットしたもの（人間、/decide の記録、人間が手元で流したセッション）はこの仕組みを通らない。止めるのは worker の取り込みだけ。
   - 確かめたこと（別の clone、偽の worker のコミット）: 保護ファイルだけのコミットは提案だけになる。混ぜたコミットは保護ファイルを除いて取り込まれ、提案が残る。2回目の integrate は何もしない。主ツリーの DEV_GUIDELINE に書きかけがあっても取り込みは進み、書きかけは残る（そのファイルの提案の a は止まる）。a で取り込まれ、b で消え、却下と同じ変更は捨てられる。新しいファイル（docs/reference/x.md）の提案を a で取り込める。残りが衝突すると捨てて提案は残し、主ツリーは元のまま。提案が主ツリーと衝突すると a は止まり、主ツリーは元のまま。decide --policy の番号は protected を数えない（POL-003）。
   - 未確認: 本物のループ（docker と claude -p）での1周。dump のマウントは compose の形だけ見た（コンテナは作っていない）。
+
+- 2026-12-19 docs を1階層に、申し送りを docs へ（人間の希望: よく見るものは1階層、申し送りは tasks でなく docs 側）:
+  - docs/ の直下に、よく開く `DEV_GUIDELINE.md`（基準。保護ファイル）と `WORKFLOW.md`（全体の流れ）を出した。docs/standards/ は DEV_GUIDELINE だけだったので消した。`docs/design/` にはたまに読む検討と記録（REDESIGN、ORACLE）、`docs/reference/` には人間が渡す参照資料を残した。
+  - 保護の一覧は `docs/standards/` を `docs/DEV_GUIDELINE.md` に置き換えた。docs/ の直下は保護と非保護が混ざるので、基準の資料を増やすときは policies.json の protected に1つずつ足す。
+  - 申し送り（AI から人間への問い）は `tasks/inbox/` から `docs/handoff/` へ。形は `docs/handoff/TEMPLATE.md`。問いとして数えるのは `YYYY-MM-DD-` で始まるファイルだけ（`ea.handoff_files()`）。tasks/ は空になったので消した。tasks.py は handoff.py に。docs/handoff/ は保護ファイルではない。
+  - 確かめたこと（別の clone）: status と inbox.sh に申し送りが出る（TEMPLATE は出ない）。1件置くと判断待ちに出て、decide.sh で答えると `answer-` の仕事として導かれる（todo の git rm の先も docs/handoff）。worker が DEV_GUIDELINE と申し送りを同じコミットで変えると、integrate は DEV_GUIDELINE だけを PROP として止め、申し送りは取り込む。ループの問いのコミットは docs/handoff の新しいファイルを拾う。
+  - 未確認: finish のコミット（docker の検証が要る。パスの一覧を docs/handoff に変えただけ）。
