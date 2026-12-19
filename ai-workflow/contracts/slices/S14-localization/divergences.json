@@ -19,10 +19,12 @@
     "scenario": "get_method_not_allowed",
     "legacy_behavior": "GET /localization/change_language: method('post') throws RuntimeException, so HTTP 500 {success: false, message: 'Method not allowed. Expected post, got get.'}.",
     "target_behavior": "Return HTTP 405 Method Not Allowed (Allow: POST). Body format follows the decision on the error format for this endpoint.",
-    "decision": "proposed",
+    "decision": "approved",
     "reason": "A wrong HTTP method is a client error, not a server error. Laravel routing returns 405 for a POST-only route by default.",
     "target_expected": {
       "status": 405
-    }
+    },
+    "decided_at": "2026-12-19",
+    "decision_note": "メソッド違いは Laravel 標準の 405"
   }
 }
