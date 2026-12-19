@@ -25,7 +25,8 @@
   EA_ITEM_TIMEOUT   1件の上限（秒、既定 1800）。超えたらセッションを止め、WIP にする
   EA_IDLE_SECONDS   仕事がないときに次を見るまでの間（既定 120）
   CLAUDE_BIN        claude の代わりに使うコマンド（テスト用）
-  CLAUDE_SETTINGS   claude -p に --settings で渡す設定（権限）。例: scripts/loop-settings.example.json
+  CLAUDE_SETTINGS   claude -p に --settings で足す設定（任意）。権限は .claude/settings.json（worker の作業ツリーにも入る）。
+                    ループにだけ足したい許可があるときに使う
   CLAUDE_ARGS       claude -p に渡す追加の引数（空白で区切る）
 """
 

@@ -75,7 +75,7 @@ AI の仕事はファイルにしない。`next` が契約と検証の結果か�
   - 同時に2つは動かない（2つ目はすぐ終わる）。ログは var/reports/refresh/<日付>/。`EA_NOTIFY_CMD` に結果の1行を渡せる。
 - cron は PATH が短いので、登録するときは先頭で PATH（claude と docker のあるディレクトリ）を書く。
 
-ループの環境変数: `EA_WORKERS`（数）、`EA_ITEM_TIMEOUT`（1件の上限、既定 1800秒）、`EA_IDLE_SECONDS`、`CLAUDE_SETTINGS`（権限。`scripts/loop-settings.example.json` を写し、何を許すかは利用者が決める）、`CLAUDE_ARGS`。
+ループの環境変数: `EA_WORKERS`（数）、`EA_ITEM_TIMEOUT`（1件の上限、既定 1800秒）、`EA_IDLE_SECONDS`、`CLAUDE_SETTINGS`（任意。ループにだけ足す設定。権限は `.claude/settings.json` で、対話のセッションとループで同じ）、`CLAUDE_ARGS`。
 
 ## スライスの工程
 

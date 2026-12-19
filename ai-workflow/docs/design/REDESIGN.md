@@ -432,3 +432,4 @@ fsync、synchronous_commit、full_page_writes をすべて off にして比べ�
 - board は6工程と右端（判断待ち / 中断）だけにした。既定は端末で揃えて見る形、`--tsv` で Excel に貼れる形。
 
 実測（このリポジトリ）: refresh の初回（照合17、lint 14）43秒。lint 1スライス約2秒。S08 の変異の全体 11秒（48変異体）。S11 の生き残り6件の流し直し 7秒。
+- ループの権限（2026-12-19、人間の判断）: `scripts/loop-settings.example.json` を写して `CLAUDE_SETTINGS` で渡すのをやめ、許可を `.claude/settings.json` に移した。対話のセッションとループで権限を分ける理由がなかった（中身は聞かれる回数が減るだけのもの、push は拒否）。例のファイルは消し、保護の一覧からも外した。`CLAUDE_SETTINGS` はループにだけ足したいとき用に残す（--settings はプロジェクトの設定に足し合わされる）。

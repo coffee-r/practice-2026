@@ -19,7 +19,7 @@ description: 人間が移行を動かす、止める、様子を見る、AI に�
 - 「AI がいま何をしているか」は status のループの行（worker ごとの仕事）。ログは var/loop/。
 
 ### ループを動かす、止める
-- 動かす: `scripts/migrate.sh start --workers N`。N を聞かれなければ 2。権限の設定（`CLAUDE_SETTINGS`）がなければ、`scripts/loop-settings.example.json` を写すか聞く。何を許すかは人間が決める。写すかどうかを AI が決めない。
+- 動かす: `scripts/migrate.sh start --workers N`。N を聞かれなければ 2。権限は `.claude/settings.json`（対話のセッションとループで同じ。保護ファイルなので、何を許すかは人間が決める）。ループにだけ足したい許可があれば `CLAUDE_SETTINGS` で渡す。
 - 止める: `scripts/migrate.sh stop`。作業中の変更は WIP として次に渡ると伝える。
 - 定時に動かしたい、夜間に変異を流したい: 流すコマンドは `scripts/migrate.sh start` と `scripts/migrate.sh mutate --stale --until HH:MM`（`docs/SCRIPTS.md` の「夜間」）。cron などへの登録は人間がする（その人の端末の設定なので、AI は書かない）。
 
