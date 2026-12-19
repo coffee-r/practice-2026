@@ -1,6 +1,16 @@
 {
-  "impl_hash": "67fd7c6f08c6c2d3",
-  "findings": [],
-  "commit": "afc058dcfda8da011b61daf55b52390a9d51f6ee",
-  "reviewed_at": "2026-12-19"
+  "impl_hash": "1ec833c49f4fa2da",
+  "findings": [
+    {
+      "id": "R1",
+      "rule": "AGENTS.md AI が決めてよい範囲: 出力を変えるものは divergences.json に approved で記録する",
+      "where": "app/UseCases/Shared/ApiQuery.php:89",
+      "what": "stringQuery() で配列の q / sort / fields を 400 で弾く変更は ApiQuery を使う全 API スライス（S02〜S12 の index と show）の出力を現行の 500 から 400 に変えるが、approved の記録とシナリオがあるのは S01 だけで、ほかのスライスでは記録なしに出力が変わっている（現行は libraries/Api.php の request_keyword の ?string 型と request_order_by / request_fields の explode で全スライス共通に 500 なので、DEV_GUIDELINE 既存バグの扱いの範囲内）。",
+      "action": "fix",
+      "status": "open",
+      "note": "直し方: 影響するスライスごとに divergences.json へ approved（rule は DEV_GUIDELINE レガシーリプレイスメント留意 > 既存バグの扱い）と list_invalid_query_array などのシナリオを足す。複数スライスに触るので、ほかのスライスの仕事と並行しない。"
+    }
+  ],
+  "commit": "9e09106ff414dc3961815c39b682ea5f8085cc09",
+  "reviewed_at": "2026-12-20"
 }
