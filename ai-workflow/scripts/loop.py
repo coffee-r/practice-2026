@@ -380,6 +380,8 @@ class Loop:
                 self.procs[i] = p
             st = read_json(STATE / "loop" / f"w{i}.json", {})
             st["pid"] = p.pid
+            st["log"] = str(logf.relative_to(ROOT))  # status がログの場所を出す
+            st["model"] = " ".join(cmd[cmd.index("--model") + 1:cmd.index("--model") + 4:2]) if "--model" in cmd else ""
             write_json(STATE / "loop" / f"w{i}.json", st)
             try:
                 rc = p.wait(timeout=timeout)

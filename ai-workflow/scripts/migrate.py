@@ -126,22 +126,50 @@ def inbox_questions():
     return out
 
 
+def session_log(worker: str, key: str) -> str:
+    """worker のいまの仕事のセッションのログ（var/loop/sessions/ で、名前に worker と仕事が入った最新のもの）。"""
+    logs = sorted((ROOT / "var" / "loop" / "sessions").glob(f"*-{worker}-{key.replace('/', '__')}.log"))
+    return str(logs[-1].relative_to(ROOT)) if logs else ""
+
+
 def status(args):
     pending, unreflected, rows, questions = collect()
     state = shared_state_dir()
     pid_file = state / "loop.pid"
     pid = pid_file.read_text().strip() if pid_file.exists() else ""
-    if pid and pid_alive(pid):
-        ws = []
+    running = bool(pid and pid_alive(pid))
+    working = set()
+    if running:
+        print(f"ループ: 動作中（pid {pid}）。ループのログ: var/loop/loop.log")
         for f in sorted((state / "loop").glob("w*.json")):
             try:
                 w = json.loads(f.read_text())
             except (OSError, ValueError):
                 continue
-            ws.append(f"{f.stem} {w.get('item') + ' ' + ago(w['at']) + 'から' if w.get('state') == 'working' else '待機'}")
-        print(f"ループ: 動作中（pid {pid}）" + (f": {'、'.join(ws)}" if ws else ""))
+            if w.get("state") != "working":
+                print(f"  {f.stem}: 待機（取れる仕事がない。{ago(w['at'])}から）")
+                continue
+            working.add(w.get("item"))
+            log = w.get("log") or session_log(f.stem, w.get("item", ""))
+            model = f"、{w['model']}" if w.get("model") else ""
+            print(f"  {f.stem}: 着手中 {w.get('item')}（{datetime.fromtimestamp(w['at']):%H:%M} から{model}）")
+            print(f"      ログ: {log or '（まだない）'}")
     else:
-        print("ループ: 停止中" + ("（前のループが落ちた。scripts/migrate.sh stop で後片付けしてから start）" if pid else ""))
+        print("ループ: 停止中" + ("（前のループが落ちた。scripts/migrate.sh stop で後片付けしてから start）" if pid else "")
+              + "。ループのログ: var/loop/loop.log")
+    claims = sorted(p.name.replace("__", "/", 1) for p in (state / "claims").glob("*")) if (state / "claims").exists() else []
+    outside = [c for c in claims if c not in working and claim_alive(c)]
+    if outside:
+        print(f"  着手中（ループの外のセッション）: {', '.join(outside)}")
+    upcoming = [i for i in work_items() if not claim_alive(i["key"]) and run_spec(i, attempts(i["key"]) + 1)]
+    if upcoming:
+        busy = {c.split("/")[0] for c in claims}
+        print("着手予定" + ("（next が取る順）" if running else "（ループを動かすとこの順で取る）") + ":")
+        for n, i in enumerate(upcoming[:5], 1):
+            wait = "（同じスライスの仕事が終わってから）" if i["slice"] in busy else ""
+            print(f"  {n}. {i['key']}  {i['title']}{wait}")
+        if len(upcoming) > 5:
+            print(f"  …ほか {len(upcoming) - 5} 件")
     try:
         pause = json.loads((state / "loop" / "pause.json").read_text())
         if pause.get("until", 0) > time.time():
@@ -194,9 +222,6 @@ def status(args):
     except (OSError, ValueError):
         pass
 
-    claims = sorted(p.name for p in (state / "claims").glob("*")) if (state / "claims").exists() else []
-    if claims:
-        print(f"着手中: {', '.join(claims)}")
     prot = list(proposals.protected())
     if prot and git("status", "--porcelain", "--", *prot).stdout.strip():
         print("注意: 保護ファイル（docs/DEV_GUIDELINE.md など）に未コミットの変更がある（AI のセッションには見えない）")
