@@ -15,11 +15,13 @@
     "scenario": "search_wrong_method_get_500",
     "legacy_behavior": "method('post') throws RuntimeException before the permission check, so a GET to search/store/update/destroy returns HTTP 500 {success: false, message: 'Method not allowed. Expected post, got get.'}, even without a login. Also used by store_wrong_method_get_500 and destroy_wrong_method_get_500.",
     "target_behavior": "Return HTTP 405 Method Not Allowed (Laravel's standard response for a route defined only for POST).",
-    "decision": "proposed",
+    "decision": "approved",
     "reason": "A wrong method is a client error, not a server error; Laravel routing gives 405 without hand-written checks (DEV_GUIDELINE: use Laravel's standard way).",
     "target_expected": {
       "status": 500
-    }
+    },
+    "decided_at": "2026-12-19",
+    "decision_note": "メソッド違いは Laravel 標準の 405"
   },
   "DIV-S16-03": {
     "scenario": "search_post_without_csrf_403",
