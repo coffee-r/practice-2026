@@ -21,6 +21,7 @@ cron は PATH が短いので、`claude` と `docker` が見つかるように c
 ## スライスの段階
 
 1. シナリオを書く（AI）: `slice.json` の `scenarios`。現行のコードを読み、境界値、エラー、並べ替え、絞り込みを網羅する。
+   - `auth`: `false`（なし）、`true`（API の Basic 認証）、`"session"`（管理画面に管理者でログインしたセッション。legacy はシナリオごとに `/login` と `/login/validate` でログインし、cookie と CSRF のトークン（`X-CSRF`）を付ける。target の照合は `actingAs`）。`--http` の照合で target を見るには、target にも同じパスのログインが要る。
 2. 採取する（sh）: `capture-golden.sh`。昼に待たず、夜間の段1でまとめて流してよい。
 3. 実装する（AI）: `verify-slice.sh --mutation off` で一致確認と PHPUnit を数秒で回す。未採取のシナリオは PENDING_CAPTURE になり、失敗扱いにしない。
 4. 変えたファイルだけ変異させる（AI）: 既定の `--mutation diff`。
