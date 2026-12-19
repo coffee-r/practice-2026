@@ -1,0 +1,17 @@
+{
+  "slice": "S15-booking-availability",
+  "order": "予約画面の空き時間と空いていない日（Booking の JSON を返す2つだけ。画面と register は対象外）。公開。",
+  "endpoints": [
+    "/booking/get_available_hours",
+    "/booking/get_unavailable_dates"
+  ],
+  "legacy_files": [
+    "Booking.php",
+    "Availability.php",
+    "Providers_model.php",
+    "Services_model.php"
+  ],
+  "tests": [],
+  "mutate": [],
+  "scenarios": []
+}

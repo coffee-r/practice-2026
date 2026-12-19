@@ -1,0 +1,18 @@
+{
+  "slice": "S16-backend-service-categories",
+  "order": "管理画面のサービスカテゴリの AJAX（ログインのセッションと CSRF が要る）。画面（index）は対象外。",
+  "endpoints": [
+    "/service_categories/search",
+    "/service_categories/store",
+    "/service_categories/find",
+    "/service_categories/update",
+    "/service_categories/destroy"
+  ],
+  "legacy_files": [
+    "Service_categories.php",
+    "Service_categories_model.php"
+  ],
+  "tests": [],
+  "mutate": [],
+  "scenarios": []
+}

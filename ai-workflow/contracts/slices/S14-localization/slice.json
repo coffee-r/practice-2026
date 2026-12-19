@@ -1,0 +1,13 @@
+{
+  "slice": "S14-localization",
+  "order": "予約画面の言語の切り替え（POST language）。公開、CSRF の対象外。",
+  "endpoints": [
+    "/localization/change_language"
+  ],
+  "legacy_files": [
+    "Localization.php"
+  ],
+  "tests": [],
+  "mutate": [],
+  "scenarios": []
+}
