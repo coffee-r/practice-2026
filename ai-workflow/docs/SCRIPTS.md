@@ -28,7 +28,9 @@
 
 - `z-drive` はメインの作業ディレクトリに未コミットの変更（保護ファイルと未追跡ファイルを除く）があると開始しない。別ターミナルから複数本を同時実行できる（空いている worktree `var/worktrees/w1..w8`・スロット 1..8 を自動確保し、他が実行中のスライスはスキップする）。1 タスク完了ごとにメインブランチへ取り込む。停止は `--stop`（全件）または `--stop=w2` / `--stop=<pid>`。
 - `z-drive` のログ: `var/drive/drive.log`（`--background` 時）、セッションごとのログは `var/drive/sessions/`。環境変数: `EA_ITEM_TIMEOUT`（1 タスクの上限秒数、デフォルト 1800 秒）、`CLAUDE_SETTINGS`（`z-drive` 専用の設定）、`CLAUDE_ARGS`、`AGY_BIN` / `AGY_SETTINGS` / `AGY_ARGS`（`--provider=gemini` のとき）。
-- `z-golden-mutate` はミューテーションテスト専用の legacy コンテナ（ゴールデン取得用とは別の Compose プロジェクト: 全体実行用 18085、再実行用 18086。OPcache 無効）で動くため、`z-drive` と同時に実行できる。ログは `var/drive/mutate.log`、スライスごとの結果は `var/reports/refresh/<日付>/`。`EA_NOTIFY_CMD` に結果の 1 行サマリーを渡せる。
+- `z-golden-mutate` はミューテーションテスト専用の legacy コンテナ（ゴールデン取得用とは別の Compose プロジェクト。OPcache 無効）で動くため、`z-drive` と同時に実行できる。
+- `z-golden-mutate` も `z-drive` と同じく、別ターミナルから複数本を同時実行できる（空いているスロット w1..w8 を自動確保し、他が実行中のスライスと、開始後に他が終えたスライスはスキップする）。スロット N の legacy は全体実行用 `18085+10(N-1)`、再実行用 `18086+10(N-1)` で、DB もスロットごとに別。止めるのは `z-status` に出る pid。
+- `z-golden-mutate` のログは `var/drive/mutate.log`（行頭に `[w2]` のようにスロット番号が付く）、スライスごとの結果は `var/reports/refresh/<日付>/`。`EA_NOTIFY_CMD` に結果の 1 行サマリーを渡せる。
 - cron に登録するときは先頭で `PATH`（`claude` と `docker` のあるディレクトリ）を指定する。登録作業は人間が行う。
 
 ## スライスの 5 工程

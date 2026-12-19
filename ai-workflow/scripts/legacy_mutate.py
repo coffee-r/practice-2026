@@ -5,13 +5,16 @@ golden のシナリオが現行の機能を網羅しているかを、実装の�
   legacy_mutate.py full <slice>       変異体を全部流す（長い。z-golden-mutate が流す）
   legacy_mutate.py recheck <slice>    前回の生き残りだけを、いまのシナリオで流し直す（シナリオを足したあと）。
                                       golden が古ければ先に採取する
-  legacy_mutate.py down               変異用の legacy（2つ）を止める
+  legacy_mutate.py down               変異用の legacy（全部のスロット）を止める
 
 仕組み:
 - 変異用の legacy は、本物の legacy（採取用、ポート 18080）とは別の compose プロジェクトで、主ツリーの var/ に写した
-  legacy のソースを見る。全体用（full: ai-workflow-lm、18085、var/legacy-mutant）と流し直し用（recheck: ai-workflow-lr、
-  18086、var/legacy-recheck）の2つを分け、z-golden-mutate が全体を流しているあいだも z-drive の流し直しが待たない。
-  採取のロックとも関係なく動く。
+  legacy のソースを見る。全体用（full）と流し直し用（recheck）を分け、z-golden-mutate が全体を流しているあいだも
+  z-drive の流し直しが待たない。採取のロックとも関係なく動く。
+- どちらもスロット 1..8 を持ち、空いているスロットを取って流す（同時に何本でも流せる。DB もスロットごとに別）。
+  スロット N: 全体用は ai-workflow-lm<N>、18085+10(N-1)、var/legacy-mutant-<N>。流し直し用は ai-workflow-lr<N>、
+  18086+10(N-1)、var/legacy-recheck-<N>（N=1 だけ番号を付けない）。EA_MUTANT_LANE=N でスロットを決められる
+  （z-golden-mutate は自分の worker の番号を渡す）。
 - 変異体は scripts/legacy_mutants.php が、スライスの範囲（scan_legacy.slice_ranges。共通の関数とビューは除く）から作る。
 - 1件ごとに: 元のソースで DB を初期化（console install）→ 1ファイルだけ変異体に差し替え → シナリオを先頭から再生 →
   golden と違う応答が1つでも出たら殺した（そこで打ち切る）。全部同じなら生き残り。最後に元に戻す。
@@ -39,16 +42,19 @@ from ea import ROOT, load_slice, http_call, normalize_volatile, scenarios_hash, 
 
 MAIN = scan_legacy.main_dir()
 LEGACY = MAIN / "legacy"
-# ポートは採取用の legacy（18080）とも target のスロット（18081+10N）とも重ならないもの
-LANES = {"full": ("legacy-mutant", "18085", "ai-workflow-lm"), "recheck": ("legacy-recheck", "18086", "ai-workflow-lr")}
+# ポートは採取用の legacy（18080）とも target のスロット（18081+10N）とも重ならないもの（末尾 5 と 6）
+LANES = {"full": ("legacy-mutant", 18085, "ai-workflow-lm"), "recheck": ("legacy-recheck", 18086, "ai-workflow-lr")}
+MAX_SLOTS = 8
 MUT_DIR = COV_DIR = BASE = PORT = PROJECT = LANE = None
 
 
-def use_lane(lane):
-    """全体用か流し直し用の、変異用の legacy を選ぶ。"""
+def use_lane(lane, n=1):
+    """全体用か流し直し用の、スロット n の変異用の legacy を選ぶ。"""
     global MUT_DIR, COV_DIR, BASE, PORT, PROJECT, LANE
-    d, PORT, PROJECT = LANES[lane]
-    LANE, MUT_DIR = lane, MAIN / "var" / d
+    d, port, proj = LANES[lane]
+    sfx = "" if n == 1 else str(n)
+    LANE, MUT_DIR = f"{lane}-{n}", MAIN / "var" / (d + ("" if n == 1 else f"-{n}"))
+    PORT, PROJECT = str(port + 10 * (n - 1)), proj + sfx
     COV_DIR = MUT_DIR / ".ea-coverage"
     BASE = f"http://localhost:{PORT}/index.php"
 
@@ -235,13 +241,25 @@ def applied(m):
 
 
 @contextmanager
-def lock():
-    f = open(shared_state_dir() / f"legacy-mutant-{LANE}.lock", "w")
-    fcntl.flock(f, fcntl.LOCK_EX)
-    try:
-        yield
-    finally:
-        f.close()
+def lane(kind):
+    """空いているスロットを取って use_lane する（EA_MUTANT_LANE があればそのスロットを待つ）。全部ふさがっていれば待つ。"""
+    want = os.environ.get("EA_MUTANT_LANE")
+    order = [int(want)] if want else list(range(1, MAX_SLOTS + 1))
+    while True:
+        for n in order:
+            f = open(shared_state_dir() / f"legacy-mutant-{kind}-{n}.lock", "w")
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                f.close()
+                continue
+            try:
+                use_lane(kind, n)
+                yield n
+            finally:
+                f.close()
+            return
+        time.sleep(2)
 
 
 # ---- 流す ------------------------------------------------------------------------------------------
@@ -278,8 +296,7 @@ def full(slice_id, quiet=False):
     tg = targets(slice_id)
     ms = mutants(tg)
     t0 = time.time()
-    use_lane("full")
-    with lock():
+    with lane("full"):
         sync()
         up()
         unstable, covered = baseline(slice_id, meta, golden)
@@ -319,8 +336,7 @@ def recheck(slice_id):
     by_key = {m["key"]: m for m in mutants(tg)}
     t0 = time.time()
     before = rec["survivors"]
-    use_lane("recheck")
-    with lock():
+    with lane("recheck"):
         sync()
         up()
         unstable, covered = baseline(slice_id, meta, golden)
@@ -372,9 +388,10 @@ def report(slice_id, rec):
 def main():
     args = sys.argv[1:]
     if args[:1] == ["down"]:
-        for lane in LANES:
-            use_lane(lane)
-            dc("down", "-v", "--remove-orphans", check=False)
+        for kind in LANES:
+            for n in range(1, MAX_SLOTS + 1):
+                use_lane(kind, n)
+                dc("down", "-v", "--remove-orphans", check=False)
         print("LEGACY_MUTATE: 変異用の legacy を止めた")
         return
     if len(args) < 2 or args[0] not in ("full", "recheck"):

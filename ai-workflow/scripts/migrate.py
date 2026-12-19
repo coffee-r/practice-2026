@@ -145,15 +145,18 @@ def active_drives(state=None) -> list:
     return out
 
 
-def active_mutate(state=None):
+def active_mutates(state=None) -> list:
+    """生存中の全 z-golden-mutate の状態（mutate-w*.json）。"""
     state = state or shared_state_dir()
-    try:
-        mj = json.loads((state / "mutate.json").read_text())
+    out = []
+    for f in sorted(state.glob("mutate-w*.json")):
+        try:
+            mj = json.loads(f.read_text())
+        except (OSError, ValueError):
+            continue
         if isinstance(mj, dict) and pid_alive(mj.get("pid")):
-            return mj
-    except (OSError, ValueError):
-        pass
-    return None
+            out.append(mj)
+    return out
 
 
 def item_stage_index(item_key: str) -> int:
@@ -181,10 +184,9 @@ def status(args):
         prov = f"、{d['provider']}" if d.get("provider") else ""
         w = f"w{d.get('worker', 1)} " if d.get("worker") else ""
         print(f"z-drive({w.strip()}): 動作中（pid {d['pid']}{prov}、{datetime.fromtimestamp(d['deadline']):%m-%d %H:%M} まで）{now}")
-    mj = active_mutate(state)
-    if mj:
+    for mj in active_mutates(state):
         eta = f"、終了予測 {datetime.fromtimestamp(mj['eta']):%H:%M}" if mj.get("eta") else ""
-        print(f"z-golden-mutate: 動作中（{mj['slice']} を {ago(mj['since'])}から{eta}）")
+        print(f"z-golden-mutate(w{mj.get('worker', 1)}): 動作中（pid {mj['pid']}、{mj['slice']} を {ago(mj['since'])}から{eta}）")
     n = len(pending) + len(questions) + len(proposals.listing())
     if n:
         print(f"判断待ち: {n}件 → /z-decide")
@@ -991,9 +993,8 @@ def board(args, rows=None):
         for s in pending_s:
             if s != cur_slc:
                 queued_drive.setdefault(s, wid)
-    mj = active_mutate(state)
-    running_mutate = mj.get("slice") if mj else None
-    queued_mutate = set(mj.get("pending_slices") or []) if mj else set()
+    running_mutate = {mj["slice"]: mj.get("worker", 1) for mj in active_mutates(state)}
+    queued_mutate = {x for mj in active_mutates(state) for x in (mj.get("pending_slices") or [])} - set(running_mutate)
     halted_stage = {}
     for q in inbox_questions():
         if not q["answer"] and q["kind"].startswith("バグ"):
@@ -1011,9 +1012,9 @@ def board(args, rows=None):
             idx, wid = running_drive[slc]
             cells[idx] = "実行中"
             flags.append(f"drive w{wid}")
-        if slc == running_mutate:
+        if slc in running_mutate:
             cells[stages.MUTATE] = "実行中"
-            flags.append("mutate")
+            flags.append(f"mutate w{running_mutate[slc]}")
         if flags:
             next_col = f"実行中({', '.join(flags)})"
         else:

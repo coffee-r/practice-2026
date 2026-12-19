@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""sh の工程を、結果が古いスライスだけ流す。推論は使わない。何度流しても壊れない（同時に2つは動かない）。
+"""sh の工程を、結果が古いスライスだけ流す。推論は使わない。何度流しても壊れない
+（refresh は同時に2つは動かない。mutate はスロット w1..w8 で同時に流せる）。
 
   refresh.py [--list]
       z-drive が仕事を取る前に毎回流す sh の工程: 2 採取（シナリオが変わった）→ 3 変異の生き残りの流し直し
@@ -11,6 +12,8 @@
       3 変異の全体（scripts/migrate/z-golden-mutate.sh の中身）: 2 採取が ✓ で、legacy の変異の結果がない、
       または legacy の範囲か変異の作り方が変わったスライスを、1スライスずつ流す（scripts/legacy_mutate.py full）。
       z-drive と並行して流せる（変異用の legacy は採取用と別なので、採取も止めない）。実装はこれが終わるまで始まらない。
+      z-drive と同じく、別のターミナルから何本でも流せる。空いているスロット w1..w8 を取り（変異用の legacy も
+      そのスロットを使う）、ほかが流しているスライスと、流し始めたあとにほかが流し終えたスライスは飛ばす。
       --recreate: 結果があっても、採取が ✓ のスライスを全部流し直す。
       --slices: そのスライスだけ（legacy のコントローラー、スライスの名前、番号。scripts/ea.py の resolve_slices）。
       --until: その時刻を過ぎて終わりそうなら次のスライスに入らない（前回かかった時間で見積もる）。続きは次の回。
@@ -161,12 +164,22 @@ def mutate(args):
             if unknown or any(not isinstance(x, str) for x in found):
                 sys.exit(f"MUTATE: スライスに当たらない: {', '.join(unknown + [str(x.name) for x in found if not isinstance(x, str)])}")
             only += found
-    lk = lock("mutate")
-    if lk is None:
-        sys.exit("MUTATE: ほかの z-golden-mutate が動いている")
+    # z-drive と同じく、空いているスロット（w1..w8）を取る。ほかの z-golden-mutate と同時に流してよい
+    import legacy_mutate
+    wk, lk = None, None
+    for n in range(1, legacy_mutate.MAX_SLOTS + 1):
+        lk = lock(f"mutate-w{n}")
+        if lk is not None:
+            wk = n
+            break
+    if wk is None:
+        sys.exit(f"MUTATE: 空いているスロットがない（{legacy_mutate.MAX_SLOTS} 本動いている）")
+    def say(msg):  # 同じログに複数の worker が書くので、番号を付ける
+        note(f"[w{wk}] {msg}")
+    started = time.time()
     today = datetime.now().strftime("%F")
     log_dir = LOG_DIR / today
-    state_f = shared_state_dir() / "mutate.json"
+    state_f = shared_state_dir() / f"mutate-w{wk}.json"
     done, left = [], []
     jobs = mutate_jobs(states(), only, force)
     known = [x["mutation"]["seconds"] for x in jobs if (x.get("mutation") or {}).get("seconds")]
@@ -174,31 +187,40 @@ def mutate(args):
     if jobs and sys.stdout.isatty():
         total_est = sum(((x.get("mutation") or {}).get("seconds") or avg_sec) for x in jobs)
         eta_all = datetime.fromtimestamp(time.time() + total_est).strftime("%H:%M")
-        note(f"MUTATE: 対象 {len(jobs)} スライス（目安 約{max(1, int(round(total_est / 60)))}分・全体終了予測 {eta_all}）")
+        say(f"MUTATE: 対象 {len(jobs)} スライス（目安 約{max(1, int(round(total_est / 60)))}分・全体終了予測 {eta_all}）")
     for n, x in enumerate(jobs):
         s = x["slice"]
         est = (x["mutation"] or {}).get("seconds") or 0
         if until and time.time() + est > until:
             left = [j["slice"] for j in jobs[n:]]
-            note(f"MUTATE: {s} は前回 {est // 60} 分かかったので、終わりの時刻までに終わらない。ここで止める")
+            say(f"MUTATE: {s} は前回 {est // 60} 分かかったので、終わりの時刻までに終わらない。ここで止める")
             break
+        sl = lock(f"mutate-slice-{s}")
+        if sl is None:
+            say(f"MUTATE: {s} はほかの z-golden-mutate が流している。飛ばす")
+            continue
+        if ((stages.legacy_mutation(s) or {}).get("at") or 0) >= started:
+            sl.close()
+            say(f"MUTATE: {s} はほかの z-golden-mutate が流し終えた。飛ばす")
+            continue
         est_s = est or avg_sec
         eta_ts = time.time() + est_s
         prev_label = f"前回 {est // 60} 分" if est else f"初回・目安 約{max(1, int(round(avg_sec / 60)))} 分"
-        note(f"MUTATE: [{n + 1}/{len(jobs)}] {s}（{prev_label}・終了予測 {datetime.fromtimestamp(eta_ts):%H:%M}）")
-        write_json(state_f, {"slice": s, "since": time.time(), "pid": os.getpid(), "eta": eta_ts,
+        say(f"MUTATE: [{n + 1}/{len(jobs)}] {s}（{prev_label}・終了予測 {datetime.fromtimestamp(eta_ts):%H:%M}）")
+        write_json(state_f, {"slice": s, "since": time.time(), "pid": os.getpid(), "eta": eta_ts, "worker": wk,
                              "pending_slices": [j["slice"] for j in jobs[n + 1:]]})
-        r = run([sys.executable, str(ROOT / "scripts" / "legacy_mutate.py"), "full", s], None, log_dir / f"{s}.log",
-                stream=sys.stdout.isatty())
+        r = run([sys.executable, str(ROOT / "scripts" / "legacy_mutate.py"), "full", s],
+                dict(os.environ, EA_MUTANT_LANE=str(wk)), log_dir / f"{s}.log", stream=sys.stdout.isatty())
+        sl.close()
         line = next((l for l in r.stdout.splitlines() if l.startswith("LEGACY_MUTATION:")), None)
         done.append(f"{s} {'✓' if line else '失敗'}")
         if not sys.stdout.isatty():
-            note(f"  {line}" if line else f"  結果なし（{log_dir / (s + '.log')}）")
+            say(f"  {line}" if line else f"  結果なし（{log_dir / (s + '.log')}）")
         elif not line:
-            note(f"  結果なし（{log_dir / (s + '.log')}）")
+            say(f"  結果なし（{log_dir / (s + '.log')}）")
     state_f.unlink(missing_ok=True)
     summary = f"変異 {today}: {len(done)} スライス（{', '.join(done) or 'なし'}）" + (f"、次の回へ: {', '.join(left)}" if left else "")
-    note(summary)
+    say(summary)
     if os.environ.get("EA_NOTIFY_CMD"):
         subprocess.run(["sh", "-c", os.environ["EA_NOTIFY_CMD"]], input=summary, text=True)
 
