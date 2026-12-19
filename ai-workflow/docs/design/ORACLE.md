@@ -12,7 +12,7 @@
 ## テストを書く時間を減らす
 - ゴールデンのシナリオを主なテストにする。手書きの PHPUnit は、生き残った変異体を殺すためのものに絞る。
 - 業務ロジックは `app/UseCases` に置き（`docs/DEV_GUIDELINE.md`）、DB なしの単体テストで変異体を殺す。DB に触るテストより桁違いに速く、Oracle の遅さを受けない。
-- ミューテーションの全体実行は夜間だけにする（`scripts/migrate.sh mutate --stale`）。昼は生き残りの流し直し（`check --survivors`）だけ。
+- ミューテーションの全体実行は夜間だけにする（`scripts/migrate/z-golden-mutate.sh`）。昼は生き残りの流し直し（`check --survivors`）だけ。
 
 ## ゴールデンの採取
 - legacy の DB の初期化（`bootstrap.sh legacy`）は、再インストールでなく、スナップショットからの復元にする（フラッシュバック、Data Pump、コンテナのボリュームのコピー）。

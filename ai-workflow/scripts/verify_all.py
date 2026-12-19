@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """全スライスを順に検証し、var/reports/status.tsv に1スライス1行で集計する。
 
-使い方: verify-all.sh [--mutation off|full] [--summary-only]
+使い方: scripts/migrate.sh verify-all [--mutation off|full] [--summary-only]
   既定は --mutation off（照合と PHPUnit だけ）。full は全スライスの変異（長い。ふだんは scripts/migrate/z-golden-mutate.sh が
   結果の古いスライスだけを流す）。--summary-only は検証せず、前回の summary.json を集計するだけ。
   共通のコードの持ち主 _shared も最後に流す。変異は入力のハッシュが前回と同じなら流さない（キャッシュ）。
