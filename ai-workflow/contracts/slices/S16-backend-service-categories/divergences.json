@@ -2,14 +2,19 @@
   "DIV-S16-01": {
     "scenario": "find_guest_403",
     "legacy_behavior": "Without a login session, cannot('view', PRIV_SERVICES) calls abort(403) -> show_error(), which renders the full CI3 HTML error page ('An Error Was Encountered / Forbidden') with HTTP 403, even on an AJAX endpoint called with Accept: application/json. The API Basic credentials do not log in here. Also used by find_api_basic_auth_is_not_a_login_403 and find_guest_invalid_id_still_403.",
-    "target_behavior": "Keep HTTP 403, but return a JSON body (RFC 9457 problem details, title Forbidden) instead of the HTML page, as decided for the API in DIV-S03-01.",
+    "target_behavior": "Keep HTTP 403, but return the screen's JSON body {success: false, message: 'Forbidden'} (POL-002) instead of the HTML page. Same for the other two scenarios.",
     "decision": "approved",
     "reason": "The callers are the admin page's AJAX; an HTML page is never what they parse. Status 403 stays the same, only the body format changes.",
     "target_expected": {
-      "status": 403
+      "status": 403,
+      "body_contains": {
+        "success": false,
+        "message": "Forbidden"
+      }
     },
     "decided_at": "2026-12-19",
-    "decision_note": "403 は JSON に。本文は画面用の {success: false, message} の形で"
+    "decision_note": "403 は JSON に。本文は画面用の {success: false, message} の形で",
+    "reflected_at": "2026-12-19"
   },
   "DIV-S16-02": {
     "scenario": "search_wrong_method_get_500",
