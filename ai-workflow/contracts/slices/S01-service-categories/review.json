@@ -1,0 +1,61 @@
+{
+  "impl_hash": "a3b135c1fbe7eed7",
+  "findings": [
+    {
+      "id": "R1",
+      "rule": "DEV_GUIDELINE セキュリティ: 一括代入 request->all() は禁止し対策",
+      "where": "app/Http/Controllers/Api/V1/ServiceCategoryController.php:48,69",
+      "what": "store() と update() が $request->json()->all() でリクエストの全キーを一括取得しているため、$request->only(['name', 'description']) など許可項目のみを取得する形に絞る。",
+      "action": "fix",
+      "status": "open",
+      "note": ""
+    },
+    {
+      "id": "R2",
+      "rule": "DEV_GUIDELINE 既存バグの扱い・コーディング: 不正入力による 500 の防止",
+      "where": "app/Http/Controllers/Api/V1/ServiceCategoryController.php:55-58,76-80",
+      "what": "store() と update() が description の型と name の文字数上限（DB は VARCHAR(255)）を検証しておらず、description に配列・オブジェクトや name に 256 文字以上を渡すと 500 になるため、description は null または文字列のみ・name は 255 文字以内に検証して 400 で弾き、テストを追加する。",
+      "action": "fix",
+      "status": "open",
+      "note": ""
+    },
+    {
+      "id": "R3",
+      "rule": "DEV_GUIDELINE コーディング: 例外の扱い・Laravel の標準の書き方",
+      "where": "app/Http/Controllers/Api/V1/ServiceCategoryController.php:36,62,85",
+      "what": "show()・update()・destroy() が int $id を受け取る一方で routes/api.php に数値制約がなく、/api/v1/service_categories/abc のような非数値 ID で TypeError（HTTP 500）になる（現行は (:num) 制約で 404）。routes/api.php に whereNumber('service_category') を付けるか string $id を検証して 404 を返すようにし、テストを追加する。",
+      "action": "fix",
+      "status": "open",
+      "note": ""
+    },
+    {
+      "id": "R4",
+      "rule": "Laravel の標準の書き方・性能",
+      "where": "app/Http/Controllers/Api/V1/ServiceCategoryController.php:82",
+      "what": "update() が $category->update(...) の直後に $category->fresh()->toApiArray() を呼んでおり、不要な SELECT クエリが 1 回余計に発行され nullable な戻り値も未確認のまま参照しているため、更新済みの $category->toApiArray() をそのまま返す。",
+      "action": "fix",
+      "status": "open",
+      "note": ""
+    },
+    {
+      "id": "R5",
+      "rule": "DEV_GUIDELINE コーディング: 型注釈をよく活用すること",
+      "where": "app/Http/Controllers/Api/V1/ServiceCategoryController.php:36,62",
+      "what": "show() と update() の戻り値型が JsonResponse|Response になっているが、実際にはどちらも JsonResponse しか返さないため JsonResponse に絞る。",
+      "action": "fix",
+      "status": "open",
+      "note": ""
+    },
+    {
+      "id": "R6",
+      "rule": "DEV_GUIDELINE コーディング: 型注釈をよく活用すること（何でもかんでも連想配列に詰め込まないこと）",
+      "where": "app/Models/ServiceCategory.php:14-16",
+      "what": "toApiArray() の戻り値 PHPDoc が素の array<string, mixed> になっているため、返却構造に合わせて @return array{id: int, name: string, description: ?string} に具体化する。",
+      "action": "fix",
+      "status": "open",
+      "note": ""
+    }
+  ],
+  "commit": "eceb85c90fa5e0f06f651305e1867b647da9edf1",
+  "reviewed_at": "2026-12-19"
+}
