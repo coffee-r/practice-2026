@@ -1,0 +1,10 @@
+読むだけで target のコードは変えない（変えると finish が止まる）。
+scripts/migrate.sh lint {{slice}} を流して機械の指摘を見たうえで、{{since}}slice.json の mutate のファイルを docs/GUIDELINES.md と一般的なプラクティス（IDOR、N+1、一括代入、生 SQL、hidden、置き場所、型注釈、例外の扱い、Laravel の標準の書き方）に照らして読む。
+現行に時刻や期間で分かれる処理があるのに、その境界を確かめる手書きのテストがなければ（slice.json の time_logic）、action: fix で指摘する。
+結果を {{review_path}} に書く（commit と reviewed_at は finish が書く）:
+```json
+{"impl_hash": "{{impl_hash}}",
+ "findings": [{"id": "R1", "rule": "GUIDELINES セキュリティ: IDOR", "where": "app/...:12",
+               "what": "何が起きるか1文", "action": "fix", "status": "open", "note": ""}]}
+```
+action: 直せるものは fix（次の仕事になる）、人間の判断が要るものは ask（docs/handoff/ に問いを書き note にファイル名）、lint の指摘で直さなくてよいものは none（note に理由）。指摘がなければ findings は空。

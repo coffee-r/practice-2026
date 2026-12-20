@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # AI の作業（シナリオ、変異の生き残りを殺すシナリオ、実装、レビュー、判断と答えの反映）を、指定したスライスの順に直列で進める。
-# 使い方: ./z-drive --slices=<a,b,...> --timeout=<3h|90m> [--provider=claude|gemini] [--background]
+# 使い方: ./z-drive --slices=<a,b,...> --timeout=<3h|90m> [--provider=claude|gemini] [--prompt=<追加指示>] [--prompt-file=<ファイル>] [--background]
 #         ./z-drive --stop[=pid|wN]
-#   --slices    legacy のコントローラーのファイル名（Customers_api_v1.php）。スライスの名前（S06-customers）、番号（6）でもよい。
-#               どのスライスにもないコントローラーは、ここでスライスとして登録する。
-#   --timeout   過ぎたら次の AI セッションを起こさない（動いているセッションは最後まで待つ）。
-#   --provider  使う AI CLI（claude または gemini。既定は claude。gemini は Antigravity の agy CLI を呼ぶ）。
-#   --background  裏で流す（端末を閉じても止まらない）。ログは var/drive/drive.log。
+#   --slices       legacy のコントローラーのファイル名（Customers_api_v1.php）。スライスの名前（S06-customers）、番号（6）でもよい。
+#                  どのスライスにもないコントローラーは、ここでスライスとして登録する。
+#   --timeout      過ぎたら次の AI セッションを起こさない（動いているセッションは最後まで待つ）。
+#   --provider     使う AI CLI（claude または gemini。デフォルトは claude。gemini は Antigravity の agy CLI を呼ぶ）。
+#   --prompt       各 AI セッションの末尾に足す追加指示（1 回限りの方針や注意点など）。
+#   --prompt-file  追加指示をファイルから読み込んで渡す（--prompt と併用可）。
+#   --background   バックグラウンドで実行する（端末を閉じても止まらない）。ログは var/drive/drive.log。
+# プロンプトの置き場所: .claude/skills/migrate-item/SKILL.md（共通手順）と tasks/<種類>.md（仕事ごとの指示）。
 # 別コマンドで複数本を同時起動できる（空いているスロット w1..w8 を自動確保し、他が実行中のスライスは飛ばす）。
 # 次が 3 変異（sh）の待ちになったスライス、答え待ちで中断したスライスは飛ばして次へ進む。usage limit に当たったら終わる。
 # 共通の仕事（_shared）は開始時と仕事の切れ目ごとに見て、スライスより先に片付ける（途中で規則が変わったり、全体への問いに

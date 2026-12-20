@@ -8,7 +8,7 @@
 | やりたいこと | コマンド | 補足 |
 |---|---|---|
 | 進捗を確認する | `./z-status`（Excel に貼るなら `--tsv \| pbcopy`） | 5 工程の状況（`✓` 完了、`再` やり直し、空欄 未着手）と「次」の列、実行中タスク・判断待ち件数を表示 |
-| AI に作業を進める | `./z-drive --slices=<a,b,...> --timeout=<3h> [--provider=claude\|gemini] [--background]`（停止は `--stop`） | 引数なしで使い方を表示。`--provider` のデフォルトは `claude`（`gemini` は Antigravity の `agy` CLI） |
+| AI に作業を進める | `./z-drive --slices=<a,b,...> --timeout=<3h> [--provider=claude\|gemini] [--prompt=<文>] [--prompt-file=<ファイル>] [--background]`（停止は `--stop`） | 引数なしで使い方を表示。`--provider` のデフォルトは `claude`（`gemini` は Antigravity の `agy` CLI）。`--prompt` / `--prompt-file` で各セッション末尾に追加指示を渡せる |
 | ミューテーションテストを実行する | `./z-golden-mutate --run \| [--recreate] [--slices=...] [--until HH:MM] [--background]` | 引数なしで使い方を表示 |
 | 判断待ちに回答する | Claude Code で `/z-decide` | 確認事項（handoff）と仕様差分の提案を 1 件ずつ確認・回答 |
 
@@ -26,6 +26,7 @@
 
 ## z-drive と z-golden-mutate の補足
 
+- `z-drive` のプロンプトは `.claude/skills/migrate-item/` に集約されている（共通手順は `SKILL.md`、仕事ごとの指示は `tasks/<種類>.md`）。`/z-decide` のプロンプトは `.claude/skills/z-decide/SKILL.md`。`z-status` と `z-golden-mutate` は推論を使わないためプロンプトはない。
 - `z-drive` はメインの作業ディレクトリに未コミットの変更（未追跡ファイルを除く）があると開始しない。別ターミナルから複数本を同時実行できる（空いている worktree `var/worktrees/w1..w8`・スロット 1..8 を自動確保し、他が実行中のスライスはスキップする）。1 タスク完了ごとにメインブランチへ取り込む。停止は `--stop`（全件）または `--stop=w2` / `--stop=<pid>`。
 - `z-drive` は共通の仕事（`_shared`）を開始時だけでなく 1 タスクごとに確認し、スライスの仕事より先に片付ける。途中で規則が変わったり全体への問いに答えたりしても、次のタスクの前に拾う。並列のときは、ほかの `z-drive` が規則・回答・失敗の `_shared` を処理しているあいだ待つ（レビューなどは待たない）。
 - `z-drive` のログ: `var/drive/drive.log`（`--background` 時）、セッションごとのログは `var/drive/sessions/`。各行の頭に `[w1] [impl]` のようにスロットと工程が付く（`drive` 全体、`refresh` sh の工程、`shared` / `rules` 共通の仕事、`scenario`、`impl`、`review`、`wait` ほかの z-drive 待ち）。環境変数: `EA_ITEM_TIMEOUT`（1 タスクの上限秒数、デフォルト 1800 秒）、`CLAUDE_SETTINGS`（`z-drive` 専用の設定）、`CLAUDE_ARGS`、`AGY_BIN` / `AGY_SETTINGS` / `AGY_ARGS`（`--provider=gemini` のとき）。

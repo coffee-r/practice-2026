@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """AI のセッションを流す部品（./z-drive と migrate.sh integrate の中身）。推論は使わない。
 
-  loop.py drive --slices=<a,b,...> --timeout=<3h|90m|秒> [--provider=claude|gemini]  指定したスライスを、その順に直列で進める
+  loop.py drive --slices=<a,b,...> --timeout=<3h|90m|秒> [--provider=claude|gemini] [--prompt=<文>] [--prompt-file=<ファイル>]  指定したスライスを、その順に直列で進める
   loop.py drive --stop                                       動いている drive を止める（作業は WIP に残す）
   loop.py integrate             worker のブランチ（loop/w1）のコミットを主ツリーのブランチへ取り込む。衝突したら捨てる
   loop.py commit <msg> <path>…  主ツリーのブランチに、取り込みと同じロックの下でコミットする（refresh の採取が使う）
@@ -312,9 +312,10 @@ def not_integrated(target: str, branch: str) -> list:
 class Worker:
     """1件1セッションで AI CLI（claude -p または agy -p）を起こす。worktree は var/worktrees/w<N>、スロット<N>。"""
 
-    def __init__(self, worker_id: int = 1, provider: str = "claude"):
+    def __init__(self, worker_id: int = 1, provider: str = "claude", extra_prompt: str = ""):
         self.i = worker_id
         self.provider = provider
+        self.extra_prompt = extra_prompt.strip()
         self.main = main_dir()
         self.proc = None
         self.stopping = False
@@ -643,8 +644,9 @@ class Worker:
             head = "まず `.claude/skills/migrate-item/SKILL.md` を読んで手順に従う。"
         else:
             head = "/migrate-item"
+        extra = f"\n\n追加指示（z-drive の実行時に指定）:\n{self.extra_prompt}" if self.extra_prompt else ""
         prompt = (f"{head} z-drive から起こされた。仕事はすでに取ってあるので `scripts/migrate.sh next` は流さない。"
-                  f"下の ITEM を処理し、最後に `scripts/migrate.sh finish {key}` を流す。\n\n{brief}{cont}")
+                  f"下の ITEM を処理し、最後に `scripts/migrate.sh finish {key}` を流す。\n\n{brief}{cont}{extra}")
         stream = sys.stdout.isatty()
         cmd = self.agent_cmd(out, prompt, stream=stream)
         (LOG_DIR / "sessions").mkdir(parents=True, exist_ok=True)
@@ -767,12 +769,21 @@ def cmd_drive(args):
         return drive_stop(target)
     spec, tmo = opt(args, "--slices"), opt(args, "--timeout")
     if not spec or not tmo:
-        sys.exit("使い方: ./z-drive --slices=<コントローラー,...> --timeout=<3h|90m> [--provider=claude|gemini] [--background]\n"
+        sys.exit("使い方: ./z-drive --slices=<コントローラー,...> --timeout=<3h|90m> [--provider=claude|gemini] [--prompt=<追加指示>] [--prompt-file=<ファイル>] [--background]\n"
                  "       ./z-drive --stop[=pid|wN]")
     prov_raw = (opt(args, "--provider") or "claude").lower()
     provider = PROVIDERS.get(prov_raw)
     if not provider:
         sys.exit(f"DRIVE: --provider は claude か gemini（指定: {prov_raw}）")
+    extra_parts = []
+    if p_text := opt(args, "--prompt"):
+        extra_parts.append(p_text.strip())
+    if p_file := opt(args, "--prompt-file"):
+        pf = Path(p_file)
+        if not pf.is_file():
+            sys.exit(f"DRIVE: --prompt-file が見つからない: {p_file}")
+        extra_parts.append(pf.read_text(encoding="utf-8").strip())
+    extra_prompt = "\n\n".join(p for p in extra_parts if p)
     timeout = parse_duration(tmo)
     worker_id, _locks = acquire_worker()
     if worker_id is None:
@@ -790,11 +801,13 @@ def cmd_drive(args):
         if sid not in slices and sid != SHARED:  # _shared は指定しなくても仕事の切れ目ごとに見る
             slices.append(sid)
 
-    w = Worker(worker_id=worker_id, provider=provider)
+    w = Worker(worker_id=worker_id, provider=provider, extra_prompt=extra_prompt)
     deadline = time.time() + timeout
     state_f = STATE / f"drive-w{worker_id}.json"
     state = {"worker": worker_id, "pid": os.getpid(), "since": time.time(), "deadline": deadline,
              "slices": slices, "provider": provider, "item": None}
+    if extra_prompt:
+        state["extra_prompt"] = extra_prompt
     write_json(state_f, state)
 
     def on_start(key, logf, _base, eta_ts=None):
@@ -858,8 +871,9 @@ def cmd_drive(args):
                 shared["skip"] = True
                 return None
 
+    extra_note = f" 追加指示={extra_prompt.splitlines()[0][:50]!r}" if extra_prompt else ""
     log(f"DRIVE: 開始 pid={os.getpid()} worker=w{worker_id} provider={provider} 終わり={datetime.fromtimestamp(deadline):%m-%d %H:%M} "
-        f"スライス={', '.join(slices) or '（_shared だけ）'}")
+        f"スライス={', '.join(slices) or '（_shared だけ）'}{extra_note}")
     results = {}
     end_reason = None
     try:

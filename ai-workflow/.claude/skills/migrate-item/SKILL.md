@@ -24,23 +24,17 @@ description: 移行の AI の仕事を1件だけ進める（シナリオ、網�
 
 ## 仕事の種類
 
-- 判断の反映（decide-）: divergences.json の記録を見る。
-  - 採用（approved）: target を target_behavior のとおりにし、target_expected を実際の応答に合わせて締める（status と主なキー）。記録に `"reflected_at": "<今日>"` を足す。
-  - 却下（rejected）: 記録を消し、シナリオを strict に戻して divergence_id を消す。target を legacy と同じ出力にし、`scripts/migrate.sh golden <slice>` で採取する。
-- 検証の失敗（fail）: target を golden に合わせる。golden が誤っていそうなら直さず問いを書いて終わる。
-- 問いの答え（answer-）: 問いの「判断（人間）」に従う。終えたら `git rm` で問いを消してから finish。答えが「ガイドラインに足す」を認めていれば、案を答えに合わせて `docs/GUIDELINES.md` に反映する。
-- シナリオ（<slice>/scenario）: 実装はしない。登録したばかりのスライスは endpoints も空なので入口の URL を書く。`scenarios` に、現行のコードを読んで境界値、エラー、並べ替え、絞り込みを網羅する。`auth` は `false`、`true`（API の Basic 認証）、`"session"`（管理者でログインしたセッション。legacy はシナリオごとに `/login` と `/login/validate` でログインし cookie と `X-CSRF` を付ける。target の照合は `actingAs`。`--http` で照合するなら target にも同じパスのログインが要る）。
-- 1 シナリオの網羅（<slice>/cover）: `check <slice> --survivors` が保存済みの説明のない legacy の変異の生き残りを1件1行で出す（流し直さない。`ESCAPED`: その行は通るが壊しても応答が golden と同じ、`UNCOVERED`: どのシナリオもその行を通らない）。legacy のその行を読み、違いが応答か DB に出る入力のシナリオを `slice.json` に足して殺す。target は変えない（足したシナリオで照合が落ちれば、次の仕事で実装を直す）。殺せないものだけ `scripts/migrate.sh allow <slice> <key>|<file>::<method> equivalent|unobservable|time "<理由>"`。載せてよいのは、どんな入力でも応答と DB が変わらない（`equivalent`、死んだコードを含む）、契約の外で観測できない（`unobservable`: ログ、外部 API、メール、画面だけの処理）、時刻でしか分けられない（`time`: `time_logic` に書き target の PHPUnit で確かめる）ものだけ。入力の検査、境界値、絞り込み、件数は載せずに殺す。迷ったらシナリオで殺す。シナリオを足したら `scripts/migrate.sh golden <slice>` で採取してから `finish` する（生き残りの流し直しはセッション内で回さず、`z-golden-mutate` に任せる）。
-- 5 レビュー（<slice>/review）: 読むだけで target は変えない（変えると finish が止まる）。`lint <slice>` を見てから、mutate のファイルを GUIDELINES と一般的なプラクティス（IDOR、N+1、一括代入、生 SQL、hidden、置き場所、型注釈、例外）に照らして読む。前のレビューがあれば差分から読む。結果を `data/contracts/slices/<slice>/review.json` に書く（`commit` と `reviewed_at` は finish が書く）:
-  ```json
-  {"impl_hash": "<やることに出た値>",
-   "findings": [{"id": "R1", "rule": "GUIDELINES セキュリティ: IDOR", "where": "app/...:12",
-                 "what": "何が起きるか1文", "action": "fix", "status": "open", "note": ""}]}
-  ```
-  `action`: 直せるもの `fix`、人間の判断が要るもの `ask`（問いを書き `note` にファイル名）、lint の指摘で直さなくてよいもの `none`（`note` に理由）。指摘がなければ `findings` は空。
-- レビューの直し（<slice>/review-fix）: `action: fix`、`status: open` を直して `fixed` に。直さないものは `wontfix` と `note` に理由。出力が変わるなら手順5。
-- 規則の洗い出し（_shared/rules-）: `scripts/migrate.sh rules diff <版>` を読み、指示に出たスライスごとに、影響なしは rules_version を上げ、影響ありは rules_impact を書く。コードは直さない。
-- 規則に合わせる（<slice>/rules-）: rules_impact のとおりに直す。出力が変わるなら divergences.json に proposed と `rule`。終えたら rules_version を上げて rules_impact を消す。
+仕事ごとの具体的な指示は `.claude/skills/migrate-item/tasks/<種類>.md` にあり、`scripts/migrate.sh next` が「やること」として展開する。
+
+- `decide-approved.md` / `decide-rejected.md`: 差分の判断の反映
+- `scenario.md`: シナリオの作成とゴールデン採取
+- `cover.md`: 未検出ミュータントをカバーするシナリオの追加
+- `fail.md`: 照合・PHPUnit の失敗修正（`_shared` の `global` も同じファイルを使う）
+- `answer.md`: 確認事項（handoff）への回答の反映
+- `meta.md`: `slice.json` の `mutate` と `tests` の記入
+- `review.md` / `review-fix.md`: コードレビューと指摘の修正
+- `rescue.md`: 取り込みで衝突したコミットの付け直し
+- `rules.md` / `rules-conform.md`: ルール変更の影響洗い出しと反映
 
 ## 時刻や期間で分かれる処理
 

@@ -1,0 +1,1 @@
+divergences.json の記録を見る。target を target_behavior のとおりにし、target_expected を実際の応答に合わせて締める（status と主なキー）。記録の scenario と、その違いに当たるシナリオを mode: diverged にして divergence_id を付ける（すでにそうなっていればそのまま）。終えたら divergences.json の記録に "reflected_at": "<今日の日付>" を足す。

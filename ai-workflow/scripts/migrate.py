@@ -269,25 +269,36 @@ def route_missing(slc: str) -> bool:
     return False
 
 
+TASK_PROMPTS_DIR = ROOT / ".claude" / "skills" / "migrate-item" / "tasks"
+TASK_PROMPT_ALIAS = {"global": "fail"}
+
+
+def task_prompt_path(kind: str) -> Path:
+    name = TASK_PROMPT_ALIAS.get(kind, kind)
+    return TASK_PROMPTS_DIR / f"{name}.md"
+
+
+def render_task_prompt(kind: str, **params) -> str:
+    """仕事ごとのプロンプトを .claude/skills/migrate-item/tasks/<kind>.md から読んで変数を埋める。"""
+    path = task_prompt_path(kind)
+    text = path.read_text(encoding="utf-8").strip()
+    return re.sub(r"\{\{(\w+)\}\}", lambda m: str(params[m.group(1)]) if m.group(1) in params else m.group(0), text)
+
+
 def work_items():
-    """AI の仕事を優先度の順に導く（順は下の組み立てのとおり）。"""
+    """AI の仕事を優先度の順に導く（順は下の組み立てのとおり）。
+    仕事ごとの指示文は .claude/skills/migrate-item/tasks/<kind>.md に置く。"""
     pending, unreflected, rows, _ = collect()
     items = []
     for did, decision in unreflected:
         s, d = slice_of(did)
         label = "採用" if decision == "approved" else "却下"
         note = f"（補足: {d['decision_note']}）" if d.get("decision_note") else ""
-        if decision == "approved":
-            todo = ("target を target_behavior のとおりにし、target_expected をその応答に合わせて締める。"
-                    "記録の scenario と、その違いに当たるシナリオを mode: diverged にして divergence_id を付ける"
-                    "（すでにそうなっていればそのまま）。終えたら divergences.json の記録に reflected_at（日付）を足す。")
-        else:
-            todo = ("divergences.json から記録を消し、シナリオを strict に戻し、target を現行（legacy）と同じ出力にする。"
-                    "シナリオを変えたら scripts/migrate.sh golden <slice> で採取する。")
-        items.append({"key": f"{s}/decide-{did}", "slice": s, "kind": f"decide-{decision}",
+        kind = f"decide-{decision}"
+        items.append({"key": f"{s}/decide-{did}", "slice": s, "kind": kind,
                       "title": f"判断 {did}（{label}）を反映する",
                       "why": f"人間が {did} を「{label}」と決めた{note}。{d.get('legacy_behavior', '')[:100]}",
-                      "todo": todo})
+                      "todo": render_task_prompt(kind, slice=s)})
     # シナリオがまだないスライス（人間が endpoints と legacy_files だけを書いて置いたもの）は「シナリオを書く」仕事
     for s in all_slices():
         meta = load_slice(s)[0]
@@ -295,17 +306,7 @@ def work_items():
             items.append({"key": f"{s}/scenario", "slice": s, "kind": "scenario",
                           "title": f"{s} のシナリオを書いて採取する",
                           "why": f"slice.json にシナリオがない（現行: {', '.join(meta.get('legacy_files', []))}）",
-                          "todo": "現行のコードを読み（「現行」の行の範囲。入口がずれていれば slice.json に legacy_entries を書く）、"
-                                  "slice.json の scenarios を書く（正常、境界値、エラー、権限）。現行が時刻や期間で分かれる処理"
-                                  "（date()、time()、strtotime() と比べる条件）を持っていたら、シナリオは clock.env の日時の1点でしか"
-                                  "採取できないので、slice.json の time_logic に場所と条件を書いておく（実装のときに手書きのテストで境界を確かめる）。"
-                                  "endpoints が空なら、"
-                                  "コントローラーの入口の URL を書く。"
-                                  "現行のエラーの応答（500、4xx の本文、CSRF）を移行後に変えるシナリオも strict のままでよい"
-                                  "（data/contracts/golden-exemptions.json のルールに当たる違いは、照合が対象外として通す）。"
-                                  "scripts/migrate.sh golden <slice> で採取してから finish する。実装はしない"
-                                  "（採取と 3 変異（z-golden-mutate）が終わり、生き残りがなくなってから、照合の失敗として次の仕事に導かれる。finish はこの仕事では自分のスライスの"
-                                  "照合の失敗を数えず、PHPUnit とほかのスライスを壊していないことだけを見る）。"})
+                          "todo": render_task_prompt("scenario", slice=s)})
     # 1 シナリオの網羅: 3 変異（legacy）で説明のない生き残りが出た。実装より先に、シナリオを揃える
     for r in rows:
         st = r["state"]
@@ -317,41 +318,23 @@ def work_items():
                       "title": f"{r['slice']} のシナリオを足して、legacy の変異の生き残りを殺す",
                       "why": f"説明のない生き残り {g['unexplained']} 件（どのシナリオも通らない行 {unc} 件）。"
                              "golden のシナリオが現行の機能を網羅していない",
-                      "todo": f"scripts/migrate.sh check {r['slice']} --survivors が保存済みの説明のない生き残りを1件1行で出す"
-                              "（流し直さない。ESCAPED: その行は通るが壊しても応答が golden と同じ。UNCOVERED: どのシナリオもその行を通らない）。"
-                              "legacy のその行を読み、違いが応答か DB に出る入力のシナリオを slice.json に足して殺す"
-                              "（境界値、エラー、パラメーターの組み合わせ）。target は変えない"
-                              "（足したシナリオで照合が落ちれば、次の仕事で実装を直す）。"
-                              "殺せないものだけ scripts/migrate.sh allow <slice> <key> <reason> <理由> で許可リストに載せる。"
-                              "reason は equivalent（どの入力でも応答と DB が同じ。死んだコード）、unobservable（応答と DB に出ない。"
-                              "ログ、外部 API、メール）、time（時刻でしか分けられない。slice.json の time_logic に書き、実装で"
-                              "freezeClock の PHPUnit で境界を確かめる）。メソッドの中が全部契約の外なら <file>::<method> でまとめて載せてよい。"
-                              "入力の検査、境界値、絞り込み、件数のように応答が変わりうるものは載せない。迷ったらシナリオで殺す。"
-                              f"シナリオを足したら scripts/migrate.sh golden {r['slice']} で採取してから finish する"
-                              "（生き残りの流し直しはセッション内で回さず z-golden-mutate に任せる）。"})
+                      "todo": render_task_prompt("cover", slice=r["slice"])})
     for r in rows:
         if r["failed"]:
             summ = r["state"]["summary"] or {}
             fails = [f["scenario"] for f in summ.get("parity", {}).get("failures", [])][:5]
             why = f"照合の失敗: {', '.join(fails)}" if fails else "PHPUnit が落ちている"
-            items.append({"key": f"{r['slice']}/fail", "slice": r["slice"], "kind": "global" if r["slice"] == SHARED else "fail",
+            kind = "global" if r["slice"] == SHARED else "fail"
+            items.append({"key": f"{r['slice']}/fail", "slice": r["slice"], "kind": kind,
                           "title": f"{r['slice']} の検証の失敗を直す", "why": why,
-                          "todo": "照合の失敗は target を golden に合わせる。golden が誤っていそうなら直さずに docs/handoff に問いを書く。"
-                                  "data/contracts/golden-exemptions.json のルール（500 を 4xx で弾く、エラー本文の形、CSRF の 419）に当たる違いは"
-                                  "照合が対象外として通すので、divergences.json に書かない。"
-                                  "詳細は var/reports/<slice>/summary.json の failures。slice.json の mutate（target の実装のファイル）と"
-                                  "tests（足したテスト）が空なら、作ったファイルを書く（変異とレビューの対象になる）。"
-                                  "slice.json に time_logic があれば、その境界（前後の時刻、日付の変わり目）を freezeClock($at) の"
-                                  "PHPUnit のテストで確かめる（期待値は legacy のコードを読んで決める）。"})
+                          "todo": render_task_prompt(kind, slice=r["slice"])})
     for q in inbox_questions():
         if q["answer"]:
+            handoff_path = f"{HANDOFF_REL}/{q['name']}"
             items.append({"key": f"{q['slice']}/answer-{Path(q['name']).stem}", "slice": q["slice"], "kind": "answer",
                           "title": f"問いの答えを反映する: {q['title']}",
-                          "why": f"人間が {HANDOFF_REL}/{q['name']} に答えた: {q['answer'][:80]}",
-                          "todo": f"{HANDOFF_REL}/{q['name']} の問いと答え（判断の欄）に従って作業する。"
-                                  f"答えが規則にすることを認めていれば（「ガイドラインに足す」「規則にする」など）、問いの「ガイドラインに足す案」を"
-                                  f"答えに合わせて docs/GUIDELINES.md（広い規則は該当の節、狭い判断は「個別の方針」の節に POL-xxx で）に反映する。"
-                                  f"終えたら `git rm {HANDOFF_REL}/{q['name']}` で問いを消す（finish がいっしょにコミットする）。"})
+                          "why": f"人間が {handoff_path} に答えた: {q['answer'][:80]}",
+                          "todo": render_task_prompt("answer", handoff_path=handoff_path)})
     # 実装は通ったのに slice.json の mutate が空（変異とレビューの対象がない）
     for r in rows:
         if r["slice"] != SHARED and not r["failed"] and r["state"]["stages"][stages.IMPL] == stages.DONE \
@@ -359,20 +342,16 @@ def work_items():
             items.append({"key": f"{r['slice']}/meta", "slice": r["slice"], "kind": "meta",
                           "title": f"{r['slice']} の slice.json に mutate と tests を書く",
                           "why": "照合は通ったが、slice.json の mutate が空で、レビューができない",
-                          "todo": "このスライスのために作った target のファイル（コントローラー、FormRequest、UseCase など。"
-                                  "共通のコードは除く）を mutate に、テストを tests に書く。target のコードは変えない。"})
+                          "todo": render_task_prompt("meta", slice=r["slice"])})
     # 5 レビューの指摘のうち直すもの（4 実装の再）。直したら実装が変わり、レビューがもう一度出る
     for r in rows:
         st = r["state"]
         if st["fixes"] and not r["failed"]:
+            review_path = str(stages.review_path(r["slice"]).relative_to(ROOT))
             items.append({"key": f"{r['slice']}/review-fix", "slice": r["slice"], "kind": "review-fix",
                           "title": f"{r['slice']} のレビューの指摘を直す",
                           "why": f"レビューの直す指摘 {len(st['fixes'])} 件: " + "／".join(f.get("what", "")[:40] for f in st["fixes"][:3]),
-                          "todo": f"{stages.review_path(r['slice']).relative_to(ROOT)} の findings のうち action が fix で status が open の"
-                                  "ものを直す。外から見える出力（HTTP の応答、DB）を変えるなら、GUIDELINES が AI に任せているもの"
-                                  "（既存バグの扱い）だけ直して divergences.json に approved で記録し、それ以外は proposed で記録して"
-                                  "現行と同じ出力のまま残す。直したものは status を fixed、直さなかったものは wontfix にして note に理由を書く。"
-                                  "review.json のほかの項目（impl_hash など）は変えない。"})
+                          "todo": render_task_prompt("review-fix", review_path=review_path)})
     # 5 レビュー: 4 実装が ✓ になったら出す
     for r in rows:
         st = r["state"]
@@ -382,18 +361,12 @@ def work_items():
             prev = st["review"] or {}
             since = (f"前のレビュー（{prev['commit'][:7]}）からの差分（git diff {prev['commit']} -- <mutate のファイル>）を中心に"
                      if prev.get("commit") else "")
+            review_path = str(stages.review_path(r["slice"]).relative_to(ROOT))
             items.append({"key": f"{r['slice']}/review", "slice": r["slice"], "kind": "review",
                           "title": f"{r['slice']} をレビューする",
                           "why": "レビューがまだない" if not prev else "前のレビューから実装が変わった",
-                          "todo": f"読むだけでコードは変えない。scripts/migrate.sh lint {r['slice']} を流して機械の指摘を見たうえで、"
-                                  f"{since}slice.json の mutate のファイルを docs/GUIDELINES.md と一般的なプラクティス"
-                                  "（IDOR、N+1、一括代入、生 SQL、hidden、置き場所、型注釈、例外の扱い、Laravel の標準の書き方）に照らして読む。"
-                                  "現行に時刻や期間で分かれる処理があるのに、その境界を確かめる手書きのテストがなければ（slice.json の time_logic）、"
-                                  "action: fix で指摘する。"
-                                  f"結果を {stages.review_path(r['slice']).relative_to(ROOT)} に書く（形は /migrate-item の手順。"
-                                  f"impl_hash は {st['impl_hash']}）。"
-                                  "直せるものは action: fix（次の仕事になる）、判断が要るものは action: ask にして docs/handoff に問いを書く、"
-                                  "lint の指摘で直さなくてよいものは action: none と理由。指摘がなければ findings は空。"})
+                          "todo": render_task_prompt("review", slice=r["slice"], since=since,
+                                                     review_path=review_path, impl_hash=st["impl_hash"])})
     # 取り込みで衝突して捨てられたコミットは、仕事がまだ残っていれば「付け直す」仕事にする。
     # 一から作り直すより、捨てられたコミットを主ツリーの先頭に cherry-pick して衝突を解くほうが安い。
     open_keys = {i["key"] for i in items}
@@ -410,9 +383,7 @@ def work_items():
         rescues.append({"key": f"{orig.split('/')[0]}/rescue-{sha[:7]}", "slice": orig.split("/")[0], "kind": "rescue",
                         "sha": sha, "orig": orig, "title": f"取り込みで衝突した {orig} を付け直す",
                         "why": f"{orig} は finish まで通ったが、取り込みで主ツリーと衝突して捨てられた（{sha[:7]}）",
-                        "todo": f"git cherry-pick --no-commit {sha} で変更を作業ツリーに載せ、衝突したところを両方の変更が"
-                                f"生きるように解く（git diff で確かめ、衝突の印を残さない）。check で通るのを確かめて finish する。"
-                                f"作り直さない。"})
+                        "todo": render_task_prompt("rescue", sha=sha)})
     if rescues:
         origs = {r["orig"] for r in rescues}
         items = rescues + [i for i in items if i["key"] not in origs]
@@ -434,23 +405,15 @@ def work_items():
         items.insert(0, {"key": f"{SHARED}/rules-{cur[:8]}", "slice": SHARED, "kind": "rules",
                          "title": f"規則の変更の影響を洗い出す（版 {cur[:8]}）",
                          "why": f"人間が規則を変えた。まだ確かめていないスライス: {', '.join(unchecked)}",
-                         "todo": f"規則の差分{diff}を読み、確かめていないスライスごとに target のコード（slice.json の mutate）"
-                                 "と契約（scenarios、divergences.json）が変わった規則に沿っているかを見る。"
-                                 "検査にできる規則（禁止の関数やクラスなど）は grep で全スライスを一度に見る。"
-                                 f"影響なし: slice.json の rules_version を {cur} にする。"
-                                 f"影響あり: slice.json に rules_impact を書く（{{\"version\": \"{cur}\", \"rule\": 変わった規則の文, "
-                                 "\"todo\": 直すこと1〜3行, \"where\": ファイル:行}）。rules_version は変えない。"
-                                 "コードは直さない（直すのはスライスごとの次の仕事）。規則があいまいで影響を決められなければ、"
-                                 "docs/handoff に問いを書く（理由は「規則があいまい」）。どう調べたか（grep の式）はコミットの本文に書く。"})
+                         "todo": render_task_prompt("rules", diff=diff, cur=cur)})
     conform = []
     for s in impacted:
         imp = rules.slice_meta(s).get("rules_impact") or {}
         conform.append({"key": f"{s}/rules-{cur[:8]}", "slice": s, "kind": "rules-conform",
                         "title": f"{s} を変わった規則に合わせる",
                         "why": f"規則の変更: {imp.get('rule', '')[:80]}",
-                        "todo": f"{imp.get('todo', '')}（{imp.get('where', '')}）。外から見える出力が変わるなら、"
-                                "divergences.json に proposed で記録し、rule に規則の文を書く（/z-decide で規則ごとにまとめて聞く）。"
-                                f"終えたら slice.json の rules_version を {cur} にし、rules_impact を消す。"})
+                        "todo": render_task_prompt("rules-conform", imp_todo=imp.get("todo", ""),
+                                                   imp_where=imp.get("where", ""), cur=cur)})
     if conform:
         at = max((n for n, i in enumerate(items) if i["kind"].startswith("decide-") or i["kind"] == "rules"), default=-1)
         items[at + 1:at + 1] = conform
@@ -621,7 +584,8 @@ def next_item(args):
     print(f"ITEM: {item['key']}{'（--peek: 印は付けていない）' if peek else ''}")
     print(f"題名: {item['title']}")
     print(f"理由: {item['why']}")
-    print(f"やること: {item['todo']}")
+    print(f"手順: {task_prompt_path(item['kind']).relative_to(ROOT)}")
+    print(f"やること:\n{item['todo']}")
     if item["kind"] == "rules":
         print("ファイル: 各スライスの data/contracts/slices/<slice>/slice.json（mutate に target のファイル）、docs/GUIDELINES.md")
     elif item["kind"] in ("review", "review-fix"):
