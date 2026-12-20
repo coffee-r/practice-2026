@@ -17,17 +17,22 @@ def stale(slice_id: str) -> bool:
     return golden.get("scenarios_hash") != scenarios_hash(meta["scenarios"])
 
 
+KEEP_IN_CACHE = {"index.html", ".htaccess"}
+
+
 def clear_rate_limit():
-    """legacy の回数制限の記録を消す（GUIDELINES: シナリオごとに消す。制限そのものは切らない）。ホスト側から直接消して高速化する。"""
+    """legacy の回数制限の記録を消す（GUIDELINES: シナリオごとに消す。制限そのものは切らない）。rate_limit_* だけでなく
+    login_attempts_* などコントローラーが独自に数える記録も消すため、index.html と .htaccess を除くキャッシュを全部消す。ホスト側から直接消して高速化する。"""
     cache_dir = ROOT / "legacy" / "storage" / "cache"
     if cache_dir.is_dir():
         try:
-            for f in cache_dir.glob("rate_limit_*"):
-                f.unlink(missing_ok=True)
+            for f in cache_dir.iterdir():
+                if f.is_file() and f.name not in KEEP_IN_CACHE:
+                    f.unlink(missing_ok=True)
             return
         except OSError:
             pass
-    r = sh("bash", "-c", "source scripts/lib.sh && dc_legacy exec -T legacy-app sh -c 'rm -f storage/cache/rate_limit_*'",
+    r = sh("bash", "-c", "source scripts/lib.sh && dc_legacy exec -T legacy-app sh -c 'find storage/cache -type f ! -name index.html ! -name .htaccess -delete'",
            capture_output=True, text=True)
     if r.returncode != 0:
         sys.exit(f"CAPTURE_FAIL: 回数制限の記録を消せなかった: {(r.stdout + r.stderr)[-300:]}")

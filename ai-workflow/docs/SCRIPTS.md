@@ -11,6 +11,7 @@ clone した直後に一度だけ行う。以降は `z-` のコマンドが必�
 2. legacy を置く: Easy!Appointments 1.6.1 のリリースの zip（GitHub の alextselegidis/easyappointments の Releases にある `easyappointments-1.6.1.zip`）を `ai-workflow/legacy/` に展開する（git には入らない）。`legacy/config-sample.php` を `legacy/config.php` に写し、`BASE_URL` を `http://localhost:18080`、`DB_HOST` を `legacy-db`、`DB_NAME` を `easyappointments`、`DB_USERNAME` を `root`、`DB_PASSWORD` を `secret` にする（docker-compose.yml の値）。`legacy/storage/` はコンテナの Apache が書けるようにしておく（`chmod -R a+rwX legacy/storage`）。
 3. target を用意する: `cp target/.env.example target/.env`（DB は docker-compose.yml の target-db に合わせてある）。`docker compose build` でイメージを作り、`docker compose run --rm --no-deps target-app composer install` と `docker compose run --rm --no-deps target-app php artisan key:generate` を流す。
 4. `./z-status` で一覧が出れば準備はできている。最初は全スライスの「次」が `z-golden-mutate` になる（工程 3 の結果は git に入らないため）。`./z-golden-mutate --run --background` を先に流しておく。
+5. メインの作業ツリーのコンテナ（slot 0）を起こす: `scripts/migrate.sh slot up`。z-drive の全スライスの照合（refresh、GOLDEN_ALL）はメインの target-db を使うが、自分では起こさない。起こしていないと全スライスが「target-db is not running」で落ちる。
 
 ## 人間が使うコマンド
 
@@ -21,7 +22,9 @@ clone した直後に一度だけ行う。以降は `z-` のコマンドが必�
 | ミューテーションテストを実行する | `./z-golden-mutate --run \| [--recreate] [--slices=...] [--until HH:MM] [--background]` | 引数なしで使い方を表示 |
 | 判断待ちに回答する | Claude Code で `/z-decide` | 確認事項（handoff）と仕様差分の提案を 1 件ずつ確認・回答 |
 
-「次」の列の意味: `z-drive`（AI の作業待ち）、`z-golden-mutate`（ミューテーションテスト待ち）、`/z-decide`（人間の回答待ち。`（中断）` はバグ確認のため一時停止中）、`人間の番`（AI が上位モデルまで試しても解決できなかった）、`完了`。
+「次」の列の意味: `z-drive`（AI の作業待ち）、`z-golden-mutate`（ミューテーションテスト待ち）、`/z-decide`（人間の回答待ち。`（中断）` は判断かバグの問いの答え待ちで一時停止中）、`人間の番`（AI が上位モデルまで試しても解決できなかった）、`完了`。
+
+人間の判断が要る問い（種類が判断かバグ）を出したスライスは、その工程を終えたところで止まる。答えると、z-drive はまず答えの反映（answer の仕事）だけを流し、反映が済んで問いが消えてから次の工程に進む。提案（ワークフローの改善）ではスライスは止まらない。止まっている間も、ほかのスライスは進む。
 
 ## 1 日の運用イメージ
 

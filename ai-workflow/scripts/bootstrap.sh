@@ -16,8 +16,9 @@ if [[ "$MODE" == "legacy" || "$MODE" == "both" ]]; then
   fi
   dc_legacy exec -T legacy-app php index.php console install >/dev/null
   # 回数制限（120秒に100回、rate_limit_helper.php）の記録を消す。期限を偽の時刻で数えるので、時計がほぼ止まった
-  # 採取では期限が切れず、たまると全部 429 になる。初期化のたびに消し、採取と変異の再生ではシナリオごとにも消す
-  dc_legacy exec -T legacy-app sh -c 'rm -f storage/cache/rate_limit_*'
+  # 採取では期限が切れず、たまると全部 429 になる。初期化のたびに消し、採取と変異の再生ではシナリオごとにも消す。
+  # Login の login_attempts_* のようにコントローラーが独自に数える記録もあるので、index.html と .htaccess 以外は全部消す
+  dc_legacy exec -T legacy-app sh -c 'find storage/cache -type f ! -name index.html ! -name .htaccess -delete'
 fi
 if [[ "$MODE" == "target" || "$MODE" == "both" ]]; then
   dc exec -T target-app php artisan migrate:fresh --seed --force >/dev/null

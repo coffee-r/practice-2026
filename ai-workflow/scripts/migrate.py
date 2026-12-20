@@ -85,7 +85,9 @@ def collect():
                 pending.append((did, d.get("target_behavior", "")))
             elif (d.get("decision") == "rejected"
                   or (d.get("decided_at") and not d.get("reflected_at"))
-                  or (d.get("decision") == "approved" and did not in used)):
+                  or (d.get("decision") == "approved" and did not in used
+                      # 採取で確かめられない差分（scenario が null。target の PHPUnit で守る）は reflected_at で反映済みとみなす
+                      and not (d.get("scenario") is None and d.get("reflected_at")))):
                 unreflected.append((did, d.get("decision")))
                 mine.append(did)
         reasons = ([f"判断の反映 {len(mine)} 件"] if mine else []) + ([f"問いの答え {len(answered[s])} 件"] if s in answered else [])
@@ -447,17 +449,29 @@ def work_items():
     items[fail_at + 1:fail_at + 1] = decides
     # 答え待ちの問いが出ている仕事は取らない（同じところで止まるだけなので）
     asked = {q["item"] for q in inbox_questions() if not q["answer"] and q["item"]}
-    # 答え待ちのバグの問いがあるスライスは、ほかの仕事も取らない（GUIDELINES「既存バグの扱い」: 次の工程に進めずに中断する）
+    # 人間の判断が要る問い（種類: 判断、バグ）を出したスライスは、その工程を終えたところで止め、
+    # 答えが出てその反映（answer の仕事）が終わるまで、answer 以外の仕事を取らない。
+    # 答えを待たずに先へ進むと、答えと違う形で網羅や実装が進んだり、同じ仕事が空回りしたりするため。
     halted = halted_slices()
     # 前工程が終わっていないスライスの実装の仕事は出さない（stages.upstream_ready）。変異の穴は cover で先に埋める
     blocked = {r["slice"] for r in rows if not stages.upstream_ready(r["state"])}
-    return [i for i in items if i["key"] not in asked and i["slice"] not in halted
+    return [i for i in items if i["key"] not in asked and (i["slice"] not in halted or i["kind"] == "answer")
             and not (i["kind"] in stages.IMPL_KINDS and i["slice"] in blocked)]
 
 
+def halts(q) -> bool:
+    """スライスを止める問いか。人間の判断が要る問い（種類: 判断、バグ）は、答えの反映が済んで問いが消えるまで止める。
+    提案（ワークフローの改善）はスライスを止めない。"""
+    return q["kind"].startswith("バグ") or q["kind"].startswith("判断")
+
+
 def halted_slices() -> dict:
-    """答え待ちの「種類: バグ」の問いがあるスライス → 問いのファイル名。"""
-    return {q["slice"]: q["name"] for q in inbox_questions() if not q["answer"] and q["kind"].startswith("バグ")}
+    """止まっているスライス → 止めている問い（{"name", "answered"}）。答えのない問いを優先して1つ返す。"""
+    out = {}
+    for q in sorted(inbox_questions(), key=lambda q: bool(q["answer"])):
+        if halts(q):
+            out.setdefault(q["slice"], {"name": q["name"], "answered": bool(q["answer"])})
+    return out
 
 
 # claude -p に渡すモデルとエフォートの段。試行が通らないたびに1段上げ、段が尽きたら人間の番にする。
@@ -591,7 +605,8 @@ def next_item(args):
     for slc, name in sorted(halted.items()):
         if only and slc not in only:
             continue
-        print(f"中断: {slc}（バグの問い {HANDOFF_REL}/{name} の答え待ち）")
+        why = "答えの反映待ち" if name["answered"] else "答え待ち"
+        print(f"中断: {slc}（問い {HANDOFF_REL}/{name['name']} の{why}）")
     if not items:
         return
     item = items[0]
@@ -986,7 +1001,7 @@ def display_width(text: str) -> int:
 
 def next_steps(rows=None) -> dict:
     """スライス → 次に流すもの（board の「次」の列。z-drive が飛ばした理由にも使う）:
-    z-drive（AI の仕事がある）、z-golden-mutate（3 変異の待ち）、/z-decide（答え待ち。中断はバグの問い）、
+    z-drive（AI の仕事がある）、z-golden-mutate（3 変異の待ち）、/z-decide（答え待ち。中断は判断かバグの問い）、
     人間の番（AI が上の段まで試して通せなかった）、完了（7工程すべて ✓）。"""
     rows = rows if rows is not None else collect()[2]
     items = work_items()
@@ -999,7 +1014,7 @@ def next_steps(rows=None) -> dict:
     out = {}
     for r in rows:
         s, st = r["slice"], r["state"]
-        if s in halted:
+        if s in halted and not halted[s]["answered"]:
             out[s] = "/z-decide（中断）"
         elif s in runnable:
             out[s] = "z-drive"
@@ -1046,7 +1061,7 @@ def board(args, rows=None):
     queued_mutate = {x for mj in active_mutates(state) for x in (mj.get("pending_slices") or [])} - set(running_mutate)
     halted_stage = {}
     for q in inbox_questions():
-        if not q["answer"] and q["kind"].startswith("バグ"):
+        if halts(q):
             halted_stage[q["slice"]] = item_stage_index(q["item"]) if q.get("item") else stages.IMPL
     head = ["スライス"] + stages.STAGES + ["次"]
     table = [head]

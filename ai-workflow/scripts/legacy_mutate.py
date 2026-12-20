@@ -136,7 +136,10 @@ def legacy_hash(tg):
 def mutants(tg):
     vendor = Path(os.environ.get("EA_VENDOR_DIR") or MAIN / "target" / "vendor")
     php = os.environ.get("EA_PHP") or shutil.which("php")
-    if php and (vendor / "autoload.php").exists():
+    # ホストの PHP が target の vendor を読み込めるとき（composer の platform_check を通るとき）だけホストで流す
+    host_ok = php and (vendor / "autoload.php").exists() and subprocess.run(
+        [php, "-r", "require $argv[1];", str(vendor / "autoload.php")], capture_output=True).returncode == 0
+    if host_ok:
         cmd = [php, str(ROOT / "scripts" / "legacy_mutants.php"), str(vendor / "autoload.php"), str(LEGACY / "application")]
     else:
         cmd = ["docker", "compose", "run", "--rm", "--no-deps", "-T",
@@ -190,22 +193,27 @@ def up():
 
 def install():
     r = dc("exec", "-T", "legacy-app", "sh", "-c",
-           "php index.php console install >/dev/null && rm -f storage/cache/rate_limit_*", check=False)
+           "php index.php console install >/dev/null && find storage/cache -type f ! -name index.html ! -name .htaccess -delete", check=False)
     if r.returncode != 0:
         raise RuntimeError(f"console install が失敗した: {(r.stdout + r.stderr)[-300:]}")
 
 
+KEEP_IN_CACHE = {"index.html", ".htaccess"}
+
+
 def clear_rate_limit():
-    """回数制限の記録を消す（GUIDELINES。制限そのものは切らない）。ホスト側から直接消して高速化する。"""
+    """回数制限の記録を消す（GUIDELINES。制限そのものは切らない）。rate_limit_* だけでなく login_attempts_* など
+    コントローラーが独自に数える記録も消すため、index.html と .htaccess を除くキャッシュを全部消す。ホスト側から直接消して高速化する。"""
     cache_dir = MUT_DIR / "storage" / "cache"
     if cache_dir.is_dir():
         try:
-            for f in cache_dir.glob("rate_limit_*"):
-                f.unlink(missing_ok=True)
+            for f in cache_dir.iterdir():
+                if f.is_file() and f.name not in KEEP_IN_CACHE:
+                    f.unlink(missing_ok=True)
             return
         except OSError:
             pass
-    dc("exec", "-T", "legacy-app", "sh", "-c", "rm -f storage/cache/rate_limit_*", check=False)
+    dc("exec", "-T", "legacy-app", "sh", "-c", "find storage/cache -type f ! -name index.html ! -name .htaccess -delete", check=False)
 
 
 def play(meta, golden, skip, cover=False, stop_on_diff=True):

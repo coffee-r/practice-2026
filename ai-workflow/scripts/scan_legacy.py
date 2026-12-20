@@ -125,11 +125,12 @@ def scan_files():
 
 def php_index() -> dict:
     """scripts/legacy_index.php を流して、関数とメソッドの一覧（呼び出しは未解決）を得る。
-    ホストに PHP 8.1 以上と target の vendor があればホストで、なければ target-app のコンテナで流す。"""
+    ホストの PHP で target の vendor を読み込めればホストで、なければ target-app のコンテナで流す。"""
     vendor = Path(os.environ.get("EA_VENDOR_DIR") or ROOT / "target" / "vendor")
     php = os.environ.get("EA_PHP") or shutil.which("php")
+    # 版の数字ではなく、target の vendor を実際に読み込めるか（composer の platform_check を通るか）で決める
     host_ok = php and (vendor / "autoload.php").exists() and subprocess.run(
-        [php, "-r", "exit(PHP_VERSION_ID >= 80100 ? 0 : 1);"], capture_output=True).returncode == 0
+        [php, "-r", "require $argv[1];", str(vendor / "autoload.php")], capture_output=True).returncode == 0
     if host_ok:
         cmd = [php, str(ROOT / "scripts" / "legacy_index.php"), str(vendor / "autoload.php"), str(APP)]
         cwd = ROOT
