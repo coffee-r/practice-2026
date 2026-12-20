@@ -39,7 +39,7 @@ from pathlib import Path
 
 import mutation_gate
 import scan_legacy
-from ea import ROOT, load_slice, http_call, normalize_volatile, scenarios_hash, shared_state_dir, write_json, load_json
+from ea import ROOT, load_slice, http_call, same_response, scenarios_hash, shared_state_dir, write_json, load_json
 
 MAIN = scan_legacy.main_dir()
 LEGACY = MAIN / "legacy"
@@ -227,7 +227,7 @@ def play(meta, golden, skip, cover=False, stop_on_diff=True):
             exp = snaps.get(sc["name"])
             if exp is None or sc["name"] in skip:
                 continue
-            if got["status"] != exp["status"] or normalize_volatile(got["body"], fields) != normalize_volatile(exp["body"], fields):
+            if not same_response(got, exp, fields):
                 diffs.append(sc["name"])
                 if stop_on_diff:
                     break

@@ -26,7 +26,7 @@ import time
 import xml.etree.ElementTree as ET
 
 from ea import (ROOT, REPORTS_DIR, SHARED, TARGET_BASE, all_slices, golden_exemption, http_call, input_hash,
-                load_exemptions, load_slice, normalize_volatile, scenarios_hash, sh, write_json)
+                load_exemptions, load_slice, same_response, scenarios_hash, sh, write_json)
 from stages import impl_hash
 
 def check_diverged(actual, expected):
@@ -61,7 +61,7 @@ def parity_http(meta, golden, divergences):
         if sc["mode"] == "strict":
             res["strict"][1] += 1
             exp = snaps[sc["name"]]
-            if actual["status"] == exp["status"] and normalize_volatile(actual["body"], fields) == normalize_volatile(exp["body"], fields):
+            if same_response(actual, exp, fields):
                 res["strict"][0] += 1
             elif (rule := golden_exemption(sc["path"], exp, actual, rules)) is not None:
                 res["exempt"].setdefault(rule, []).append(sc["name"])
