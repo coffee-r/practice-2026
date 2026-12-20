@@ -32,6 +32,8 @@ class BookingAvailabilityTest extends TestCase
     {
         parent::setUp();
 
+        // 今は clock.env の日時（legacy の採取と同じ）に固定する。境界のテストは各テストで固定し直す。
+        $this->freezeClock();
         $this->monday = CarbonImmutable::today()->next(CarbonImmutable::MONDAY)->addWeek()->format('Y-m-d');
         Setting::query()->insert([
             ['name' => 'book_advance_timeout', 'value' => '0'],
@@ -318,34 +320,118 @@ class BookingAvailabilityTest extends TestCase
         $this->assertNotContains($month->addDay()->format('Y-m-d'), $body);
     }
 
-    public function test_unavailable_dates_lists_past_days_of_this_month(): void
+    /**
+     * @return list<string>
+     */
+    private function daysOf(string $from, string $to): array
     {
-        $today = CarbonImmutable::today();
-        if ($today->isLastOfMonth()) {
-            $this->markTestSkipped('月末は今日の残りの空き次第で月全体が空かなくなるので、この確かめはしない。');
+        $days = [];
+        for ($d = CarbonImmutable::parse($from); $d->lte(CarbonImmutable::parse($to)); $d = $d->addDay()) {
+            $days[] = $d->format('Y-m-d');
         }
-        $body = $this->getJson($this->datesUrl(['provider_id' => $this->provider->id, 'service_id' => $this->service->id, 'selected_date' => $today->format('Y-m-d')]))
-            ->assertOk()->json();
 
-        for ($d = $today->startOfMonth(); $d->lt($today); $d = $d->addDay()) {
-            $this->assertContains($d->format('Y-m-d'), $body);
-        }
-        for ($d = $today->addDay(); $d->month === $today->month; $d = $d->addDay()) {
-            $this->assertNotContains($d->format('Y-m-d'), $body);
-        }
+        return $days;
     }
 
-    public function test_today_is_not_listed_while_it_has_hours(): void
+    /**
+     * @param  array<string, mixed>  $extra
+     */
+    private function unavailableDatesOf(string $selectedDate, array $extra = []): \Illuminate\Testing\TestResponse
     {
-        $now = CarbonImmutable::now('UTC');
-        if ($now->hour >= 23) {
-            $this->markTestSkipped('23 時を過ぎると今日の空きがなくなる。');
-        }
-        $allDay = $this->makeProvider('Night', '00:00', '23:59', [$this->service]);
-        $body = $this->getJson($this->datesUrl(['provider_id' => $allDay->id, 'service_id' => $this->service->id, 'selected_date' => $now->format('Y-m-d')]))
-            ->assertOk()->json();
+        return $this->getJson($this->datesUrl(array_merge(['provider_id' => $this->provider->id, 'service_id' => $this->service->id, 'selected_date' => $selectedDate], $extra)));
+    }
 
-        $this->assertNotContains($now->format('Y-m-d'), $body);
+    // ---- 時刻の境界（slice.json の time_logic。期待値は legacy のコードを読んで決めた） ----
+
+    /** Booking.php:844 今日の 0:00 より前の日は過去。今日は空きがあれば並べない。 */
+    public function test_time_past_days_are_listed_but_today_is_not(): void
+    {
+        $this->freezeClock('2027-03-10 00:00:00');
+        $this->unavailableDatesOf('2027-03-10')->assertOk()->assertExactJson($this->daysOf('2027-03-01', '2027-03-09'));
+
+        // 日付が変わる直前は 9 日も今日なので過去ではない（空きが残っていないので並ぶ）。10 日は空きがある。
+        $this->freezeClock('2027-03-09 23:59:59');
+        $this->unavailableDatesOf('2027-03-10')->assertOk()->assertExactJson($this->daysOf('2027-03-01', '2027-03-09'));
+        $this->postJson('/booking/get_available_hours', $this->hoursBody(['selected_date' => '2027-03-09']))->assertOk()->assertExactJson([]);
+    }
+
+    /**
+     * Booking.php:844 過去かどうかはサーバーの日付（UTC）で決める。提供者の時刻帯では今日でまだ空きがあっても、
+     * サーバーで昨日なら空いていない日に並ぶ。
+     */
+    public function test_time_past_days_use_the_server_date_not_the_provider_timezone(): void
+    {
+        $ny = $this->makeProvider('York', '20:00', '22:00', [$this->service]);
+        $ny->update(['timezone' => 'America/New_York']);
+        // UTC の 3/10 00:30 は New York の 3/9 19:30
+        $this->freezeClock('2027-03-10 00:30:00');
+
+        $this->postJson('/booking/get_available_hours', $this->hoursBody(['provider_id' => $ny->id, 'selected_date' => '2027-03-09']))
+            ->assertOk()->assertExactJson(['20:00', '20:30', '21:00', '21:30']);
+        $this->unavailableDatesOf('2027-03-10', ['provider_id' => $ny->id])
+            ->assertOk()->assertExactJson($this->daysOf('2027-03-01', '2027-03-09'));
+    }
+
+    /** Availability.php:606 枠の開始が 今 + book_advance_timeout 分 と同じかそれより前なら除く。 */
+    public function test_time_advance_timeout_boundary(): void
+    {
+        $this->freezeClock('2027-03-10 09:29:59');
+        $this->postJson('/booking/get_available_hours', $this->hoursBody(['selected_date' => '2027-03-10']))
+            ->assertOk()->assertExactJson(['09:30', '10:00', '10:30']);
+
+        $this->freezeClock('2027-03-10 09:30:00');
+        $this->postJson('/booking/get_available_hours', $this->hoursBody(['selected_date' => '2027-03-10']))
+            ->assertOk()->assertExactJson(['10:00', '10:30']);
+    }
+
+    /** Availability.php:606 book_advance_timeout で境界が日付をまたぐ。 */
+    public function test_time_advance_timeout_across_midnight(): void
+    {
+        Setting::query()->where('name', 'book_advance_timeout')->update(['value' => '60']);
+        $early = $this->makeProvider('Early', '00:00', '02:00', [$this->service]);
+        $body = $this->hoursBody(['provider_id' => $early->id, 'selected_date' => '2027-03-10']);
+
+        $this->freezeClock('2027-03-09 22:59:59');
+        $this->postJson('/booking/get_available_hours', $body)->assertOk()->assertExactJson(['00:00', '00:30', '01:00', '01:30']);
+
+        $this->freezeClock('2027-03-09 23:00:00');
+        $this->postJson('/booking/get_available_hours', $body)->assertOk()->assertExactJson(['00:30', '01:00', '01:30']);
+    }
+
+    /** Booking.php:844、872、Availability.php:606 月末。今日の空きがなくなると月の全部が空かない。 */
+    public function test_time_last_day_of_month(): void
+    {
+        $this->freezeClock('2027-02-28 10:29:59');
+        $this->unavailableDatesOf('2027-02-28')->assertOk()->assertExactJson($this->daysOf('2027-02-01', '2027-02-27'));
+
+        $this->freezeClock('2027-02-28 10:30:00');
+        $this->unavailableDatesOf('2027-02-28')->assertOk()->assertExactJson(['is_month_unavailable' => true]);
+
+        // 月が変わる前後。翌月の 1 日は前の日の終わりにはまだ過去でなく、空きがある。
+        $this->freezeClock('2027-02-28 23:59:59');
+        $this->unavailableDatesOf('2027-03-01')->assertOk()->assertExactJson([]);
+
+        $this->freezeClock('2027-03-01 00:00:00');
+        $this->unavailableDatesOf('2027-02-15')->assertOk()->assertExactJson(['is_month_unavailable' => true]);
+        $this->unavailableDatesOf('2027-03-01')->assertOk()->assertExactJson([]);
+    }
+
+    /** Availability.php:645、649 選んだ日の 0:00 が 今 + future_booking_limit 日 と同じかそれより後なら空きなし。 */
+    public function test_time_future_booking_limit_boundary(): void
+    {
+        $this->freezeClock('2027-03-10 00:00:00'); // 上限は 2027-06-08 00:00:00
+        $this->postJson('/booking/get_available_hours', $this->hoursBody(['selected_date' => '2027-06-07']))
+            ->assertOk()->assertExactJson(['09:00', '09:30', '10:00', '10:30']);
+        $this->postJson('/booking/get_available_hours', $this->hoursBody(['selected_date' => '2027-06-08']))
+            ->assertOk()->assertExactJson([]);
+
+        $this->freezeClock('2027-03-10 00:00:01');
+        $this->postJson('/booking/get_available_hours', $this->hoursBody(['selected_date' => '2027-06-08']))
+            ->assertOk()->assertExactJson(['09:00', '09:30', '10:00', '10:30']);
+
+        // 空いていない日では、上限より後の日が並ぶ
+        $this->freezeClock('2027-03-10 12:00:00');
+        $this->unavailableDatesOf('2027-06-01')->assertOk()->assertExactJson($this->daysOf('2027-06-09', '2027-06-30'));
     }
 
     public function test_month_without_availability(): void
