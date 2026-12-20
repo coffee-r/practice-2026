@@ -1,0 +1,9 @@
+{
+  "DIV-S20-01": {
+    "scenario": "readback_company_logo_data_uri",
+    "legacy_behavior": "EA_Input::json runs CI_Security::xss_clean on every string in the JSON body before the controller sees it. The screen sends the logo as a base64 data URL (general_settings.js serialize: company_logo = App.Utils.File.toBase64), and xss_clean replaces the 'data:image/png;base64,' prefix with '[removed]', so the stored company_logo is '[removed]iVBOR...' and the logo can never be saved from the screen. The same filter rewrites other text too: readback_company_name_script_tag stores '[removed]alert&#40;1&#41;[removed]Acme'.",
+    "target_behavior": "Store the values as sent (Laravel has no input XSS filter; XSS is handled by escaping on output, GUIDELINES セキュリティ「XSS: Laravel の標準機能で対策する」). company_logo keeps the data URL, company_name keeps '<script>alert(1)</script>Acme'. Also applies to readback_company_name_script_tag.",
+    "decision": "proposed",
+    "reason": "The DB result changes from the legacy one and the change is not one of the cases GUIDELINES 既存バグの扱い lets AI decide alone (not a 500, not a 4xx rejection). Question: docs/handoff/2026-12-20-S20のロゴがXSSフィルターで保存できない.md"
+  }
+}

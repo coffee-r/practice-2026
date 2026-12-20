@@ -1,10 +1,163 @@
 {
   "slice": "S20-general-settings",
-  "endpoints": [],
+  "order": "管理画面の一般設定（GET /general_settings の画面と POST /general_settings/save の AJAX）。画面の GET の応答はビューの HTML で毎回変わる csrf_token が入るので照合しない（GUIDELINES: フロントエンド・ビューはゴールデン不要。S17 と同じ扱い）。ログインしていない GET は /login へリダイレクトし、追いかけた先のログイン画面も csrf_token が入るので採取しない。画面の GET は target の PHPUnit で確かめる: ログインしていなければ /login へリダイレクト（session の dest_url に /general_settings を入れる）、ログインしていて view の system_settings の権限がなければ 403（シナリオは provider2 と secretary1 で採取）、あれば 200 で画面（user_id、role_slug、timezones、filter_sensitive_settings した設定、題名 settings、表示名、時間帯の一覧、テーマの一覧）。保存は status と本文しか採取されないので、DB の更新結果は API（auth true）の GET /api/v1/settings で読み戻して確かめる（readback_ で始まるシナリオ）。保存は前のシナリオの結果を持ち越すので、言語、時間帯、テーマは初期値のまま流す。",
+  "endpoints": [
+    "/general_settings",
+    "/general_settings/save"
+  ],
   "legacy_files": [
     "General_settings.php"
   ],
+  "legacy_entries": [
+    "General_settings::index",
+    "General_settings::save"
+  ],
+  "seeds": ["staff"],
   "tests": [],
   "mutate": [],
-  "scenarios": []
+  "time_logic": [
+    {"where": "Timezones.php:79,112", "rule": "画面の時間帯のラベルは今の時点で有効なオフセットを出す（夏時間の間は夏時間のオフセット）。画面だけで使うのでゴールデンには出ない"}
+  ],
+  "scenarios": [
+    {"name": "readback_initial_settings", "method": "GET", "path": "/api/v1/settings?sort=+name&length=500", "auth": true, "body": null, "mode": "strict"},
+
+    {"name": "index_post_without_csrf_403", "method": "POST", "path": "/general_settings", "auth": false, "body": {"x": 1}, "mode": "strict"},
+    {"name": "index_wrong_method_post_500", "method": "POST", "path": "/general_settings", "auth": "session", "body": {"x": 1}, "mode": "strict"},
+    {"name": "index_provider_forbidden_403", "method": "GET", "path": "/general_settings", "auth": "session:provider2", "body": null, "mode": "strict"},
+    {"name": "index_secretary_forbidden_403", "method": "GET", "path": "/general_settings", "auth": "session:secretary1", "body": null, "mode": "strict"},
+
+    {"name": "save_post_without_csrf_403", "method": "POST", "path": "/general_settings/save", "auth": false, "body": {"general_settings": [{"name": "company_name", "value": "Hacked"}]}, "mode": "strict"},
+    {"name": "save_wrong_method_get_500", "method": "GET", "path": "/general_settings/save", "auth": "session", "body": null, "mode": "strict"},
+    {"name": "save_provider_forbidden_500", "method": "POST", "path": "/general_settings/save", "auth": "session:provider2", "body": {"general_settings": [{"name": "company_name", "value": "Hacked by provider"}]}, "mode": "strict"},
+    {"name": "save_secretary_forbidden_500", "method": "POST", "path": "/general_settings/save", "auth": "session:secretary1", "body": {"general_settings": [{"name": "company_name", "value": "Hacked by secretary"}]}, "mode": "strict"},
+    {"name": "readback_company_name_after_forbidden", "method": "GET", "path": "/api/v1/settings/company_name", "auth": true, "body": null, "mode": "strict"},
+
+    {"name": "save_missing_general_settings_ok", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"other": 1}, "mode": "strict"},
+    {"name": "save_general_settings_null_ok", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": null}, "mode": "strict"},
+    {"name": "save_general_settings_empty_string_400", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": ""}, "mode": "strict"},
+    {"name": "save_general_settings_empty_array_ok", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": []}, "mode": "strict"},
+    {"name": "save_general_settings_string_400", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": "company_name"}, "mode": "strict"},
+    {"name": "save_general_settings_number_400", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": 5}, "mode": "strict"},
+    {"name": "save_general_settings_bool_400", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": true}, "mode": "strict"},
+    {"name": "save_general_settings_flat_object_skipped", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": {"name": "company_name", "value": "Flat object"}}, "mode": "strict"},
+    {"name": "readback_company_name_unchanged", "method": "GET", "path": "/api/v1/settings/company_name", "auth": true, "body": null, "mode": "strict"},
+
+    {"name": "save_company_name_ok", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [{"name": "company_name", "value": "Acme Clinic"}]}, "mode": "strict"},
+    {"name": "readback_company_name_saved", "method": "GET", "path": "/api/v1/settings/company_name", "auth": true, "body": null, "mode": "strict"},
+
+    {"name": "save_all_allowed_settings_ok", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [
+      {"name": "company_name", "value": "All Settings Clinic"},
+      {"name": "company_email", "value": "info@all-settings.example.org"},
+      {"name": "company_link", "value": "https://all-settings.example.org"},
+      {"name": "company_logo", "value": "https://all-settings.example.org/logo.png"},
+      {"name": "company_color", "value": "#123abc"},
+      {"name": "company_working_plan", "value": "{\"monday\":{\"start\":\"08:00\",\"end\":\"17:00\",\"breaks\":[]},\"tuesday\":null,\"wednesday\":null,\"thursday\":null,\"friday\":null,\"saturday\":null,\"sunday\":null}"},
+      {"name": "book_advance_timeout", "value": "45"},
+      {"name": "default_timezone", "value": "UTC"},
+      {"name": "default_language", "value": "english"},
+      {"name": "theme", "value": "default"},
+      {"name": "date_format", "value": "YMD"},
+      {"name": "time_format", "value": "military"},
+      {"name": "first_weekday", "value": "monday"},
+      {"name": "require_phone_number", "value": "1"},
+      {"name": "display_cookie_notice", "value": "1"},
+      {"name": "cookie_notice_content", "value": "<p>Cookies are used.</p>"},
+      {"name": "display_terms_and_conditions", "value": "1"},
+      {"name": "terms_and_conditions_content", "value": "<p>Terms apply.</p>"},
+      {"name": "display_privacy_policy", "value": "1"},
+      {"name": "privacy_policy_content", "value": "<p>Privacy matters.</p>"}
+    ]}, "mode": "strict"},
+    {"name": "readback_all_after_all_allowed", "method": "GET", "path": "/api/v1/settings?sort=+name&length=500", "auth": true, "body": null, "mode": "strict"},
+
+    {"name": "save_disallowed_names_skipped", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [
+      {"name": "api_token", "value": "stolen-token"},
+      {"name": "customer_notifications", "value": "0"},
+      {"name": "display_any_provider", "value": "0"},
+      {"name": "ldap_password", "value": "x"},
+      {"name": "Company_Name", "value": "Case differs"},
+      {"name": " company_name", "value": "Leading space"},
+      {"name": "company_name ", "value": "Trailing space"},
+      {"name": "not_a_setting", "value": "new row"}
+    ]}, "mode": "strict"},
+    {"name": "readback_all_after_disallowed", "method": "GET", "path": "/api/v1/settings?sort=+name&length=500", "auth": true, "body": null, "mode": "strict"},
+
+    {"name": "save_entries_without_valid_name_skipped", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [
+      {"value": "No name"},
+      {"name": null, "value": "Null name"},
+      {"name": 123, "value": "Number name"},
+      {"name": true, "value": "Bool name"},
+      {"name": ["company_name"], "value": "Array name"},
+      {"name": "", "value": "Empty name"},
+      "company_name",
+      5,
+      null
+    ]}, "mode": "strict"},
+    {"name": "readback_company_name_after_invalid_entries", "method": "GET", "path": "/api/v1/settings/company_name", "auth": true, "body": null, "mode": "strict"},
+
+    {"name": "save_skipped_then_valid_continues", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [
+      {"value": "No name"},
+      {"name": "api_token", "value": "x"},
+      {"name": "company_color", "value": "red"},
+      {"name": "company_name", "value": "After skipped"}
+    ]}, "mode": "strict"},
+    {"name": "readback_company_name_after_skipped", "method": "GET", "path": "/api/v1/settings/company_name", "auth": true, "body": null, "mode": "strict"},
+
+    {"name": "save_duplicate_name_last_wins", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [
+      {"name": "company_name", "value": "First"},
+      {"name": "company_name", "value": "Second"}
+    ]}, "mode": "strict"},
+    {"name": "readback_company_name_last_wins", "method": "GET", "path": "/api/v1/settings/company_name", "auth": true, "body": null, "mode": "strict"},
+
+    {"name": "save_company_color_six_digits_upper_ok", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [{"name": "company_color", "value": "#A1B2C3"}]}, "mode": "strict"},
+    {"name": "readback_company_color_six_digits", "method": "GET", "path": "/api/v1/settings/company_color", "auth": true, "body": null, "mode": "strict"},
+    {"name": "save_company_color_no_hash_skipped", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [{"name": "company_color", "value": "abcdef"}]}, "mode": "strict"},
+    {"name": "save_company_color_four_digits_skipped", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [{"name": "company_color", "value": "#abcd"}]}, "mode": "strict"},
+    {"name": "save_company_color_two_digits_skipped", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [{"name": "company_color", "value": "#ab"}]}, "mode": "strict"},
+    {"name": "save_company_color_seven_digits_skipped", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [{"name": "company_color", "value": "#abcdef0"}]}, "mode": "strict"},
+    {"name": "save_company_color_non_hex_skipped", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [{"name": "company_color", "value": "#abcdeg"}]}, "mode": "strict"},
+    {"name": "save_company_color_css_injection_skipped", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [{"name": "company_color", "value": "#fff;}</style><script>alert(1)</script>"}]}, "mode": "strict"},
+    {"name": "save_company_color_prefix_skipped", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [{"name": "company_color", "value": "x#abc"}]}, "mode": "strict"},
+    {"name": "save_company_color_empty_skipped", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [{"name": "company_color", "value": ""}]}, "mode": "strict"},
+    {"name": "save_company_color_missing_value_skipped", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [{"name": "company_color"}]}, "mode": "strict"},
+    {"name": "save_company_color_null_value_skipped", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [{"name": "company_color", "value": null}]}, "mode": "strict"},
+    {"name": "save_company_color_number_value_skipped", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [{"name": "company_color", "value": 123}]}, "mode": "strict"},
+    {"name": "readback_company_color_after_rejected", "method": "GET", "path": "/api/v1/settings/company_color", "auth": true, "body": null, "mode": "strict"},
+    {"name": "save_company_color_array_value_500", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [{"name": "company_color", "value": ["#abc"]}]}, "mode": "strict"},
+    {"name": "save_company_color_three_digits_ok", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [{"name": "company_color", "value": "#f0A"}]}, "mode": "strict"},
+    {"name": "readback_company_color_three_digits", "method": "GET", "path": "/api/v1/settings/company_color", "auth": true, "body": null, "mode": "strict"},
+    {"name": "save_company_color_trailing_newline", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [{"name": "company_color", "value": "#abc\n"}]}, "mode": "strict"},
+    {"name": "readback_company_color_trailing_newline", "method": "GET", "path": "/api/v1/settings/company_color", "auth": true, "body": null, "mode": "strict"},
+
+    {"name": "save_value_missing_keeps_value", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [{"name": "company_link"}]}, "mode": "strict"},
+    {"name": "readback_company_link_after_missing_value", "method": "GET", "path": "/api/v1/settings/company_link", "auth": true, "body": null, "mode": "strict"},
+    {"name": "save_value_null", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [{"name": "company_link", "value": null}]}, "mode": "strict"},
+    {"name": "readback_company_link_after_null", "method": "GET", "path": "/api/v1/settings/company_link", "auth": true, "body": null, "mode": "strict"},
+    {"name": "save_value_empty_string_ok", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [{"name": "company_link", "value": ""}]}, "mode": "strict"},
+    {"name": "readback_company_link_after_empty", "method": "GET", "path": "/api/v1/settings/company_link", "auth": true, "body": null, "mode": "strict"},
+    {"name": "save_value_scalar_types", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [
+      {"name": "book_advance_timeout", "value": 0},
+      {"name": "require_phone_number", "value": true},
+      {"name": "display_cookie_notice", "value": false}
+    ]}, "mode": "strict"},
+    {"name": "readback_all_after_scalar_types", "method": "GET", "path": "/api/v1/settings?sort=+name&length=500", "auth": true, "body": null, "mode": "strict"},
+    {"name": "save_value_html_and_unicode_kept", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [{"name": "company_name", "value": "<b>Acme</b> & 日本語 'quote\""}]}, "mode": "strict"},
+    {"name": "readback_company_name_html_unicode", "method": "GET", "path": "/api/v1/settings/company_name", "auth": true, "body": null, "mode": "strict"},
+    {"name": "save_company_logo_data_uri", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [{"name": "company_logo", "value": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}]}, "mode": "strict"},
+    {"name": "readback_company_logo_data_uri", "method": "GET", "path": "/api/v1/settings/company_logo", "auth": true, "body": null, "mode": "strict"},
+    {"name": "save_company_name_script_tag", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [{"name": "company_name", "value": "<script>alert(1)</script>Acme"}]}, "mode": "strict"},
+    {"name": "readback_company_name_script_tag", "method": "GET", "path": "/api/v1/settings/company_name", "auth": true, "body": null, "mode": "strict"},
+
+    {"name": "save_client_id_overwritten_by_existing", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [{"name": "company_name", "value": "With client id", "id": 999999}]}, "mode": "strict"},
+    {"name": "readback_all_after_client_id", "method": "GET", "path": "/api/v1/settings?sort=+name&length=500", "auth": true, "body": null, "mode": "strict"},
+
+    {"name": "save_value_array_500", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [{"name": "company_email", "value": ["a@example.org", "b@example.org"]}]}, "mode": "strict"},
+    {"name": "save_unknown_column_500", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [{"name": "company_email", "value": "x@example.org", "foo": "bar"}]}, "mode": "strict"},
+    {"name": "save_partial_then_error_keeps_earlier", "method": "POST", "path": "/general_settings/save", "auth": "session", "body": {"general_settings": [
+      {"name": "company_name", "value": "Saved before error"},
+      {"name": "company_email", "value": "y@example.org", "foo": "bar"},
+      {"name": "company_link", "value": "https://never.example.org"}
+    ]}, "mode": "strict"},
+    {"name": "readback_all_after_partial_error", "method": "GET", "path": "/api/v1/settings?sort=+name&length=500", "auth": true, "body": null, "mode": "strict"}
+  ],
+  "rules_version": "44e1e36bf27b"
 }
