@@ -1,0 +1,9 @@
+{
+  "DIV-S21-01": {
+    "scenario": "save_id_of_other_row_with_new_name",
+    "legacy_behavior": "Booking_settings::save keeps a client-supplied id (allowed_setting_fields has 'id') when no row has the sent name. If that id belongs to another settings row, Settings_model::save updates that row: {id: 1, name: 'booking_renamed_row', value: 'x'} answers HTTP 200 and renames and overwrites settings row 1. An id that does not exist answers 400 (save_unknown_id_new_name_400); an id sent with an existing name is replaced by that row's id (save_id_ignored_for_existing_name).",
+    "target_behavior": "Reject with HTTP 400 {success: false, message} when an item carries an id and no row has the sent name (the id cannot match the name). Nothing is written for that item. Items with an existing name keep the current behavior (the id is ignored).",
+    "decision": "proposed",
+    "reason": "Renaming any settings row by id breaks the setting it held (the screen's JS never sends id). Changing a success into an error is outside the AI's authority (既存バグの扱い). Question: docs/handoff/2026-12-20-S21の予約設定の保存で別の行のidを受け付けるか.md"
+  }
+}

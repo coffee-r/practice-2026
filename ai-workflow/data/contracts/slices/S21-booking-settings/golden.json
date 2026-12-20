@@ -1,0 +1,220 @@
+{
+  "scenarios_hash": "d2c2d1fff193809d",
+  "snapshots": {
+    "index_post_without_csrf_403": {
+      "status": 403,
+      "body": "\n<!doctype html>\n<html lang=\"en\" style=\"\n    height: 100%;\n\">\n<head>\n    <meta charset=\"utf-8\">\n    <meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1, user-scalable=no\">\n    <link rel=\"icon\" type=\"image/x-icon\" href=\"assets/img/favicon.ico\">\n    <title>Error | Easy!Appointments</title>\n    <style>\n        #error-container {\n            background: #ffffff;\n            min-width: 450px;\n            max-width: 600px;\n            margin: auto;\n            border: 1px solid #D0D0D0;\n            font: 13px/20px normal Helvetica, Arial, sans-serif;\n            color: #4F5155;\n        }\n\n        #error-container a {\n            color: #003399;\n            background-color: transparent;\n            font-weight: normal;\n        }\n\n        #error-container h1 {\n            color: #444;\n            background-color: transparent;\n            border-bottom: 1px solid #D0D0D0;\n            font-size: 19px;\n            font-weight: normal;\n            margin: 0 0 14px 0;\n            padding: 20px;\n        }\n\n        #error-container code {\n            font-family: Consolas, Monaco, Courier New, Courier, monospace;\n            font-size: 12px;\n            background-color: #f9f9f9;\n            border: 1px solid #D0D0D0;\n            color: #002166;\n            display: block;\n            margin: 14px 0 14px 0;\n            padding: 20px;\n        }\n\n        #error-container p {\n            margin: 20px;\n        }\n    </style>\n</head>\n<body style=\"\n    height: 100%;\n    padding: 0;\n    margin: 0;\n    display: flex;\n    background: #f5f8fa;\n\">\n<div id=\"error-container\">\n    <h1>\n        An Error Was Encountered    </h1>\n\n    <p>The action you have requested is not allowed.</p>\n    <p>\n        <small>\n            Powered by\n            <a href=\"https://easyappointments.org\">Easy!Appointments</a>\n        </small>\n    </p>\n</div>\n</body>\n</html>\n"
+    },
+    "index_wrong_method_post_500": {
+      "status": 500,
+      "body": null
+    },
+    "save_post_without_csrf_403": {
+      "status": 403,
+      "body": "\n<!doctype html>\n<html lang=\"en\" style=\"\n    height: 100%;\n\">\n<head>\n    <meta charset=\"utf-8\">\n    <meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1, user-scalable=no\">\n    <link rel=\"icon\" type=\"image/x-icon\" href=\"assets/img/favicon.ico\">\n    <title>Error | Easy!Appointments</title>\n    <style>\n        #error-container {\n            background: #ffffff;\n            min-width: 450px;\n            max-width: 600px;\n            margin: auto;\n            border: 1px solid #D0D0D0;\n            font: 13px/20px normal Helvetica, Arial, sans-serif;\n            color: #4F5155;\n        }\n\n        #error-container a {\n            color: #003399;\n            background-color: transparent;\n            font-weight: normal;\n        }\n\n        #error-container h1 {\n            color: #444;\n            background-color: transparent;\n            border-bottom: 1px solid #D0D0D0;\n            font-size: 19px;\n            font-weight: normal;\n            margin: 0 0 14px 0;\n            padding: 20px;\n        }\n\n        #error-container code {\n            font-family: Consolas, Monaco, Courier New, Courier, monospace;\n            font-size: 12px;\n            background-color: #f9f9f9;\n            border: 1px solid #D0D0D0;\n            color: #002166;\n            display: block;\n            margin: 14px 0 14px 0;\n            padding: 20px;\n        }\n\n        #error-container p {\n            margin: 20px;\n        }\n    </style>\n</head>\n<body style=\"\n    height: 100%;\n    padding: 0;\n    margin: 0;\n    display: flex;\n    background: #f5f8fa;\n\">\n<div id=\"error-container\">\n    <h1>\n        An Error Was Encountered    </h1>\n\n    <p>The action you have requested is not allowed.</p>\n    <p>\n        <small>\n            Powered by\n            <a href=\"https://easyappointments.org\">Easy!Appointments</a>\n        </small>\n    </p>\n</div>\n</body>\n</html>\n"
+    },
+    "save_wrong_method_get_500": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "Method not allowed. Expected post, got get."
+      }
+    },
+    "save_as_provider_forbidden_500": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "You do not have the required permissions for this task."
+      }
+    },
+    "save_as_secretary_forbidden_500": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "You do not have the required permissions for this task."
+      }
+    },
+    "save_update_existing_ok": {
+      "status": 200,
+      "body": null
+    },
+    "save_booking_settings_missing_ok": {
+      "status": 200,
+      "body": null
+    },
+    "save_booking_settings_null_ok": {
+      "status": 200,
+      "body": null
+    },
+    "save_booking_settings_empty_list_ok": {
+      "status": 200,
+      "body": null
+    },
+    "save_booking_settings_empty_string": {
+      "status": 200,
+      "body": null
+    },
+    "save_booking_settings_string_400": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "Request parameter 'booking_settings' must be of type array."
+      }
+    },
+    "save_booking_settings_number_400": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "Request parameter 'booking_settings' must be of type array."
+      }
+    },
+    "save_booking_settings_object_keys_ok": {
+      "status": 200,
+      "body": null
+    },
+    "save_item_not_object": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "An error occurred while processing your request. Please try again later."
+      }
+    },
+    "save_item_null": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "An error occurred while processing your request. Please try again later."
+      }
+    },
+    "save_item_without_name_400": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "Not all required fields are provided: Array\n(\n    [value] => 1\n)\n"
+      }
+    },
+    "save_item_name_empty_400": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "Not all required fields are provided: Array\n(\n    [name] => \n    [value] => 1\n)\n"
+      }
+    },
+    "save_item_name_zero_400": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "Not all required fields are provided: Array\n(\n    [name] => 0\n    [value] => 1\n)\n"
+      }
+    },
+    "save_item_name_spaces_inserted": {
+      "status": 200,
+      "body": null
+    },
+    "save_partial_write_before_invalid_item_400": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "Not all required fields are provided: Array\n(\n    [name] => \n    [value] => 1\n    [id] => 82\n)\n"
+      }
+    },
+    "save_new_setting_name_inserted": {
+      "status": 200,
+      "body": null
+    },
+    "save_unrelated_setting_name_written": {
+      "status": 200,
+      "body": null
+    },
+    "save_value_missing_keeps_value": {
+      "status": 200,
+      "body": null
+    },
+    "save_value_null": {
+      "status": 200,
+      "body": null
+    },
+    "save_value_empty_and_zero": {
+      "status": 200,
+      "body": null
+    },
+    "save_value_number_and_bool": {
+      "status": 200,
+      "body": null
+    },
+    "save_value_unicode": {
+      "status": 200,
+      "body": null
+    },
+    "save_ignores_extra_fields": {
+      "status": 200,
+      "body": null
+    },
+    "save_id_ignored_for_existing_name": {
+      "status": 200,
+      "body": null
+    },
+    "save_unknown_id_new_name_400": {
+      "status": 400,
+      "body": {
+        "success": false,
+        "message": "The provided setting ID does not exist in the database: 999999"
+      }
+    },
+    "save_custom_field_label_strips_tags": {
+      "status": 200,
+      "body": null
+    },
+    "save_custom_field_label_without_value_emptied": {
+      "status": 200,
+      "body": null
+    },
+    "save_custom_field_label_null_emptied": {
+      "status": 200,
+      "body": null
+    },
+    "save_custom_field_label_number": {
+      "status": 200,
+      "body": null
+    },
+    "save_custom_field_label_array": {
+      "status": 500,
+      "body": {
+        "success": false,
+        "message": "An error occurred while processing your request. Please try again later."
+      }
+    },
+    "save_custom_field_label_prefix_new_name_inserted": {
+      "status": 200,
+      "body": null
+    },
+    "save_disable_booking_message_purified": {
+      "status": 200,
+      "body": null
+    },
+    "save_disable_booking_message_without_value_emptied": {
+      "status": 200,
+      "body": null
+    },
+    "save_disable_booking_message_number": {
+      "status": 200,
+      "body": null
+    },
+    "save_other_setting_html_kept": {
+      "status": 200,
+      "body": null
+    },
+    "save_uppercase_rich_text_name_not_purified": {
+      "status": 200,
+      "body": null
+    },
+    "save_uppercase_custom_field_name_not_stripped": {
+      "status": 200,
+      "body": null
+    },
+    "save_id_of_other_row_with_new_name": {
+      "status": 200,
+      "body": null
+    }
+  }
+}

@@ -1,10 +1,401 @@
 {
   "slice": "S21-booking-settings",
-  "endpoints": [],
+  "order": "管理画面の予約設定。画面（GET /booking_settings、index）はビューの HTML で、本文に毎回変わる csrf_token が入るので照合しない（GUIDELINES: フロントエンド・ビューはゴールデン不要。S17 の GET /about と同じ扱い）。index のシナリオはビューに届く前に終わる POST（CSRF とメソッド違い）だけ。GET の振る舞いは target の PHPUnit で確かめる: session の dest_url に /booking_settings を入れ、view の system_settings の権限がなければ、ログインしていれば 403、していなければ /login へリダイレクト。あれば 200 で画面（題名 settings、user_id、role_slug、filter_sensitive_settings を通した設定の一覧、表示名）。AJAX の save は一覧を返さないので並べ替えと絞り込みはない。採取ではシナリオの間で DB を戻さないので、require_captcha は 0 のまま流す（1 にするとあとのシナリオのログインが CAPTCHA で落ちる）。設定の行を別の名前に書き換えるシナリオ（大文字の名前、他の行の id）は最後に置く。時刻で分かれる処理はない（date() は作成日時と更新日時だけ）。現行の気になる挙動: 大文字の名前は strip_tags と pure_html を素通りして既存の行を書き換える（save_uppercase_*、XSS）、空白だけの名前が入る（save_item_name_spaces_inserted）、別の行の id で行を書き換える（DIV-S21-01、問い中）。",
+  "endpoints": [
+    "/booking_settings",
+    "/booking_settings/save"
+  ],
   "legacy_files": [
     "Booking_settings.php"
   ],
+  "legacy_entries": [
+    "Booking_settings::index",
+    "Booking_settings::save"
+  ],
+  "seeds": ["staff"],
   "tests": [],
   "mutate": [],
-  "scenarios": []
+  "scenarios": [
+    {
+      "name": "index_post_without_csrf_403",
+      "method": "POST",
+      "path": "/booking_settings",
+      "auth": false,
+      "body": {"x": 1},
+      "mode": "strict"
+    },
+    {
+      "name": "index_wrong_method_post_500",
+      "method": "POST",
+      "path": "/booking_settings",
+      "auth": "session",
+      "body": {"x": 1},
+      "mode": "strict"
+    },
+    {
+      "name": "save_post_without_csrf_403",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": false,
+      "body": {"booking_settings": [{"name": "display_notes", "value": "0"}]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_wrong_method_get_500",
+      "method": "GET",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": null,
+      "mode": "strict"
+    },
+    {
+      "name": "save_as_provider_forbidden_500",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session:provider2",
+      "body": {"booking_settings": [{"name": "display_notes", "value": "0"}]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_as_secretary_forbidden_500",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session:secretary1",
+      "body": {"booking_settings": [{"name": "require_phone_number", "value": "0"}]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_update_existing_ok",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": [
+        {"name": "display_first_name", "value": "1"},
+        {"name": "require_first_name", "value": "1"},
+        {"name": "display_notes", "value": "0"},
+        {"name": "require_notes", "value": "0"},
+        {"name": "customer_notifications", "value": "0"},
+        {"name": "require_captcha", "value": "0"},
+        {"name": "display_any_provider", "value": "0"},
+        {"name": "display_login_button", "value": "0"},
+        {"name": "display_delete_personal_information", "value": "1"},
+        {"name": "limit_customer_access", "value": "1"},
+        {"name": "disable_booking", "value": "0"}
+      ]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_booking_settings_missing_ok",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"other": 1},
+      "mode": "strict"
+    },
+    {
+      "name": "save_booking_settings_null_ok",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": null},
+      "mode": "strict"
+    },
+    {
+      "name": "save_booking_settings_empty_list_ok",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": []},
+      "mode": "strict"
+    },
+    {
+      "name": "save_booking_settings_empty_string",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": ""},
+      "mode": "strict"
+    },
+    {
+      "name": "save_booking_settings_string_400",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": "display_notes"},
+      "mode": "strict"
+    },
+    {
+      "name": "save_booking_settings_number_400",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": 5},
+      "mode": "strict"
+    },
+    {
+      "name": "save_booking_settings_object_keys_ok",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": {"a": {"name": "display_address", "value": "0"}, "b": {"name": "require_address", "value": "0"}}},
+      "mode": "strict"
+    },
+    {
+      "name": "save_item_not_object",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": ["display_notes"]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_item_null",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": [null]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_item_without_name_400",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": [{"value": "1"}]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_item_name_empty_400",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": [{"name": "", "value": "1"}]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_item_name_zero_400",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": [{"name": "0", "value": "1"}]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_item_name_spaces_inserted",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": [{"name": "   ", "value": "1"}]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_partial_write_before_invalid_item_400",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": [
+        {"name": "display_city", "value": "0"},
+        {"name": "", "value": "1"},
+        {"name": "display_zip_code", "value": "0"}
+      ]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_new_setting_name_inserted",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": [{"name": "booking_brand_new_flag", "value": "1"}]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_unrelated_setting_name_written",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": [{"name": "company_name", "value": "Changed From Booking"}]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_value_missing_keeps_value",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": [{"name": "display_phone_number"}]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_value_null",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": [{"name": "require_phone_number", "value": null}]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_value_empty_and_zero",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": [
+        {"name": "display_email", "value": ""},
+        {"name": "require_email", "value": "0"}
+      ]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_value_number_and_bool",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": [
+        {"name": "display_last_name", "value": 1},
+        {"name": "require_last_name", "value": false}
+      ]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_value_unicode",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": [{"name": "label_custom_field_3", "value": "会員番号 ✓"}]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_ignores_extra_fields",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": [{"name": "display_custom_field_1", "value": "1", "create_datetime": "2000-01-01 00:00:00", "update_datetime": "2000-01-01 00:00:00", "foo": "bar"}]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_id_ignored_for_existing_name",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": [{"id": 999999, "name": "require_custom_field_1", "value": "1"}]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_unknown_id_new_name_400",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": [{"id": 999999, "name": "booking_other_new_flag", "value": "1"}]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_custom_field_label_strips_tags",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": [
+        {"name": "label_custom_field_1", "value": "<b>Member</b> <script>alert(1)</script>No"},
+        {"name": "display_custom_field_1", "value": "1"}
+      ]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_custom_field_label_without_value_emptied",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": [{"name": "label_custom_field_2"}]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_custom_field_label_null_emptied",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": [{"name": "label_custom_field_4", "value": null}]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_custom_field_label_number",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": [{"name": "label_custom_field_5", "value": 12}]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_custom_field_label_array",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": [{"name": "label_custom_field_5", "value": ["<b>x</b>"]}]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_custom_field_label_prefix_new_name_inserted",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": [{"name": "label_custom_field_99", "value": "<i>Extra</i>"}]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_disable_booking_message_purified",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": [
+        {"name": "disable_booking", "value": "1"},
+        {"name": "disable_booking_message", "value": "<p>Closed <strong>today</strong></p><script>alert(1)</script><a href=\"javascript:alert(1)\" onclick=\"x()\">link</a>"}
+      ]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_disable_booking_message_without_value_emptied",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": [{"name": "disable_booking_message"}]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_disable_booking_message_number",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": [{"name": "disable_booking_message", "value": 7}]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_other_setting_html_kept",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": [{"name": "display_address", "value": "<b>1</b>"}]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_uppercase_rich_text_name_not_purified",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": [{"name": "DISABLE_BOOKING_MESSAGE", "value": "<p>Hi</p><script>alert(1)</script>"}]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_uppercase_custom_field_name_not_stripped",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": [{"name": "LABEL_CUSTOM_FIELD_3", "value": "<b>Upper</b><script>alert(1)</script>"}]},
+      "mode": "strict"
+    },
+    {
+      "name": "save_id_of_other_row_with_new_name",
+      "method": "POST",
+      "path": "/booking_settings/save",
+      "auth": "session",
+      "body": {"booking_settings": [{"id": 1, "name": "booking_renamed_row", "value": "x"}]},
+      "mode": "strict"
+    }
+  ],
+  "rules_version": "44e1e36bf27b"
 }
