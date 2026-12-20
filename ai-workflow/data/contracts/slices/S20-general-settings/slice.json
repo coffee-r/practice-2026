@@ -1,0 +1,10 @@
+{
+  "slice": "S20-general-settings",
+  "endpoints": [],
+  "legacy_files": [
+    "General_settings.php"
+  ],
+  "tests": [],
+  "mutate": [],
+  "scenarios": []
+}
