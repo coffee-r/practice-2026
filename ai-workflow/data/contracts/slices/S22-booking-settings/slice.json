@@ -1,10 +1,85 @@
 {
   "slice": "S22-booking-settings",
-  "endpoints": [],
+  "order": "管理画面の予約設定（Booking_settings.php）。画面（GET /booking_settings、index）の応答はビューの HTML で、本文に毎回変わる csrf_token と legacy の base_url が入るので照合できない（GUIDELINES: フロントエンド・ビューはゴールデン不要。S17、S18、S23 と同じ扱い）。index のシナリオはビューに届く前に終わるもの（メソッド違い）だけ。GET の振る舞いは target の PHPUnit で確かめる: 未ログインなら login へリダイレクト、ログイン済みで view 権限がなければ 403、それ以外は画面（booking_settings は api_token、google_client_secret、ldap_password を除いた全設定）。save（POST /booking_settings/save）は CSRF の除外（booking/.* などに booking_settings は当たらない）に入らないので、未ログインの POST は 403 の CSRF のページになる。管理者以外のセッション（edit 権限がない役割）は auth で作れないので、cannot('edit', ...) の分岐は target の PHPUnit で確かめる。JSON の入力は文字列が xss_clean を通ってから保存される。save は名前で既存の設定を探して id を差し替え、なければ新しい設定として登録する（予約の設定でない名前も登録できる）。label_custom_field_ で始まる名前は strip_tags、disable_booking_message は pure_html。途中の要素で例外になると、それより前の要素は保存されたまま（トランザクションなし）。DB の更新は /api/v1/settings の取得（check_ のシナリオ）で見る。require_captcha を 1 にすると /login/validate が CAPTCHA を求めてセッションのログインが落ちるので、シナリオでは変えない。並べ替えと絞り込みはこの2つの入口にない。時刻で分かれる処理はない（date() は作成日時と更新日時だけ）。",
+  "endpoints": [
+    "/booking_settings",
+    "/booking_settings/save"
+  ],
   "legacy_files": [
     "Booking_settings.php"
   ],
+  "legacy_entries": [
+    "Booking_settings::index",
+    "Booking_settings::save"
+  ],
   "tests": [],
   "mutate": [],
-  "scenarios": []
+  "scenarios": [
+    {"name": "index_wrong_method_post", "method": "POST", "path": "/booking_settings", "auth": "session", "body": {}, "mode": "strict"},
+
+    {"name": "save_without_session_csrf_403", "method": "POST", "path": "/booking_settings/save", "auth": false, "body": {"booking_settings": [{"name": "disable_booking", "value": "1"}]}, "mode": "strict"},
+    {"name": "save_with_api_basic_auth_csrf_403", "method": "POST", "path": "/booking_settings/save", "auth": true, "body": {"booking_settings": [{"name": "disable_booking", "value": "1"}]}, "mode": "strict"},
+    {"name": "save_wrong_method_get_without_session", "method": "GET", "path": "/booking_settings/save", "auth": false, "body": null, "mode": "strict"},
+    {"name": "save_wrong_method_get", "method": "GET", "path": "/booking_settings/save", "auth": "session", "body": null, "mode": "strict"},
+    {"name": "check_disable_booking_unchanged_after_rejected", "method": "GET", "path": "/api/v1/settings/disable_booking", "auth": true, "body": null, "mode": "strict"},
+
+    {"name": "save_booking_settings_string_400", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": "abc"}, "mode": "strict"},
+    {"name": "save_booking_settings_number_400", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": 123}, "mode": "strict"},
+    {"name": "save_booking_settings_empty_string", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": ""}, "mode": "strict"},
+    {"name": "save_booking_settings_null", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": null}, "mode": "strict"},
+    {"name": "save_booking_settings_missing", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"other": 1}, "mode": "strict"},
+    {"name": "save_booking_settings_empty_list", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": []}, "mode": "strict"},
+    {"name": "save_booking_settings_object_not_list", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": {"name": "disable_booking", "value": "1"}}, "mode": "strict"},
+    {"name": "save_element_string_500", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": ["disable_booking"]}, "mode": "strict"},
+    {"name": "save_element_null", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": [null]}, "mode": "strict"},
+    {"name": "save_element_missing_name", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": [{"value": "1"}]}, "mode": "strict"},
+    {"name": "save_element_empty_name", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": [{"name": "", "value": "1"}]}, "mode": "strict"},
+    {"name": "save_element_name_zero", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": [{"name": "0", "value": "1"}]}, "mode": "strict"},
+    {"name": "save_element_name_not_string", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": [{"name": ["disable_booking"], "value": "1"}]}, "mode": "strict"},
+    {"name": "save_unknown_id_new_name_400", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": [{"id": 99999, "name": "s22_unknown_id_setting", "value": "x"}]}, "mode": "strict"},
+    {"name": "check_unknown_id_setting_not_created", "method": "GET", "path": "/api/v1/settings/s22_unknown_id_setting", "auth": true, "body": null, "mode": "strict"},
+
+    {"name": "save_booking_fields", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": [{"name": "display_first_name", "value": "1"}, {"name": "require_first_name", "value": "1"}, {"name": "display_phone_number", "value": "0"}, {"name": "require_phone_number", "value": "0"}, {"name": "display_any_provider", "value": "1"}, {"name": "customer_notifications", "value": "0"}]}, "mode": "strict"},
+    {"name": "check_booking_fields", "method": "GET", "path": "/api/v1/settings?q=phone_number&sort=+name", "auth": true, "body": null, "mode": "strict"},
+    {"name": "check_display_any_provider", "method": "GET", "path": "/api/v1/settings/display_any_provider", "auth": true, "body": null, "mode": "strict"},
+    {"name": "save_values_int_and_bool", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": [{"name": "display_login_button", "value": 0}, {"name": "limit_customer_access", "value": true}, {"name": "display_delete_personal_information", "value": false}]}, "mode": "strict"},
+    {"name": "check_values_int_and_bool", "method": "GET", "path": "/api/v1/settings?q=display_login_button", "auth": true, "body": null, "mode": "strict"},
+    {"name": "check_values_bool_true", "method": "GET", "path": "/api/v1/settings/limit_customer_access", "auth": true, "body": null, "mode": "strict"},
+    {"name": "check_values_bool_false", "method": "GET", "path": "/api/v1/settings/display_delete_personal_information", "auth": true, "body": null, "mode": "strict"},
+    {"name": "save_ignores_extra_fields", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": [{"name": "require_notes", "value": "1", "create_datetime": "2000-01-01 00:00:00", "update_datetime": "2000-01-01 00:00:00", "foo": "bar"}]}, "mode": "strict"},
+    {"name": "check_require_notes", "method": "GET", "path": "/api/v1/settings/require_notes", "auth": true, "body": null, "mode": "strict"},
+    {"name": "save_unknown_id_existing_name_uses_existing", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": [{"id": 99999, "name": "display_last_name", "value": "0"}]}, "mode": "strict"},
+    {"name": "check_display_last_name", "method": "GET", "path": "/api/v1/settings/display_last_name", "auth": true, "body": null, "mode": "strict"},
+    {"name": "save_without_value_keeps_value", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": [{"name": "display_first_name"}]}, "mode": "strict"},
+    {"name": "check_display_first_name_kept", "method": "GET", "path": "/api/v1/settings/display_first_name", "auth": true, "body": null, "mode": "strict"},
+
+    {"name": "save_new_setting_name", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": [{"name": "s22_new_setting", "value": "hello"}]}, "mode": "strict"},
+    {"name": "save_new_setting_without_value", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": [{"name": "s22_no_value"}]}, "mode": "strict"},
+    {"name": "save_value_null_plain_setting", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": [{"name": "s22_new_setting", "value": null}]}, "mode": "strict"},
+    {"name": "save_value_array_plain_setting", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": [{"name": "s22_array_value", "value": ["a", "b"]}]}, "mode": "strict"},
+    {"name": "save_value_with_script_plain_setting", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": [{"name": "s22_script_value", "value": "<b>bold</b><script>alert(1)</script>"}]}, "mode": "strict"},
+    {"name": "check_new_settings", "method": "GET", "path": "/api/v1/settings?q=s22_&sort=+name", "auth": true, "body": null, "mode": "strict"},
+
+    {"name": "save_label_custom_fields_strip_tags", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": [{"name": "label_custom_field_1", "value": "<b>VIP</b> <i>code</i>"}, {"name": "label_custom_field_2", "value": "Allergy <script>alert(1)</script>"}, {"name": "label_custom_field_3", "value": null}, {"name": "label_custom_field_4"}, {"name": "label_custom_field_", "value": "<em>prefix only</em>"}]}, "mode": "strict"},
+    {"name": "save_label_prefix_case_differs", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": [{"name": "Label_custom_field_5", "value": "<u>Upper</u>"}]}, "mode": "strict"},
+    {"name": "save_label_custom_field_array_500", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": [{"name": "label_custom_field_5", "value": ["<b>x</b>"]}]}, "mode": "strict"},
+    {"name": "check_label_custom_fields", "method": "GET", "path": "/api/v1/settings?q=label_custom_field&sort=+name", "auth": true, "body": null, "mode": "strict"},
+
+    {"name": "save_disable_booking_message_pure_html", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": [{"name": "disable_booking", "value": "1"}, {"name": "disable_booking_message", "value": "<p>Closed <strong>today</strong></p><script>alert(1)</script><a href=\"https://example.org/info\" onclick=\"steal()\">info</a><a href=\"javascript:alert(1)\">x</a><img src=\"x\" onerror=\"alert(1)\"><div style=\"position:fixed\">box</div>"}]}, "mode": "strict"},
+    {"name": "check_disable_booking_message", "method": "GET", "path": "/api/v1/settings/disable_booking_message", "auth": true, "body": null, "mode": "strict"},
+    {"name": "check_disable_booking", "method": "GET", "path": "/api/v1/settings/disable_booking", "auth": true, "body": null, "mode": "strict"},
+    {"name": "save_disable_booking_message_null", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": [{"name": "disable_booking_message", "value": null}]}, "mode": "strict"},
+    {"name": "check_disable_booking_message_null", "method": "GET", "path": "/api/v1/settings/disable_booking_message", "auth": true, "body": null, "mode": "strict"},
+    {"name": "save_disable_booking_message_number", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": [{"name": "disable_booking_message", "value": 5}]}, "mode": "strict"},
+    {"name": "check_disable_booking_message_number", "method": "GET", "path": "/api/v1/settings/disable_booking_message", "auth": true, "body": null, "mode": "strict"},
+
+    {"name": "save_partial_then_invalid_element", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": [{"name": "display_city", "value": "0"}, {"name": "", "value": "1"}, {"name": "display_zip_code", "value": "0"}]}, "mode": "strict"},
+    {"name": "check_partial_saved_before_error", "method": "GET", "path": "/api/v1/settings/display_city", "auth": true, "body": null, "mode": "strict"},
+    {"name": "check_partial_not_saved_after_error", "method": "GET", "path": "/api/v1/settings/display_zip_code", "auth": true, "body": null, "mode": "strict"},
+    {"name": "save_same_name_twice_last_wins", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": [{"name": "display_address", "value": "0"}, {"name": "display_address", "value": "1"}]}, "mode": "strict"},
+    {"name": "check_same_name_twice", "method": "GET", "path": "/api/v1/settings/display_address", "auth": true, "body": null, "mode": "strict"},
+    {"name": "save_rich_text_name_case_differs", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": [{"name": "Disable_booking_message", "value": "<p>Upper</p><img src=\"https://example.org/a.png\" alt=\"a\"><div style=\"position:fixed\">box</div>"}]}, "mode": "strict"},
+    {"name": "check_rich_text_name_case_differs", "method": "GET", "path": "/api/v1/settings?q=disable_booking", "auth": true, "body": null, "mode": "strict"}
+  ],
+  "rules_version": "8598df50a1bc"
 }
