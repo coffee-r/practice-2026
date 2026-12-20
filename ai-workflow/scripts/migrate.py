@@ -373,18 +373,19 @@ def work_items():
                           "why": "レビューがまだない" if not prev else "前のレビューから実装が変わった",
                           "todo": render_task_prompt("review", slice=r["slice"], since=since,
                                                      review_path=review_path, impl_hash=st["impl_hash"])})
-    # 7 最適化: 6 レビューが ✓ になったら出す（読むだけ。改善提案は docs/handoff/ に申し送りとして出す）
+    # 7 最適化: 6 レビューが ✓ になり、未振り返りの再試行があるときだけ出す（なければスキップ）
     for r in rows:
         st = r["state"]
         meta = load_slice(r["slice"])[0]
         if (meta.get("mutate") and st["stages"][stages.IMPL] == stages.DONE
                 and st["stages"][stages.REVIEW] == stages.DONE and "verify" not in st["sh"]
-                and st["stages"][stages.OPTIMIZE] != stages.DONE and not st["fixes"]):
-            prev = st["optimize"] or {}
+                and st["stages"][stages.OPTIMIZE] not in (stages.DONE, stages.SKIP) and not st["fixes"]):
+            ret = st.get("retries") or []
+            ret_summary = "、".join(f"{x.get('item')}({x.get('attempt')}回目)" for x in ret[:5])
             opt_path = str(stages.optimize_path(r["slice"]).relative_to(ROOT))
             items.append({"key": f"{r['slice']}/optimize", "slice": r["slice"], "kind": "optimize",
                           "title": f"{r['slice']} のトークン効率を振り返る",
-                          "why": "トークン最適化の振り返りがまだない" if not prev else "前の振り返りから実装が変わった",
+                          "why": f"再試行 {len(ret)} 件あり（{ret_summary}）",
                           "todo": render_task_prompt("optimize", slice=r["slice"],
                                                      optimize_path=opt_path, impl_hash=st["impl_hash"])})
     # 取り込みで衝突して捨てられたコミットは、仕事がまだ残っていれば「付け直す」仕事にする。
@@ -600,6 +601,8 @@ def next_item(args):
     if not peek:
         attempts_file(item["key"]).parent.mkdir(parents=True, exist_ok=True)
         attempts_file(item["key"]).write_text(str(n))
+        if n >= 2:
+            stages.record_retry(item["slice"], item["key"], n)
     spec = run_spec(item, n)
     meta = load_slice(item["slice"])[0]
     print(f"ITEM: {item['key']}{'（--peek: 印は付けていない）' if peek else ''}")
@@ -876,6 +879,7 @@ def finish(args):
         opt = stages.optimize(slc)
         opt["commit"] = git("rev-parse", "HEAD").stdout.strip()
         opt.setdefault("analyzed_at", datetime.now().strftime("%Y-%m-%d"))
+        opt["analyzed_ts"] = time.time()
         opt.setdefault("proposals", [])
         write_json(stages.optimize_path(slc), opt)
         paths = [str(stages.optimize_path(slc).relative_to(ROOT)), HANDOFF_REL]
@@ -1005,7 +1009,7 @@ def next_steps(rows=None) -> dict:
             out[s] = "z-drive"  # 数秒の sh の工程も z-drive が流す
         elif s in stuck:
             out[s] = "人間の番"
-        elif all(x in (stages.DONE, stages.NA) for x in st["stages"]):
+        elif all(x in (stages.DONE, stages.NA, stages.SKIP) for x in st["stages"]):
             out[s] = "完了"
         elif s in waiting:
             out[s] = "/z-decide"

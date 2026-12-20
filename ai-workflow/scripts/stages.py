@@ -9,26 +9,29 @@
                      レビューに直す指摘が残っているなら再。2 採取・3 変異・4 網羅が ✓ になるまで
                      実装の仕事は出さない（upstream_ready）
   6 レビュー    AI   data/contracts/slices/<slice>/review.json。実装が変わったなら再
-  7 最適化      AI   data/contracts/slices/<slice>/optimize.json。6 レビューが ✓ のあとでセッション群のトークン効率を
-                     振り返り、改善提案を docs/handoff/ に出す（読むだけ）。実装が変わったなら再
+  7 最適化      AI   data/contracts/slices/<slice>/optimize.json。6 レビューが ✓ のあとで、そのスライスに再試行が
+                     あったときだけセッション群のトークン効率を振り返り、改善提案を docs/handoff/ に出す（読むだけ）。
+                     再試行がなければ「スキップ」
 
-状態は ✓（済）、再（再実行が必要）、空（未着手）、-（持たない）。
+状態は ✓（済）、再（再実行が必要）、スキップ（条件外）、空（未着手）、-（持たない）。
 
 結果の置き場:
   3     $GIT_COMMON_DIR/ai-workflow/stages/<slice>/legacy-mutation.json（作業ツリーをまたいで共有）
   lint  $GIT_COMMON_DIR/ai-workflow/stages/<slice>/lint.json（機械のレビュー。scripts/lint.py）
+  retry $GIT_COMMON_DIR/ai-workflow/stages/<slice>/retries.json（再試行の記録。migrate.py next が書く）
   6     data/contracts/slices/<slice>/review.json（AI が書いてコミットする）
   7     data/contracts/slices/<slice>/optimize.json（AI が書いてコミットする）
 """
 
 import hashlib
+import time
 
 import mutation_gate
-from ea import REPORTS_DIR, ROOT, SHARED, SLICES_DIR, input_hash, load_json, load_slice, scenarios_hash, shared_state_dir
+from ea import REPORTS_DIR, ROOT, SHARED, SLICES_DIR, input_hash, load_json, load_slice, scenarios_hash, shared_state_dir, write_json
 
 STAGES = ["1 シナリオ", "2 採取", "3 変異", "4 網羅", "5 実装", "6 レビュー", "7 最適化"]
 SCENARIO, CAPTURE, MUTATE, COVER, IMPL, REVIEW, OPTIMIZE = range(7)
-DONE, REDO, TODO, NA = "✓", "再", "", "-"
+DONE, REDO, SKIP, TODO, NA = "✓", "再", "スキップ", "", "-"
 
 
 # 前工程（2 採取、3 変異、4 網羅）が終わるまで出さない仕事の種類（migrate.py の work_items）。
@@ -81,6 +84,30 @@ def optimize_path(slice_id: str):
 
 def optimize(slice_id: str):
     return load_json(optimize_path(slice_id))
+
+
+def retries_path(slice_id: str):
+    return stage_dir(slice_id) / "retries.json"
+
+
+def retries(slice_id: str) -> list:
+    """このスライスで起きた再試行（attempt >= 2）の記録。"""
+    data = load_json(retries_path(slice_id), {}) or {}
+    return list(data.get("items") or [])
+
+
+def record_retry(slice_id: str, item_key: str, attempt: int):
+    """再試行（attempt >= 2）を共有状態に記録する（7 最適化の要否判定に使う）。"""
+    p = retries_path(slice_id)
+    items = retries(slice_id)
+    items.append({"item": item_key, "attempt": attempt, "at": time.time()})
+    write_json(p, {"items": items[-50:]})
+
+
+def pending_retries(slice_id: str, opt=None) -> list:
+    """前回の最適化（opt.analyzed_ts）よりあとに起きた再試行の一覧。"""
+    since = float((opt or {}).get("analyzed_ts") or 0)
+    return [r for r in retries(slice_id) if float(r.get("at") or 0) > since]
 
 
 def open_fixes(rv) -> list:
@@ -173,12 +200,19 @@ def slice_state(slice_id: str, redo_impl_reasons=()) -> dict:
         if st[REVIEW] == REDO:
             why[REVIEW] = "実装が変わった"
 
-    # 7 最適化
+    # 7 最適化（6 レビューまで済んだあと、未振り返りの再試行があるときだけ実行。なければスキップ）
     opt = optimize(slice_id)
-    if opt:
-        st[OPTIMIZE] = DONE if opt.get("impl_hash") == imp else REDO
-        if st[OPTIMIZE] == REDO:
-            why[OPTIMIZE] = "実装が変わった"
+    ret = pending_retries(slice_id, opt)
+    if opt and opt.get("impl_hash") == imp and not ret:
+        st[OPTIMIZE] = DONE
+    elif meta.get("mutate") and st[IMPL] == DONE and st[REVIEW] == DONE and not fixes:
+        if ret:
+            if opt:
+                st[OPTIMIZE] = REDO
+            why[OPTIMIZE] = f"再試行 {len(ret)} 件あり"
+        else:
+            st[OPTIMIZE] = SKIP
 
     return {"slice": slice_id, "stages": st, "why": why, "sh": sh, "input_hash": ih, "impl_hash": imp,
-            "summary": summ, "mutation": rec, "gate": gate, "review": rv, "optimize": opt, "fixes": fixes, "lint": lint}
+            "summary": summ, "mutation": rec, "gate": gate, "review": rv, "optimize": opt,
+            "retries": ret, "fixes": fixes, "lint": lint}
