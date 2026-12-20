@@ -14,10 +14,15 @@
   * DB, SQL, APICall, SystemCall(FileWriteなど), HTTP Status Code採取、 HTTP Bodyは採取しない
   * legacy 側の OPcache 無効化 でmutate
   * 移行先で廃止されるcontrollderでも一応採取しておき、後で参照可能とする
+  * 本番ないしテストDBの実データがあると動きやすいはず
 * ゴールデンマスターテスト
   * new側のテストコードに「対象外」を明示する その部分はゴールデンマスターテストを行わない
   * マスターの採取時刻で時間をmockしてテスト実行する
     * 時刻を完全に止めると uniqid() 等が無限待ちになる場合
+* 実装フェーズへいつ移れるか?
+  * goldenとmutateで疲弊する
+  * 100%は無理
+  * scenario - golden - mutate - re-scenario - golden append - impl - review - optimize
 * DB
   * 主ツリー用のスキーマをまず用意
   * スキーマのslotを用意しておく golden&mutate 3スロット それ以外 3スロット(dev/testの2つ)
