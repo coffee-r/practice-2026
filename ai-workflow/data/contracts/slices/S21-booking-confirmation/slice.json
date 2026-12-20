@@ -1,10 +1,55 @@
 {
   "slice": "S21-booking-confirmation",
-  "endpoints": [],
+  "order": "予約完了の画面（GET /booking_confirmation/of/{hash}、Booking_confirmation::of）だけのスライス。公開（ログイン不要、CSRF の対象外 booking_confirmation/.*）。メソッドの検査も disable_booking の検査もハッシュの形の検査もなく、どのメソッドでも、予約停止中でも、ログインしていても同じ。URI の 3 番目の区切り（hash）で予約（is_unavailability = 0）を探し、なければ redirect('appointments')（CI3 の redirect の既定で、HTTP/1.1 の GET は 307、GET 以外は 303。legacy では /appointments の Appointments::index がさらに /booking へ 307 する）、あれば Google カレンダーに追加する URL（サービス名、提供者の時間帯から UTC にした開始・終了、会社名、trusted_site_url の booking/reschedule/{hash}、提供者と顧客のメールアドレス）を作って 200 の booking_confirmation の画面を出す。200 の応答はビューの HTML で、本文に毎回変わる csrf_token と legacy の base_url が入るので照合できない（GUIDELINES: フロントエンド・ビューはゴールデン不要）。予約があるかないかは 200 とリダイレクトで分かれるので、200 のシナリオは DIV-S21-01 でステータスだけを見る。採取（scripts/ea.py の http_call、urllib）は GET の 307 と POST の 303 をたどって /booking の予約画面（csrf_token と customer_token が毎回変わる）を記録するので、予約がない GET は DIV-S21-02（307）、POST は DIV-S21-03（303）でステータスだけを見る。PUT の 303 はたどらないのでそのまま記録され、予約がないシナリオの strict の照合と legacy の変異は PUT で見る（docs/handoff/2026-12-20-S21の予約なしのリダイレクトを採取がたどって記録できない.md）。画面の中身（Google カレンダーの URL、display_add_to_google_calendar で出し分けるボタン、アナリティクスのスクリプト）は target の PHPUnit で確かめる。ハッシュの照合は MariaDB の照合順序に従い大文字小文字を区別しない（of_get_lowercase_hash）。完全一致なので途中までのハッシュはリダイレクト。予約不可の時間（unavailability）のハッシュもリダイレクト。時刻で分かれる処理はない（日時は Google カレンダーの URL の表記に変えるだけ）。並べ替えと絞り込みはこの入口にない。DB を更新しないので check_ のシナリオはない。",
+  "endpoints": [
+    "/booking_confirmation/of"
+  ],
   "legacy_files": [
     "Booking_confirmation.php"
   ],
   "tests": [],
   "mutate": [],
-  "scenarios": []
+  "volatile_fields": [
+    "hash",
+    "book"
+  ],
+  "time_logic": [],
+  "scenarios": [
+    {"name": "index_get", "method": "GET", "path": "/booking_confirmation", "auth": false, "body": null, "mode": "strict"},
+    {"name": "index_post", "method": "POST", "path": "/booking_confirmation", "auth": false, "body": {}, "mode": "strict"},
+    {"name": "of_missing_hash_get", "method": "GET", "path": "/booking_confirmation/of", "auth": false, "body": null, "mode": "diverged", "divergence_id": "DIV-S21-02"},
+    {"name": "of_missing_hash_put", "method": "PUT", "path": "/booking_confirmation/of", "auth": false, "body": {}, "mode": "strict"},
+    {"name": "of_unknown_hash_get", "method": "GET", "path": "/booking_confirmation/of/S21unknown0000", "auth": false, "body": null, "mode": "diverged", "divergence_id": "DIV-S21-02"},
+    {"name": "of_unknown_hash_put", "method": "PUT", "path": "/booking_confirmation/of/S21unknown0000", "auth": false, "body": {}, "mode": "strict"},
+    {"name": "of_bad_format_hash_put", "method": "PUT", "path": "/booking_confirmation/of/bad-hash", "auth": false, "body": {}, "mode": "strict"},
+    {"name": "of_disallowed_chars_hash_put", "method": "PUT", "path": "/booking_confirmation/of/%27%20OR%20%271%27%3D%271", "auth": false, "body": {}, "mode": "strict"},
+
+    {"name": "setup_appointment_a", "method": "POST", "path": "/api/v1/appointments", "auth": true, "body": {"start": "2027-02-15 10:00:00", "end": "2027-02-15 10:30:00", "customerId": 3, "providerId": 2, "serviceId": 1}, "mode": "strict"},
+    {"name": "setup_appointment_a_hash", "method": "PUT", "path": "/api/v1/appointments/1", "auth": true, "body": {"hash": "S21hashA0001"}, "mode": "strict"},
+    {"name": "setup_appointment_b_past", "method": "POST", "path": "/api/v1/appointments", "auth": true, "body": {"start": "2026-12-01 10:00:00", "end": "2026-12-01 10:30:00", "customerId": 3, "providerId": 2, "serviceId": 1}, "mode": "strict"},
+    {"name": "setup_appointment_b_hash", "method": "PUT", "path": "/api/v1/appointments/2", "auth": true, "body": {"hash": "S21hashB0002"}, "mode": "strict"},
+    {"name": "setup_unavailability_c", "method": "POST", "path": "/api/v1/unavailabilities", "auth": true, "body": {"start": "2027-02-16 10:00:00", "end": "2027-02-16 11:00:00", "notes": "S21 break", "providerId": 2}, "mode": "strict"},
+    {"name": "setup_unavailability_c_hash", "method": "PUT", "path": "/api/v1/unavailabilities/3", "auth": true, "body": {"hash": "S21hashU0003"}, "mode": "strict"},
+
+    {"name": "of_get_valid_hash", "method": "GET", "path": "/booking_confirmation/of/S21hashA0001", "auth": false, "body": null, "mode": "diverged", "divergence_id": "DIV-S21-01"},
+    {"name": "of_get_past_appointment", "method": "GET", "path": "/booking_confirmation/of/S21hashB0002", "auth": false, "body": null, "mode": "diverged", "divergence_id": "DIV-S21-01"},
+    {"name": "of_get_lowercase_hash", "method": "GET", "path": "/booking_confirmation/of/s21hasha0001", "auth": false, "body": null, "mode": "diverged", "divergence_id": "DIV-S21-01"},
+    {"name": "of_get_hash_with_extra_segment", "method": "GET", "path": "/booking_confirmation/of/S21hashA0001/extra", "auth": false, "body": null, "mode": "diverged", "divergence_id": "DIV-S21-01"},
+    {"name": "of_get_valid_hash_language_query", "method": "GET", "path": "/booking_confirmation/of/S21hashA0001?language=german", "auth": false, "body": null, "mode": "diverged", "divergence_id": "DIV-S21-01"},
+    {"name": "of_post_valid_hash", "method": "POST", "path": "/booking_confirmation/of/S21hashA0001", "auth": false, "body": {}, "mode": "diverged", "divergence_id": "DIV-S21-01"},
+    {"name": "of_put_valid_hash", "method": "PUT", "path": "/booking_confirmation/of/S21hashA0001", "auth": false, "body": {}, "mode": "diverged", "divergence_id": "DIV-S21-01"},
+    {"name": "of_get_valid_hash_basic_auth", "method": "GET", "path": "/booking_confirmation/of/S21hashA0001", "auth": true, "body": null, "mode": "diverged", "divergence_id": "DIV-S21-01"},
+    {"name": "of_get_valid_hash_admin_session", "method": "GET", "path": "/booking_confirmation/of/S21hashA0001", "auth": "session", "body": null, "mode": "diverged", "divergence_id": "DIV-S21-01"},
+
+    {"name": "of_put_partial_hash", "method": "PUT", "path": "/booking_confirmation/of/S21hashA000", "auth": false, "body": {}, "mode": "strict"},
+    {"name": "of_put_unavailability_hash", "method": "PUT", "path": "/booking_confirmation/of/S21hashU0003", "auth": false, "body": {}, "mode": "strict"},
+    {"name": "of_post_unknown_hash", "method": "POST", "path": "/booking_confirmation/of/S21unknown0000", "auth": false, "body": {}, "mode": "diverged", "divergence_id": "DIV-S21-03"},
+    {"name": "of_put_unknown_hash_basic_auth", "method": "PUT", "path": "/booking_confirmation/of/S21unknown0000", "auth": true, "body": {}, "mode": "strict"},
+    {"name": "of_put_unknown_hash_admin_session", "method": "PUT", "path": "/booking_confirmation/of/S21unknown0000", "auth": "session", "body": {}, "mode": "strict"},
+
+    {"name": "setup_disable_booking", "method": "PUT", "path": "/api/v1/settings/disable_booking", "auth": true, "body": {"value": "1"}, "mode": "strict"},
+    {"name": "of_get_valid_hash_booking_disabled", "method": "GET", "path": "/booking_confirmation/of/S21hashA0001", "auth": false, "body": null, "mode": "diverged", "divergence_id": "DIV-S21-01"},
+    {"name": "of_put_unknown_hash_booking_disabled", "method": "PUT", "path": "/booking_confirmation/of/S21unknown0000", "auth": false, "body": {}, "mode": "strict"}
+  ],
+  "rules_version": "8598df50a1bc"
 }

@@ -1,0 +1,54 @@
+{
+  "DIV-S21-01": {
+    "scenario": "of_get_valid_hash",
+    "scenarios_affected": [
+      "of_get_valid_hash",
+      "of_get_past_appointment",
+      "of_get_lowercase_hash",
+      "of_get_hash_with_extra_segment",
+      "of_get_valid_hash_language_query",
+      "of_post_valid_hash",
+      "of_put_valid_hash",
+      "of_get_valid_hash_basic_auth",
+      "of_get_valid_hash_admin_session",
+      "of_get_valid_hash_booking_disabled"
+    ],
+    "legacy_behavior": "ハッシュの予約があると、200 で booking_confirmation の画面（HTML）を返す。本文には毎回変わる csrf_token（js_vars_script）と legacy の base_url の付いた asset のアドレス、Google カレンダーに追加する URL が入り、同じ現行でも採取のたびに変わる。",
+    "target_behavior": "Blade の画面で同じ 200 を返す。画面の中身（Google カレンダーの URL、ボタンの出し分け）は target の PHPUnit で確かめ、ゴールデンではステータスだけを見る。予約がないときの 302 は strict のシナリオで照合する。",
+    "decision": "approved",
+    "rule": "docs/GUIDELINES.md レガシー移行の注意点「フロントエンド・ビュー: ゴールデンマスターテストは不要」「見た目は変えてよい」",
+    "reason": "この入口の分かれ目は予約があるか（200）ないか（302）だけで、ビューに届くシナリオを外すと、ハッシュの探し方（大文字小文字、完全一致、予約不可の時間の除外、メソッドや予約停止で変わらないこと）を照合できない。S20 の DIV-S20-01 と同じく、ステータスだけを見る。",
+    "target_expected": {
+      "status": 200
+    },
+    "decided_at": "2026-12-20"
+  },
+  "DIV-S21-02": {
+    "scenario": "of_unknown_hash_get",
+    "scenarios_affected": [
+      "of_missing_hash_get",
+      "of_unknown_hash_get"
+    ],
+    "legacy_behavior": "GET でハッシュの予約がないと redirect('appointments') で 307 を返す（CI3 の redirect の既定: HTTP/1.1 の GET は 307。本文なし）。/appointments は Appointments::index がさらに /booking へ 307 する。採取（scripts/ea.py の http_call、urllib）は GET の 307 をたどるので、golden には /booking の予約画面（200、HTML。毎回変わる csrf_token と customer_token、legacy の base_url の付いた asset のアドレス入り）が記録され、同じ現行でも採取のたびに変わる。",
+    "target_behavior": "同じく 307 で予約画面（/appointments か /booking）へリダイレクトする。照合ではステータス 307 だけを見る。予約がないことの strict の照合は PUT のシナリオ（採取が 303 をたどらない）で行う。",
+    "decision": "approved",
+    "rule": "docs/GUIDELINES.md レガシー移行の注意点「フロントエンド・ビュー: ゴールデンマスターテストは不要」「見た目は変えてよい」",
+    "reason": "外から見える振る舞いは現行と同じリダイレクトで、golden に残るのはリダイレクト先の画面の HTML。照合（PHPUnit の call）はリダイレクトをたどらないので、strict のままでは画面の HTML とリダイレクトを比べることになり、どう実装しても通らない。採取の仕方を変えるかは docs/handoff/2026-12-20-S21の予約なしのリダイレクトを採取がたどって記録できない.md で聞いている。",
+    "target_expected": {
+      "status": 307
+    },
+    "decided_at": "2026-12-20"
+  },
+  "DIV-S21-03": {
+    "scenario": "of_post_unknown_hash",
+    "legacy_behavior": "POST でハッシュの予約がないと redirect('appointments') で 303 を返す（CI3 の redirect の既定: HTTP/1.1 の GET 以外は 303。本文なし）。採取（urllib）は POST の 303 を GET にしてたどり、/appointments → /booking の予約画面（200、HTML。毎回変わる csrf_token と customer_token 入り）を記録する。",
+    "target_behavior": "同じく 303 で予約画面へリダイレクトする。照合ではステータス 303 だけを見る。",
+    "decision": "approved",
+    "rule": "docs/GUIDELINES.md レガシー移行の注意点「フロントエンド・ビュー: ゴールデンマスターテストは不要」「見た目は変えてよい」",
+    "reason": "DIV-S21-02 と同じ。PUT の 303 は採取がたどらないので of_put_ のシナリオは strict のまま。",
+    "target_expected": {
+      "status": 303
+    },
+    "decided_at": "2026-12-20"
+  }
+}
