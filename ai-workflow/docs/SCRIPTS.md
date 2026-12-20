@@ -57,7 +57,7 @@
 | 判断待ちの詳細を見る | `scripts/migrate.sh pending` | `/z-decide` が内部で読む |
 | レスポンスを見比べる | `scripts/migrate.sh show [<slice>...] [--diff]` | `var/show/index.html` を生成 |
 | シナリオを新旧両方で再現 | `EA_SLOT=9 scripts/migrate.sh replay <slice> <scenario>` | DB を初期化する |
-| 1 スライスを検証 | `scripts/migrate.sh check <slice> [--survivors\|--full]` | デフォルトはゴールデンテストと PHPUnit（数秒）。`--survivors` はゴールデン再取得＋未検出ミュータントだけ再実行 |
+| 1 スライスを検証 | `scripts/migrate.sh check <slice> [--survivors\|--recheck\|--full]` | デフォルトはゴールデンテストと PHPUnit（数秒）。`--survivors` は保存済みの未検出ミュータント一覧を表示（再実行しない）。`--recheck` と `--full` は普段 `z-golden-mutate` に任せる |
 | 静的チェック | `scripts/migrate.sh lint <slice>\|--all` | PHPStan + Larastan（level 6）と grep チェック |
 | ルールのバージョン管理 | `scripts/migrate.sh rules version\|stale\|diff\|ledger` | |
 | 方針を 1 文で追加 | `scripts/migrate.sh decide --policy "<文>"` | `docs/GUIDELINES.md` の「個別の方針」に追記 |

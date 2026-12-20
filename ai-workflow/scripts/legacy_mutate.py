@@ -3,8 +3,9 @@
 golden のシナリオが現行の機能を網羅しているかを、実装の前に確かめる（docs/design/REDESIGN.md の「工程」）。
 
   legacy_mutate.py full <slice>       変異体を全部流す（長い。z-golden-mutate が流す）
-  legacy_mutate.py recheck <slice>    前回の生き残りだけを、いまのシナリオで流し直す（シナリオを足したあと）。
+  legacy_mutate.py recheck <slice>    前回の生き残りだけを、いまのシナリオで流し直す（シナリオを足したあと。z-golden-mutate が流す）。
                                       golden が古ければ先に採取する
+  legacy_mutate.py report <slice>     保存済みの変異の結果から、説明のない生き残り一覧だけを表示する（流し直さない）
   legacy_mutate.py down               変異用の legacy（全部のスロット）を止める
 
 仕組み:
@@ -189,6 +190,19 @@ def install():
         raise RuntimeError(f"console install が失敗した: {(r.stdout + r.stderr)[-300:]}")
 
 
+def clear_rate_limit():
+    """回数制限の記録を消す（GUIDELINES。制限そのものは切らない）。ホスト側から直接消して高速化する。"""
+    cache_dir = MUT_DIR / "storage" / "cache"
+    if cache_dir.is_dir():
+        try:
+            for f in cache_dir.glob("rate_limit_*"):
+                f.unlink(missing_ok=True)
+            return
+        except OSError:
+            pass
+    dc("exec", "-T", "legacy-app", "sh", "-c", "rm -f storage/cache/rate_limit_*", check=False)
+
+
 def play(meta, golden, skip, cover=False, stop_on_diff=True):
     """DB を初期化してシナリオを先頭から再生する。戻り値 (golden と違ったシナリオの一覧, 通った行 {file: set})。"""
     install()
@@ -202,8 +216,7 @@ def play(meta, golden, skip, cover=False, stop_on_diff=True):
     diffs = []
     try:
         for sc in meta["scenarios"]:
-            # 回数制限の記録はシナリオごとに消す（GUIDELINES。制限そのものは切らない）
-            dc("exec", "-T", "legacy-app", "sh", "-c", "rm -f storage/cache/rate_limit_*", check=False)
+            clear_rate_limit()
             try:
                 got = http_call(BASE, sc["method"], sc["path"], sc["auth"], sc.get("body"), timeout=TIMEOUT)
             except Exception as e:  # 時間切れ、接続の失敗（変異体が壊した）
@@ -338,29 +351,34 @@ def recheck(slice_id):
     by_key = {m["key"]: m for m in mutants(tg)}
     t0 = time.time()
     before = rec["survivors"]
-    with lane("recheck"):
-        sync()
-        up()
-        unstable, covered = baseline(slice_id, meta, golden)
-        surv, newly = [], 0
-        for idx, s in enumerate(before, 1):
-            m = by_key.get(s["key"])
-            if m is None:
-                continue
-            res = run_one(m, meta, golden, unstable, covered)
-            if res == "killed":
-                newly += 1
-            else:
-                surv.append(survivor(m, res))
-            if idx % 10 == 0 or idx == len(before):
-                elapsed = time.time() - t0
-                rem = (elapsed / idx) * (len(before) - idx) if idx < len(before) else 0
-                eta = f"、残り約{int(rem)}秒・終了予測 {datetime.fromtimestamp(time.time() + rem):%H:%M}" if rem >= 1 else ""
-                note(f"  recheck {idx}/{len(before)}（新しく殺した {newly}、残り {len(surv)}、{int(elapsed)}秒経過{eta}）")
+    allowed, _ = mutation_gate.load_allowed(slice_id)
+    to_check = [s for s in before if s.get("key") not in allowed]
+    kept_allowed = [s for s in before if s.get("key") in allowed and s.get("key") in by_key]
+    surv, newly, unstable = list(kept_allowed), 0, list(rec.get("unstable") or [])
+    if to_check:
+        with lane("recheck"):
+            sync()
+            up()
+            unstable, covered = baseline(slice_id, meta, golden)
+            for idx, s in enumerate(to_check, 1):
+                m = by_key.get(s["key"])
+                if m is None:
+                    continue
+                res = run_one(m, meta, golden, unstable, covered)
+                if res == "killed":
+                    newly += 1
+                else:
+                    surv.append(survivor(m, res))
+                if idx % 10 == 0 or idx == len(to_check):
+                    elapsed = time.time() - t0
+                    rem = (elapsed / idx) * (len(to_check) - idx) if idx < len(to_check) else 0
+                    eta = f"、残り約{int(rem)}秒・終了予測 {datetime.fromtimestamp(time.time() + rem):%H:%M}" if rem >= 1 else ""
+                    note(f"  recheck {idx}/{len(to_check)}（新しく殺した {newly}、残り {len(surv) - len(kept_allowed)}、{int(elapsed)}秒経過{eta}）")
     rec.update({"scenarios_hash": scenarios_hash(meta["scenarios"]), "unstable": sorted(unstable), "survivors": surv,
                 "killed": rec["killed"] + newly, "rechecked_at": time.time()})
     write_json(record_path(slice_id), rec)
-    note(f"RECHECK: 生き残り {len(before)} 件を流し直して {newly} 件を殺した（{int(time.time() - t0)}秒）")
+    skip_msg = f"（許可済み {len(kept_allowed)} 件はスキップ）" if kept_allowed else ""
+    note(f"RECHECK: 生き残り {len(to_check)} 件を流し直して {newly} 件を殺した{skip_msg}（{int(time.time() - t0)}秒）")
     return rec
 
 
@@ -396,8 +414,13 @@ def main():
                 dc("down", "-v", "--remove-orphans", check=False)
         print("LEGACY_MUTATE: 変異用の legacy を止めた")
         return
-    if len(args) < 2 or args[0] not in ("full", "recheck"):
+    if len(args) < 2 or args[0] not in ("full", "recheck", "report"):
         sys.exit(__doc__)
+    if args[0] == "report":
+        rec = record(args[1])
+        if not rec:
+            sys.exit(f"LEGACY_MUTATE: {args[1]} の変異の結果がない（./z-golden-mutate --slices={args[1]}）")
+        sys.exit(0 if report(args[1], rec) else 1)
     rec = full(args[1]) if args[0] == "full" else recheck(args[1])
     sys.exit(0 if report(args[1], rec) else 1)
 

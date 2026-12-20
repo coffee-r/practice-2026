@@ -3,14 +3,14 @@
 （refresh は同時に2つは動かない。mutate はスロット w1..w8 で同時に流せる）。
 
   refresh.py [--list]
-      z-drive が仕事を取る前に毎回流す sh の工程: 2 採取（シナリオが変わった）→ 3 変異の生き残りの流し直し
-      （シナリオが変わった。生き残りの数だけかかる）→ 照合と PHPUnit（入力が変わった）→ lint（実装が変わった）。
+      z-drive が仕事を取る前に毎回流す sh の工程: 2 採取（シナリオが変わった）→ 照合と PHPUnit（入力が変わった）
+      → lint（実装が変わった）。数秒で終わるものだけ流す（3 変異の全体と生き残りの流し直しは mutate）。
       主ツリーで流す（スロット0。target の DB は初期化しない）。採取した golden.json は取り込みと同じロックの下でコミットする。
       --list は流さずに一覧だけ出す。
 
   refresh.py mutate [--recreate] [--slices=<a,b,...>] [--until HH:MM]
-      3 変異の全体（./z-golden-mutate の中身）: 2 採取が ✓ で、legacy の変異の結果がない、
-      または legacy の範囲か変異の作り方が変わったスライスを、1スライスずつ流す（scripts/legacy_mutate.py full）。
+      3 変異（./z-golden-mutate の中身）: 2 採取が ✓ で、legacy の変異の結果がない、legacy の範囲か変異の作り方が
+      変わったスライス（full）、およびシナリオが変わって生き残りの流し直しが要るスライス（recheck）を、1スライスずつ流す。
       z-drive と並行して流せる（変異用の legacy は採取用と別なので、採取も止めない）。実装はこれが終わるまで始まらない。
       z-drive と同じく、別のターミナルから何本でも流せる。空いているスロット w1..w8 を取り（変異用の legacy も
       そのスロットを使う）、ほかが流しているスライスと、流し始めたあとにほかが流し終えたスライスは飛ばす。
@@ -76,7 +76,7 @@ def states():
 
 
 def quick_jobs(st):
-    order = {"golden": 0, "recheck": 1, "verify": 2, "lint": 3}
+    order = {"golden": 0, "verify": 1, "lint": 2}
     jobs = [(step, s) for s, x in st.items() for step in x["sh"] if step in order]
     return sorted(jobs, key=lambda j: (order[j[0]], j[1]))
 
@@ -107,12 +107,7 @@ def quick(args):
         st = states()  # 採取で照合の入力が変わった
         jobs = quick_jobs(st)
     for step, s in jobs:
-        if step == "recheck":
-            run([sys.executable, str(ROOT / "scripts" / "legacy_mutate.py"), "recheck", s], env, LOG_DIR / f"recheck-{s}.log")
-            if "recheck" in stages.slice_state(s)["sh"]:
-                failed.append(f"変異の流し直し {s}（var/reports/refresh/recheck-{s}.log）")
-                continue
-        elif step == "verify":
+        if step == "verify":
             run([str(ROOT / "scripts" / "verify-slice.sh"), s], env, LOG_DIR / f"verify-{s}.log")
             if "verify" in stages.slice_state(s)["sh"]:  # 結果が新しくならなかった（コンテナが落ちているなど）
                 failed.append(f"照合 {s}（var/reports/refresh/verify-{s}.log）")
@@ -139,7 +134,8 @@ def parse_until(v: str) -> float:
 
 
 def mutate_jobs(st, only=None, force=False):
-    """3 変異の全体を流すスライス。古い結果（legacy の範囲か変異の作り方が変わった）も入れる。結果の古い順。"""
+    """3 変異を流すスライス: (mode, state)。mode は "recheck"（生き残りの流し直し）または "full"（全体）。
+    recheck を先にし、同じ中では結果の古い順。"""
     import legacy_mutate
     out = []
     for s, x in st.items():
@@ -147,8 +143,20 @@ def mutate_jobs(st, only=None, force=False):
             continue
         rec = x["mutation"]
         if force or rec is None or rec.get("legacy_hash") != legacy_mutate.legacy_hash(legacy_mutate.targets(s)):
-            out.append(x)
-    return sorted(out, key=lambda x: (x["mutation"] or {}).get("at") or 0)
+            out.append(("full", x))
+        elif "recheck" in x["sh"]:
+            out.append(("recheck", x))
+    return sorted(out, key=lambda pair: (0 if pair[0] == "recheck" else 1, (pair[1]["mutation"] or {}).get("at") or 0))
+
+
+def _estimate_mutate_sec(mode: str, rec, avg_sec: float) -> float:
+    if not rec or not rec.get("seconds"):
+        return avg_sec
+    sec = float(rec["seconds"])
+    if mode == "recheck" and rec.get("total"):
+        ratio = min(1.0, max(0.1, len(rec.get("survivors") or []) / rec["total"]))
+        return max(30.0, sec * ratio)
+    return sec
 
 
 def mutate(args):
@@ -182,34 +190,36 @@ def mutate(args):
     state_f = shared_state_dir() / f"mutate-w{wk}.json"
     done, left = [], []
     jobs = mutate_jobs(states(), only, force)
-    known = [x["mutation"]["seconds"] for x in jobs if (x.get("mutation") or {}).get("seconds")]
+    known = [x["mutation"]["seconds"] for _, x in jobs if (x.get("mutation") or {}).get("seconds")]
     avg_sec = (sum(known) / len(known)) if known else 180
     if jobs and sys.stdout.isatty():
-        total_est = sum(((x.get("mutation") or {}).get("seconds") or avg_sec) for x in jobs)
+        total_est = sum(_estimate_mutate_sec(mode, x.get("mutation"), avg_sec) for mode, x in jobs)
         eta_all = datetime.fromtimestamp(time.time() + total_est).strftime("%H:%M")
         say(f"MUTATE: 対象 {len(jobs)} スライス（目安 約{max(1, int(round(total_est / 60)))}分・全体終了予測 {eta_all}）")
-    for n, x in enumerate(jobs):
+    for n, (mode, x) in enumerate(jobs):
         s = x["slice"]
-        est = (x["mutation"] or {}).get("seconds") or 0
+        est = _estimate_mutate_sec(mode, x.get("mutation"), 0)
         if until and time.time() + est > until:
-            left = [j["slice"] for j in jobs[n:]]
-            say(f"MUTATE: {s} は前回 {est // 60} 分かかったので、終わりの時刻までに終わらない。ここで止める")
+            left = [j[1]["slice"] for j in jobs[n:]]
+            say(f"MUTATE: {s} は目安 {int(est) // 60} 分かかるので、終わりの時刻までに終わらない。ここで止める")
             break
         sl = lock(f"mutate-slice-{s}")
         if sl is None:
             say(f"MUTATE: {s} はほかの z-golden-mutate が流している。飛ばす")
             continue
-        if ((stages.legacy_mutation(s) or {}).get("at") or 0) >= started:
+        cur_rec = stages.legacy_mutation(s) or {}
+        if max(cur_rec.get("at") or 0, cur_rec.get("rechecked_at") or 0) >= started:
             sl.close()
             say(f"MUTATE: {s} はほかの z-golden-mutate が流し終えた。飛ばす")
             continue
         est_s = est or avg_sec
         eta_ts = time.time() + est_s
-        prev_label = f"前回 {est // 60} 分" if est else f"初回・目安 約{max(1, int(round(avg_sec / 60)))} 分"
-        say(f"MUTATE: [{n + 1}/{len(jobs)}] {s}（{prev_label}・終了予測 {datetime.fromtimestamp(eta_ts):%H:%M}）")
-        write_json(state_f, {"slice": s, "since": time.time(), "pid": os.getpid(), "eta": eta_ts, "worker": wk,
-                             "pending_slices": [j["slice"] for j in jobs[n + 1:]]})
-        r = run([sys.executable, str(ROOT / "scripts" / "legacy_mutate.py"), "full", s],
+        mode_label = "recheck" if mode == "recheck" else "full"
+        prev_label = f"目安 約{max(1, int(round(est_s / 60)))} 分" if est else f"初回・目安 約{max(1, int(round(avg_sec / 60)))} 分"
+        say(f"MUTATE: [{n + 1}/{len(jobs)}] {s} [{mode_label}]（{prev_label}・終了予測 {datetime.fromtimestamp(eta_ts):%H:%M}）")
+        write_json(state_f, {"slice": s, "mode": mode_label, "since": time.time(), "pid": os.getpid(), "eta": eta_ts, "worker": wk,
+                             "pending_slices": [j[1]["slice"] for j in jobs[n + 1:]]})
+        r = run([sys.executable, str(ROOT / "scripts" / "legacy_mutate.py"), mode, s],
                 dict(os.environ, EA_MUTANT_LANE=str(wk)), log_dir / f"{s}.log", stream=sys.stdout.isatty())
         sl.close()
         line = next((l for l in r.stdout.splitlines() if l.startswith("LEGACY_MUTATION:")), None)

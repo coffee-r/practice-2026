@@ -18,7 +18,15 @@ def stale(slice_id: str) -> bool:
 
 
 def clear_rate_limit():
-    """legacy の回数制限の記録を消す（GUIDELINES: シナリオごとに消す。制限そのものは切らない）。"""
+    """legacy の回数制限の記録を消す（GUIDELINES: シナリオごとに消す。制限そのものは切らない）。ホスト側から直接消して高速化する。"""
+    cache_dir = ROOT / "legacy" / "storage" / "cache"
+    if cache_dir.is_dir():
+        try:
+            for f in cache_dir.glob("rate_limit_*"):
+                f.unlink(missing_ok=True)
+            return
+        except OSError:
+            pass
     r = sh("bash", "-c", "source scripts/lib.sh && dc_legacy exec -T legacy-app sh -c 'rm -f storage/cache/rate_limit_*'",
            capture_output=True, text=True)
     if r.returncode != 0:

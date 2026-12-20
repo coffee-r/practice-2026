@@ -26,9 +26,10 @@ AI が使う:
   board [--tsv]             進捗の表だけ（z-status の上半分）
   show [<slice>...] [--diff]  legacy と target の応答を並べたページを開く（--diff は違うものだけ）
   next [--peek] [--slice <s>]  次の1件を取って印を付け、指示を出す（--peek は見るだけ。--slice はそのスライスだけ）
-  check <slice>|_shared [--survivors|--full|--http]
-                            既定は照合と PHPUnit（数秒）。--survivors は採取して legacy の変異の生き残りだけを流し直す
-                            （シナリオを足したあと）。--full は legacy の変異の全体（長い。ふだんは z-golden-mutate）
+  check <slice>|_shared [--survivors|--recheck|--full|--http]
+                            既定は照合と PHPUnit（数秒）。--survivors は保存済みの legacy の変異から説明のない生き残り
+                            一覧を表示するだけ（流し直さない）。--recheck は採取して生き残りだけを流し直す（ふだんは
+                            z-golden-mutate）。--full は legacy の変異の全体（長い。ふだんは z-golden-mutate）
   lint <slice>|_shared|--all  機械のレビュー（PHPStan + Larastan、grep）。5 レビューの前段。数秒
   finish <item> [--peek]    検証して通ればコミットし、印を外す（照合と PHPUnit: 自分のスライス、共通のコードを変えたら
                             _shared、全スライスのゴールデン照合。変異は流さない）。--peek は検証だけ
@@ -72,10 +73,11 @@ case "$cmd" in
   allow)   exec python3 "$S/migrate.py" allow "$@" ;;
   release) exec python3 "$S/migrate.py" release "$@" ;;
   check)
-    [ $# -ge 1 ] || { echo "使い方: migrate.sh check <slice> [--survivors|--full|--http]" >&2; exit 2; }
+    [ $# -ge 1 ] || { echo "使い方: migrate.sh check <slice> [--survivors|--recheck|--full|--http]" >&2; exit 2; }
     slice="$1"; shift
     case "${1:-}" in
-      --survivors) exec python3 "$S/legacy_mutate.py" recheck "$slice" ;;
+      --survivors) exec python3 "$S/legacy_mutate.py" report "$slice" ;;
+      --recheck) exec python3 "$S/legacy_mutate.py" recheck "$slice" ;;
       --full) exec python3 "$S/legacy_mutate.py" full "$slice" ;;
       *) exec "$S/verify-slice.sh" "$slice" "$@" ;;
     esac ;;

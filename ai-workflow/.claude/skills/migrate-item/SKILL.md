@@ -6,7 +6,7 @@ description: 移行の AI の仕事を1件だけ進める（シナリオ、網�
 # /migrate-item: 1件を進める
 
 人間は見ていない。質問で止まらず、1件だけ処理して終わる。AI の工程は 1 シナリオ（網羅を含む）、4 実装、5 レビュー（2 採取と 3 変異は sh）。
-セッションで流すのは数秒〜1分程度の `check`、`check --survivors`、`lint`、`golden` だけ。`check --full` は流さない。
+セッションで流すのは数秒〜1分程度の `check`、`check --survivors`（一覧表示のみ）、`lint`、`golden` だけ。`check --recheck` と `check --full` は流さない（`z-golden-mutate` に任せる）。
 
 ## 手順
 
@@ -30,7 +30,7 @@ description: 移行の AI の仕事を1件だけ進める（シナリオ、網�
 - 検証の失敗（fail）: target を golden に合わせる。golden が誤っていそうなら直さず問いを書いて終わる。
 - 問いの答え（answer-）: 問いの「判断（人間）」に従う。終えたら `git rm` で問いを消してから finish。答えが「ガイドラインに足す」を認めていれば、案を答えに合わせて `docs/GUIDELINES.md` に反映する。
 - シナリオ（<slice>/scenario）: 実装はしない。登録したばかりのスライスは endpoints も空なので入口の URL を書く。`scenarios` に、現行のコードを読んで境界値、エラー、並べ替え、絞り込みを網羅する。`auth` は `false`、`true`（API の Basic 認証）、`"session"`（管理者でログインしたセッション。legacy はシナリオごとに `/login` と `/login/validate` でログインし cookie と `X-CSRF` を付ける。target の照合は `actingAs`。`--http` で照合するなら target にも同じパスのログインが要る）。
-- 1 シナリオの網羅（<slice>/cover）: `check <slice> --survivors` が説明のない legacy の変異の生き残りを1件1行で出す（`ESCAPED`: その行は通るが壊しても応答が golden と同じ、`UNCOVERED`: どのシナリオもその行を通らない）。legacy のその行を読み、違いが応答か DB に出る入力のシナリオを `slice.json` に足して殺す。足したら同じ `check --survivors` を流す（採取と生き残りの流し直しをする）。target は変えない（足したシナリオで照合が落ちれば、次の仕事で実装を直す）。殺せないものだけ `scripts/migrate.sh allow <slice> <key>|<file>::<method> equivalent|unobservable|time "<理由>"`。載せてよいのは、どんな入力でも応答と DB が変わらない（`equivalent`、死んだコードを含む）、契約の外で観測できない（`unobservable`: ログ、外部 API、メール、画面だけの処理）、時刻でしか分けられない（`time`: `time_logic` に書き target の PHPUnit で確かめる）ものだけ。入力の検査、境界値、絞り込み、件数は載せずに殺す。迷ったらシナリオで殺す。
+- 1 シナリオの網羅（<slice>/cover）: `check <slice> --survivors` が保存済みの説明のない legacy の変異の生き残りを1件1行で出す（流し直さない。`ESCAPED`: その行は通るが壊しても応答が golden と同じ、`UNCOVERED`: どのシナリオもその行を通らない）。legacy のその行を読み、違いが応答か DB に出る入力のシナリオを `slice.json` に足して殺す。target は変えない（足したシナリオで照合が落ちれば、次の仕事で実装を直す）。殺せないものだけ `scripts/migrate.sh allow <slice> <key>|<file>::<method> equivalent|unobservable|time "<理由>"`。載せてよいのは、どんな入力でも応答と DB が変わらない（`equivalent`、死んだコードを含む）、契約の外で観測できない（`unobservable`: ログ、外部 API、メール、画面だけの処理）、時刻でしか分けられない（`time`: `time_logic` に書き target の PHPUnit で確かめる）ものだけ。入力の検査、境界値、絞り込み、件数は載せずに殺す。迷ったらシナリオで殺す。シナリオを足したら `scripts/migrate.sh golden <slice>` で採取してから `finish` する（生き残りの流し直しはセッション内で回さず、`z-golden-mutate` に任せる）。
 - 5 レビュー（<slice>/review）: 読むだけで target は変えない（変えると finish が止まる）。`lint <slice>` を見てから、mutate のファイルを GUIDELINES と一般的なプラクティス（IDOR、N+1、一括代入、生 SQL、hidden、置き場所、型注釈、例外）に照らして読む。前のレビューがあれば差分から読む。結果を `data/contracts/slices/<slice>/review.json` に書く（`commit` と `reviewed_at` は finish が書く）:
   ```json
   {"impl_hash": "<やることに出た値>",

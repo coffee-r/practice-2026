@@ -317,16 +317,18 @@ def work_items():
                       "title": f"{r['slice']} のシナリオを足して、legacy の変異の生き残りを殺す",
                       "why": f"説明のない生き残り {g['unexplained']} 件（どのシナリオも通らない行 {unc} 件）。"
                              "golden のシナリオが現行の機能を網羅していない",
-                      "todo": f"scripts/migrate.sh check {r['slice']} --survivors が生き残りを1件1行で出す（ESCAPED: その行は通るが、"
-                              "壊しても応答が golden と同じ。UNCOVERED: どのシナリオもその行を通らない）。legacy のその行を読み、"
-                              "違いが応答か DB に出る入力のシナリオを slice.json に足して殺す（境界値、エラー、パラメーターの組み合わせ）。"
-                              "足したら同じ check --survivors を流す（採取と生き残りの流し直しをする）。target は変えない"
+                      "todo": f"scripts/migrate.sh check {r['slice']} --survivors が保存済みの説明のない生き残りを1件1行で出す"
+                              "（流し直さない。ESCAPED: その行は通るが壊しても応答が golden と同じ。UNCOVERED: どのシナリオもその行を通らない）。"
+                              "legacy のその行を読み、違いが応答か DB に出る入力のシナリオを slice.json に足して殺す"
+                              "（境界値、エラー、パラメーターの組み合わせ）。target は変えない"
                               "（足したシナリオで照合が落ちれば、次の仕事で実装を直す）。"
                               "殺せないものだけ scripts/migrate.sh allow <slice> <key> <reason> <理由> で許可リストに載せる。"
                               "reason は equivalent（どの入力でも応答と DB が同じ。死んだコード）、unobservable（応答と DB に出ない。"
                               "ログ、外部 API、メール）、time（時刻でしか分けられない。slice.json の time_logic に書き、実装で"
                               "freezeClock の PHPUnit で境界を確かめる）。メソッドの中が全部契約の外なら <file>::<method> でまとめて載せてよい。"
-                              "入力の検査、境界値、絞り込み、件数のように応答が変わりうるものは載せない。迷ったらシナリオで殺す。"})
+                              "入力の検査、境界値、絞り込み、件数のように応答が変わりうるものは載せない。迷ったらシナリオで殺す。"
+                              f"シナリオを足したら scripts/migrate.sh golden {r['slice']} で採取してから finish する"
+                              "（生き残りの流し直しはセッション内で回さず z-golden-mutate に任せる）。"})
     for r in rows:
         if r["failed"]:
             summ = r["state"]["summary"] or {}
@@ -635,7 +637,8 @@ def next_item(args):
     if item["kind"] == "review":
         print(f"確かめる: scripts/migrate.sh lint {item['slice']}（機械の指摘）")
     elif item["kind"] == "cover":
-        print(f"確かめる: scripts/migrate.sh check {item['slice']} --survivors（採取して、legacy の変異の生き残りを流し直す）")
+        print(f"確かめる: scripts/migrate.sh check {item['slice']} --survivors（説明のない生き残り一覧を表示）、"
+              f"scripts/migrate.sh golden {item['slice']}（シナリオ追加後の採取）")
     else:
         print(f"確かめる: scripts/migrate.sh check {item['slice']}（照合と PHPUnit、数秒）")
     print(f"終える: scripts/migrate.sh finish {item['key']}")
@@ -727,8 +730,8 @@ def finish(args):
     """検証して通ればコミットし、印を外す。長い処理は流さない（照合と PHPUnit だけ。変異は sh の工程）。
     検証は 1) 自分のスライスの照合と PHPUnit 2) 共通のコードを変えていれば _shared の照合と PHPUnit
     3) 全スライスのゴールデン照合（HEAD のときから落ちていたものは数えない）。仕事の種類で足すもの、減らすもの:
-    - <slice>/cover: legacy の変異の生き残りの流し直し（check --survivors）で、説明のない生き残りが0件。
-      シナリオを足すので、scenario と同じく自分のスライスの照合の失敗は数えない（実装は次の仕事）
+    - <slice>/cover: シナリオを足して golden を採取済み、または許可リストの追加で説明のない生き残りが0件であること
+      （生き残りの流し直しは z-golden-mutate が行う）。scenario と同じく自分のスライスの照合の失敗は数えない（実装は次の仕事）
     - <slice>/review: 読むだけなので target を変えていないこと、review.json がいまの実装のものであること。検証は流さない
     - <slice>/scenario: 実装を禁じているので、採取すると自分のスライスの照合は必ず落ちる。そのため自分のスライスの
       照合の失敗（と全スライスの照合の自分のスライスの分）は数えず、PHPUnit とほかのスライスを壊していないことだけを見る
@@ -783,11 +786,21 @@ def finish(args):
             why = "シナリオの仕事" if (scenario_item or cover_item) else "未実装のスライス（POL-003）"
             print(f"FINISH: {why}なので、自分のスライスの照合の失敗は数えない（PHPUnit は通った）")
         if cover_item:
-            r = subprocess.run([sys.executable, str(ROOT / "scripts" / "legacy_mutate.py"), "recheck", slc], cwd=ROOT,
-                               capture_output=True, text=True)
-            print("\n".join(l for l in (r.stdout + r.stderr).splitlines() if not l.startswith(("  ESCAPED", "  UNCOVERED")))[-1500:])
-            if r.returncode != 0:
-                sys.exit("FINISH: 説明のない生き残りが残っている（check --survivors で見る）のでコミットしない。印は残す")
+            meta_c, golden_c, _ = load_slice(slc)
+            rec = stages.legacy_mutation(slc)
+            cur_hash = scenarios_hash(meta_c["scenarios"]) if meta_c["scenarios"] else None
+            scenarios_changed = bool(rec and cur_hash and cur_hash != rec.get("scenarios_hash"))
+            gate = mutation_gate.judge(slc, rec) if rec else None
+            if not scenarios_changed and not (gate and gate["ok"]):
+                left_n = gate["unexplained"] if gate else "?"
+                sys.exit(f"FINISH: シナリオが変わっておらず、説明のない生き残りも {left_n} 件残っている。"
+                         "シナリオを足すか allow で理由を書く（決められなければ docs/handoff/ に問いを書く）。印は残す")
+            if scenarios_changed and golden_c.get("scenarios_hash") != cur_hash:
+                sys.exit(f"FINISH: シナリオを変えたが golden.json が古い。先に scripts/migrate.sh golden {slc} で採取する。印は残す")
+            if scenarios_changed:
+                print("FINISH: シナリオの追加と採取を確かめた（生き残りの流し直しは ./z-golden-mutate が行う）")
+            else:
+                print("FINISH: 許可リストの追加で説明のない生き残りが 0 件になった")
         if slc != SHARED and shared_changed():
             r, st2 = verify(SHARED)
             print("\n".join(l for l in r.stdout.splitlines() if l.startswith(("STATUS", "  照合", "PHPUNIT"))).replace("STATUS:", "STATUS(_shared):"))
@@ -935,9 +948,9 @@ def next_steps(rows=None) -> dict:
             out[s] = "/z-decide（中断）"
         elif s in runnable:
             out[s] = "z-drive"
-        elif "mutate" in st["sh"]:
-            out[s] = "z-golden-mutate"  # 変異が終わるまで実装の仕事は出ない（stages.upstream_ready）
-        elif any(x in st["sh"] for x in ("golden", "recheck", "verify", "lint")):
+        elif "mutate" in st["sh"] or "recheck" in st["sh"]:
+            out[s] = "z-golden-mutate"  # 変異（全体または生き残りの流し直し）が終わるまで実装の仕事は出ない（stages.upstream_ready）
+        elif any(x in st["sh"] for x in ("golden", "verify", "lint")):
             out[s] = "z-drive"  # 数秒の sh の工程も z-drive が流す
         elif s in stuck:
             out[s] = "人間の番"
