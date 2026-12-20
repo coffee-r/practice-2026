@@ -1,5 +1,5 @@
 # 機械のレビュー（scripts/migrate.sh lint）が使う。結果はスライスごとに var/reports/<slice>/lint.json。
-# level 6 は型注釈の抜け（引数、戻り値、プロパティ、配列の中身）も出す（DEV_GUIDELINE「型注釈をよく活用すること」）。
+# level 6 は型注釈の抜け（引数、戻り値、プロパティ、配列の中身）も出す（GUIDELINES「型注釈をよく活用すること」）。
 includes:
     - vendor/larastan/larastan/extension.neon
 parameters:

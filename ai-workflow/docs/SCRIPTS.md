@@ -10,7 +10,7 @@
 | 進捗を確認する | `./z-status`（Excel に貼るなら `--tsv \| pbcopy`） | 5 工程の状況（`✓` 完了、`再` やり直し、空欄 未着手）と「次」の列、実行中タスク・判断待ち件数を表示 |
 | AI に作業を進める | `./z-drive --slices=<a,b,...> --timeout=<3h> [--provider=claude\|gemini] [--background]`（停止は `--stop`） | 引数なしで使い方を表示。`--provider` のデフォルトは `claude`（`gemini` は Antigravity の `agy` CLI） |
 | ミューテーションテストを実行する | `./z-golden-mutate --run \| [--recreate] [--slices=...] [--until HH:MM] [--background]` | 引数なしで使い方を表示 |
-| 判断待ちに回答する | Claude Code で `/z-decide` | 確認事項（handoff）、仕様差分の提案、保護ファイルの変更提案を 1 件ずつ確認・回答 |
+| 判断待ちに回答する | Claude Code で `/z-decide` | 確認事項（handoff）と仕様差分の提案を 1 件ずつ確認・回答 |
 
 「次」の列の意味: `z-drive`（AI の作業待ち）、`z-golden-mutate`（ミューテーションテスト待ち）、`/z-decide`（人間の回答待ち。`（中断）` はバグ確認のため一時停止中）、`人間の番`（AI が上位モデルまで試しても解決できなかった）、`完了`。
 
@@ -26,7 +26,7 @@
 
 ## z-drive と z-golden-mutate の補足
 
-- `z-drive` はメインの作業ディレクトリに未コミットの変更（保護ファイルと未追跡ファイルを除く）があると開始しない。別ターミナルから複数本を同時実行できる（空いている worktree `var/worktrees/w1..w8`・スロット 1..8 を自動確保し、他が実行中のスライスはスキップする）。1 タスク完了ごとにメインブランチへ取り込む。停止は `--stop`（全件）または `--stop=w2` / `--stop=<pid>`。
+- `z-drive` はメインの作業ディレクトリに未コミットの変更（未追跡ファイルを除く）があると開始しない。別ターミナルから複数本を同時実行できる（空いている worktree `var/worktrees/w1..w8`・スロット 1..8 を自動確保し、他が実行中のスライスはスキップする）。1 タスク完了ごとにメインブランチへ取り込む。停止は `--stop`（全件）または `--stop=w2` / `--stop=<pid>`。
 - `z-drive` は共通の仕事（`_shared`）を開始時だけでなく 1 タスクごとに確認し、スライスの仕事より先に片付ける。途中で規則が変わったり全体への問いに答えたりしても、次のタスクの前に拾う。並列のときは、ほかの `z-drive` が規則・回答・失敗の `_shared` を処理しているあいだ待つ（レビューなどは待たない）。
 - `z-drive` のログ: `var/drive/drive.log`（`--background` 時）、セッションごとのログは `var/drive/sessions/`。各行の頭に `[w1] [impl]` のようにスロットと工程が付く（`drive` 全体、`refresh` sh の工程、`shared` / `rules` 共通の仕事、`scenario`、`impl`、`review`、`wait` ほかの z-drive 待ち）。環境変数: `EA_ITEM_TIMEOUT`（1 タスクの上限秒数、デフォルト 1800 秒）、`CLAUDE_SETTINGS`（`z-drive` 専用の設定）、`CLAUDE_ARGS`、`AGY_BIN` / `AGY_SETTINGS` / `AGY_ARGS`（`--provider=gemini` のとき）。
 - `z-golden-mutate` はミューテーションテスト専用の legacy コンテナ（ゴールデン取得用とは別の Compose プロジェクト。OPcache 無効）で動くため、`z-drive` と同時に実行できる。
@@ -46,7 +46,7 @@
 
 - 工程 4（実装）のタスク（実装、判断の反映、レビュー、レビュー指摘の修正）は、工程 2 と 3 が `✓` で理由のない未検出が 0 件になるまで出ない（`stages.upstream_ready`）。工程 5（レビュー）は工程 4 が `✓` になるとタスクが出る。
 - 前工程が終わっていないスライスは `z-status` の「次」が `z-golden-mutate` になる。
-- 工程 4 の照合は、strict のシナリオを「一致 / 対象外 / 不一致」に分ける。対象外は、一致しないが `data/contracts/golden-exemptions.json` のルール（GR-*）に当たったもの。ルールはガイドラインと過去の判断から人間が決め（保護ファイル）、AI は当たる違いを divergences.json に書かない。`check` の `PARITY` 行と `show` の画面にルールごとの件数が出る。
+- 工程 4 の照合は、strict のシナリオを「一致 / 対象外 / 不一致」に分ける。対象外は、一致しないが `data/contracts/golden-exemptions.json` のルール（GR-*）に当たったもの。ルールはガイドラインと過去の判断から人間が決め、AI は当たる違いを divergences.json に書かない。`check` の `PARITY` 行と `show` の画面にルールごとの件数が出る。
 - 工程 3（ミューテーション）と `lint` の結果は `$(git rev-parse --git-common-dir)/ai-workflow/stages/<slice>/` に保存される（worktree 間で共有し、git には含めない）。
 
 ## AI や運用で使うコマンド
@@ -60,7 +60,7 @@
 | 1 スライスを検証 | `scripts/migrate.sh check <slice> [--survivors\|--full]` | デフォルトはゴールデンテストと PHPUnit（数秒）。`--survivors` はゴールデン再取得＋未検出ミュータントだけ再実行 |
 | 静的チェック | `scripts/migrate.sh lint <slice>\|--all` | PHPStan + Larastan（level 6）と grep チェック |
 | ルールのバージョン管理 | `scripts/migrate.sh rules version\|stale\|diff\|ledger` | |
-| 方針を 1 文で追加 | `scripts/migrate.sh decide --policy "<文>"` | `docs/DEV_GUIDELINE.md` の「個別の方針」に追記 |
+| 方針を 1 文で追加 | `scripts/migrate.sh decide --policy "<文>"` | `docs/GUIDELINES.md` の「個別の方針」に追記 |
 | ルール間の矛盾を探す | `/audit-rules` | |
 | 現行コードの関数を探す | `scripts/migrate.sh where <slice>\|<名前>` | インデックスは `scan-legacy` で再生成 |
 | 次のタスクを確認するだけ | `scripts/migrate.sh next --peek [--slice <s>]` | |

@@ -3,7 +3,7 @@
   "findings": [
     {
       "id": "R1",
-      "rule": "lint (phpstan missingType.generics) / DEV_GUIDELINE コーディング: 型注釈をよく活用すること",
+      "rule": "lint (phpstan missingType.generics) / GUIDELINES コーディング: 型注釈をよく活用すること",
       "where": "app/Models/Service.php:36",
       "what": "category() の戻り値型 BelongsTo にジェネリック型パラメータの PHPDoc（@return BelongsTo<ServiceCategory, $this>）が欠けており PHPStan（level 6）の指摘になるため、型注釈を追加する。",
       "action": "fix",
@@ -12,7 +12,7 @@
     },
     {
       "id": "R2",
-      "rule": "DEV_GUIDELINE セキュリティ: 一括代入 request->all() は禁止し対策",
+      "rule": "GUIDELINES セキュリティ: 一括代入 request->all() は禁止し対策",
       "where": "app/Http/Controllers/Api/V1/ServiceController.php:57,87",
       "what": "store() と update() が $request->json()->all() でリクエストの全キーを一括取得しているため、$request->only([...]) で許可項目のみを取得する形に絞る。",
       "action": "fix",
@@ -21,7 +21,7 @@
     },
     {
       "id": "R3",
-      "rule": "DEV_GUIDELINE 既存バグの扱い・コーディング: 不正入力による 500 の防止",
+      "rule": "GUIDELINES 既存バグの扱い・コーディング: 不正入力による 500 の防止",
       "where": "app/Http/Controllers/Api/V1/ServiceController.php:156-197",
       "what": "validatePayload() が name・currency・location の文字数上限（DB は 255・32・255）、currency・description・location の文字列/null 型、color の null・非文字列（DB は NOT NULL）、service_category_id・duration・price・slot_interval・attendants_number の型・数値範囲（非数値・配列・NULL・DB 桁あふれ）を検証しておらず HTTP 500 になるため、不正入力を 400 で弾くよう検証を追加しテストを書く。",
       "action": "fix",
@@ -30,7 +30,7 @@
     },
     {
       "id": "R4",
-      "rule": "DEV_GUIDELINE コーディング: 例外の扱い・Laravel の標準の書き方",
+      "rule": "GUIDELINES コーディング: 例外の扱い・Laravel の標準の書き方",
       "where": "app/Http/Controllers/Api/V1/ServiceController.php:47,80,113",
       "what": "show()・update()・destroy() が int $id を受け取る一方で routes/api.php:21 に数値制約がなく、/api/v1/services/abc のような非数値 ID で TypeError（HTTP 500）になる（現行は (:num) 制約で 404）。routes/api.php に whereNumber('service') を付けて 404 を返すようにし、テストを追加する。",
       "action": "fix",
@@ -48,7 +48,7 @@
     },
     {
       "id": "R6",
-      "rule": "DEV_GUIDELINE コーディング: 型注釈をよく活用すること",
+      "rule": "GUIDELINES コーディング: 型注釈をよく活用すること",
       "where": "app/Http/Controllers/Api/V1/ServiceController.php:47,80",
       "what": "show() と update() の戻り値型が JsonResponse|Response になっているが、実際にはどちらも JsonResponse しか返さないため JsonResponse に絞る。",
       "action": "fix",
@@ -57,7 +57,7 @@
     },
     {
       "id": "R7",
-      "rule": "DEV_GUIDELINE コーディング: 型注釈をよく活用すること（何でもかんでも連想配列に詰め込まないこと）",
+      "rule": "GUIDELINES コーディング: 型注釈をよく活用すること（何でもかんでも連想配列に詰め込まないこと）",
       "where": "app/Models/Service.php:41-44",
       "what": "toApiArray() の戻り値 PHPDoc が素の array<string, mixed> になっているため、Service クラスに @property 注釈を補ったうえで返却構造に合わせた具体の配列シェイプ（array{id: int, name: string, duration: int, price: float, currency: ?string, description: ?string, location: ?string, slotInterval: int, attendantsNumber: int, isPrivate: bool, serviceCategoryId: ?int}）に絞る。",
       "action": "fix",

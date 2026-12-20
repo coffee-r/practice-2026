@@ -44,10 +44,9 @@ AI が使う:
   refresh [--list]          sh の工程（採取、変異の生き残りの流し直し、照合、lint）を、結果が古いスライスだけ流す（z-drive が毎回流す）
   mutate <slice>            1スライスの legacy の変異をすべて流す（check --full と同じ）
   verify-all [--summary-only]  全スライスの照合と PHPUnit を流して集計する
-  decide <ID> <a|b> [補足]  判断を記録する（/z-decide が呼ぶ）。ID は DIV-S06-03、保護ファイルの提案は PROP-<sha>
-  decide --policy <文>      方針を記録する（docs/DEV_GUIDELINE.md の「個別の方針」）
-  integrate                 z-drive のコミット（loop/w1）を主ツリーのブランチへ取り込む。衝突したら捨てる。
-                            保護ファイルの変更は取り込まず提案（PROP-<sha>）にする
+  decide <ID> <a|b> [補足]  判断を記録する（/z-decide が呼ぶ）。ID は DIV-S06-03 など
+  decide --policy <文>      方針を記録する（docs/GUIDELINES.md の「個別の方針」）
+  integrate                 z-drive のコミット（loop/w1）を主ツリーのブランチへ取り込む。衝突したら捨てる
   release <item>            印を外す（z-drive の後片付け）
   usage [--days N] [--sessions]  1件ごとのトークンと読み込みをトランスクリプトから集計する
   rules version|diff|stale|stamp|ledger  規則の版と変わったあとに確かめていないスライス。ledger は人間の判断の一覧

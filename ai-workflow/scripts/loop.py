@@ -16,12 +16,12 @@ drive の仕組み（docs/design/REDESIGN.md の「人間の入口を3つにす�
   それが終わるまで待つ（その結果を前提にしないと、スライスの仕事が finish を通らないか、古い規則のまま進むため）。
   そのうえで、指定したスライスを順に1つずつ進める。1スライスの中では、AI の仕事がなくなるまで1件1セッションで続ける。
 - AI の仕事がなくなったら次のスライスへ。次が 3 変異（sh）の待ちのスライス、答え待ちの問いで中断したスライス
-  （DEV_GUIDELINE「既存バグの扱い」）、AI が上の段まで試して通せなかったスライスも、ここで飛ばす。
+  （GUIDELINES「既存バグの扱い」）、AI が上の段まで試して通せなかったスライスも、ここで飛ばす。
 - sh の工程（採取、変異の生き残りの流し直し、照合、lint）は、仕事を取る前に毎回流す（migrate.sh refresh）。
 - --timeout を過ぎたら次の claude -p を起こさない（動いているセッションは最後まで待つ）。
 - usage limit を見つけたら、そのセッションの作業を WIP に残して終わる（待たない）。
 - worker は1つ。固定の worktree（var/worktrees/w1、ブランチ loop/w1）とスロット1を使い回し、1件終わるたびに主ツリーの
-  ブランチへ取り込む。主ツリーに未コミットの変更（保護ファイルと未追跡のファイルは除く）があれば始めない。
+  ブランチへ取り込む。主ツリーに未コミットの変更（未追跡のファイルは除く）があれば始めない。
 - 落ちたセッションの作業（未コミットの変更）は wip/<仕事> のブランチに残し、次に同じ仕事を取ったセッションに
   「前回の続き」として渡す。1日を超えた WIP は捨てる。
 - 状態の置き場: $GIT_COMMON_DIR/ai-workflow/（drive.json、drive.lock、loop/、attempts/、claims/）。
@@ -52,7 +52,6 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-import proposals
 from ea import HANDOFF_REL, ROOT, SHARED, resolve_slices
 
 STATE = None  # shared_state_dir() の結果（main で決める）
@@ -261,21 +260,16 @@ _integrate_lock = threading.Lock()
 
 
 def main_dirty() -> str:
-    """主ツリーの未コミットの変更（保護ファイルと未追跡のファイルは除く。人間が書きかけでよい）。"""
-    prot = proposals.protected()
-    return "\n".join(l for l in git("status", "--porcelain", "--untracked-files=no", "--", ".").stdout.splitlines()
-                     if not proposals.is_protected(main_rel(l[3:].split(" -> ")[-1]), prot))
+    """主ツリーの未コミットの変更（未追跡のファイルは除く）。"""
+    return git("status", "--porcelain", "--untracked-files=no", "--", ".").stdout.strip()
 
 
 def integrate(quiet=False):
     """loop/w* のコミットのうち、主ツリーのブランチにまだないもの（パッチで比べる）を順に cherry-pick する。
     衝突したらそのブランチの残りを捨てる（同じ仕事は状態からまた導かれる）。
-    保護ファイル（data/contracts/workflow.json の protected）を変えたコミットは、その部分を提案として止め、
-    残りだけを取り込む（scripts/proposals.py。人間が /z-decide で通す）。
     主ツリーに未コミットの変更があれば取り込まない。"""
     with _integrate_lock, open(STATE / "integrate.lock", "w") as lk:
         fcntl.flock(lk, fcntl.LOCK_EX)
-        prot = proposals.protected()
         if main_dirty():
             log("INTEGRATE: 主ツリーに未コミットの変更があるので取り込まない")
             return 0
@@ -290,19 +284,6 @@ def integrate(quiet=False):
                     break  # 前に衝突して捨てたもの（worker が次の1件でブランチを作り直すまで残っている）
                 if git("log", "-1", "--format=%s", c).stdout.startswith("WIP:"):
                     continue  # 途中の作業は取り込まない
-                paths = proposals.protected_paths(c, prot)
-                if paths:
-                    res = proposals.hold(c, paths, log=log)
-                    subj = git("log", "-1", "--format=%s", c).stdout.strip()
-                    if res == "conflict":
-                        dropped.add(c)
-                        write_json(dropped_f, sorted(dropped)[-200:])
-                        log(f"INTEGRATE: 衝突したので捨てた（保護ファイルの提案は残した）: {b} {c[:7]} {subj}")
-                        break
-                    if res == "taken":
-                        taken += 1
-                        log(f"INTEGRATE: 保護ファイルを除いて取り込んだ {b} {c[:7]} {subj}")
-                    continue
                 r = git("cherry-pick", "--allow-empty", c)
                 if r.returncode != 0:
                     if "nothing to commit" in r.stdout + r.stderr or "empty" in r.stdout + r.stderr:
@@ -321,17 +302,9 @@ def integrate(quiet=False):
         return taken
 
 
-def main_rel(path: str) -> str:
-    """git status --porcelain のパス（リポジトリの先頭からの相対）を、プロジェクトからの相対にする。"""
-    path, pre = path.strip('"'), proposals.prefix()
-    return path[len(pre):] if path.startswith(pre) else path
-
-
 def not_integrated(target: str, branch: str) -> list:
-    """branch のコミットのうち target にまだないもの。保護ファイルを除いて取り込んだもの（パッチが変わるので
-    git cherry には残る）は済んだものとして数えない。"""
-    done = proposals.handled()
-    return [l[2:] for l in git("cherry", target, branch).stdout.splitlines() if l.startswith("+ ") and l[2:] not in done]
+    """branch のコミットのうち target にまだないもの。"""
+    return [l[2:] for l in git("cherry", target, branch).stdout.splitlines() if l.startswith("+ ")]
 
 
 # ---------- worker ----------

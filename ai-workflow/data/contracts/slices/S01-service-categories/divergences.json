@@ -4,7 +4,7 @@
     "legacy_behavior": "PHP empty('   ') evaluates to false, so POST with whitespace-only name succeeds with HTTP 201 and persists blank name.",
     "target_behavior": "Reject whitespace-only name with HTTP 400 Laravel default JSON error ({message}).",
     "decision": "approved",
-    "reason": "Legacy validation omission; blank category names break UI dropdowns and search. Reverted to proposed pending human decision under the updated 既存バグの扱い rule (legacy returns 201, not 500, and this is not a DEV_GUIDELINE security violation).",
+    "reason": "Legacy validation omission; blank category names break UI dropdowns and search. Reverted to proposed pending human decision under the updated 既存バグの扱い rule (legacy returns 201, not 500, and this is not a GUIDELINES security violation).",
     "rule": "レガシーリプレイスメント留意 > 既存バグの扱い（セキュリティ違反または現行500の4xx化・漏れ止め以外は申し送り）",
     "target_expected": {
       "status": 400,
@@ -60,7 +60,7 @@
     "legacy_behavior": "GET /api/v1/service_categories?q[]=a passes array to Api::request_keyword(): ?string, causing PHP TypeError and HTTP 500 {success: false, message}.",
     "target_behavior": "Reject non-string query parameter q with HTTP 400 Laravel default JSON error ({message}).",
     "decision": "approved",
-    "reason": "Legacy returns HTTP 500 due to TypeError on array query parameter. Returning HTTP 400 for invalid client input follows DEV_GUIDELINE.",
+    "reason": "Legacy returns HTTP 500 due to TypeError on array query parameter. Returning HTTP 400 for invalid client input follows GUIDELINES.",
     "rule": "レガシーリプレイスメント留意 > 既存バグの扱い（現行が 500 を返す挙動は、4xx で弾くか内部情報の漏れを止める形なら AI の判断で修正して良い）",
     "target_expected": {
       "status": 400,
@@ -74,7 +74,7 @@
     "legacy_behavior": "GET /api/v1/service_categories/2?fields[]=id passes array to explode() in Api::request_fields(), causing PHP TypeError and HTTP 500 {success: false, message}.",
     "target_behavior": "Reject non-string query parameter fields with HTTP 400 Laravel default JSON error ({message}).",
     "decision": "approved",
-    "reason": "Legacy returns HTTP 500 due to TypeError on array query parameter. Returning HTTP 400 for invalid client input follows DEV_GUIDELINE.",
+    "reason": "Legacy returns HTTP 500 due to TypeError on array query parameter. Returning HTTP 400 for invalid client input follows GUIDELINES.",
     "rule": "レガシーリプレイスメント留意 > 既存バグの扱い（現行が 500 を返す挙動は、4xx で弾くか内部情報の漏れを止める形なら AI の判断で修正して良い）",
     "target_expected": {
       "status": 400,

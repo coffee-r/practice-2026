@@ -1,12 +1,13 @@
-# AGENTS.md（CI3 -> Laravel 13 + PostgreSQL）
+# AGENTS.md
 
-ルールは `docs/DEV_GUIDELINE.md` が最優先。ここには AI の判断範囲と最低限の制約だけを書く。
+本文章は1500文字を超えて編集してはならない。
+
+ルールは `docs/GUIDELINES.md` が最優先。ここには AI の判断範囲と最低限の制約だけを書く。
 詳細な手順はスキル（`/migrate-item`、`/z-decide`、`/operate`）、コマンドは `docs/SCRIPTS.md`、設計の背景は `docs/design/REDESIGN.md` を参照する。
 
-## AI の判断範囲と保護ファイル
+## AI の判断範囲
 - 外部から見える出力（HTTP ステータス、ヘッダー、レスポンス本文、DB の更新結果）を変えない変更は、AI の判断で進めてよい。
-- 出力を変える変更は、`docs/DEV_GUIDELINE.md`「既存バグの扱い」で許可されたものだけ行う（`divergences.json` に `approved` と根拠の `rule` を記録）。それ以外は `proposed` で現行と同じ出力に保つ（却下時は `strict` に戻す）か、`docs/handoff/` に確認事項を書く。
-- 保護ファイル（`contracts/policies.json` の `protected`）を変更するときは通常作業に混ぜず、`git commit -m "提案: <内容>" -- <ファイル>` で単独コミットし、人間の承認（`/z-decide`）を待つ。
+- 出力を変える変更は、`docs/GUIDELINES.md`「既存バグの扱い」で許可されたものだけ行う（`divergences.json` に `approved` と根拠の `rule` を記録）。それ以外は `proposed` で現行と同じ出力に保つ（却下時は `strict` に戻す）か、`docs/handoff/` に確認事項を書く。
 
 ## 最低限の運用ルール
 - 置き場所: 文章は `docs/`、設定・仕様データは `contracts/`、DB ダンプ等の入力データは `inputs/`（個人情報はマスクする）。`golden.json` はスクリプト専用で手動編集しない。

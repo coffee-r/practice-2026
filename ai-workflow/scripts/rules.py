@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """人間の規則（ガイドラインと方針）の版。推論は使わない。
 
-  rules.py version            いまの規則の版（docs/DEV_GUIDELINE.md のハッシュ 12桁。「個別の方針」の POL-* は ID と文で数える）
+  rules.py version            いまの規則の版（docs/GUIDELINES.md のハッシュ 12桁。「個別の方針」の POL-* は ID と文で数える）
   rules.py base <版>          その版だったころのコミット（git の履歴から探す）。見つからなければ何も出さない
   rules.py diff [<版>]        その版からいままでの規則の差分。省くと、スライスの中で最も古い版から
   rules.py stale              規則が変わったあと、まだ確かめていないスライスと、影響の洗い出しの結果
@@ -27,7 +27,7 @@ import sys
 
 from ea import ROOT, SLICES_DIR, all_slices, load_json, write_json
 
-GUIDELINE = "docs/DEV_GUIDELINE.md"
+GUIDELINE = "docs/GUIDELINES.md"
 POLICY_HEADING = "## 個別の方針"
 POLICY_RE = re.compile(r"^[*-] (POL-\d+)(?:（(\d{4}-\d{2}-\d{2})）)?[:：] ?(.+)$")
 # 方針（POL-*）は 2026-12-20 まで contracts/policies.json（のちの data/contracts/workflow.json）にあった。
@@ -270,7 +270,7 @@ def _handoff_entries():
 
 
 def ledger():
-    return (_guideline_entries(GUIDELINE, "DEV_GUIDELINE")  # 「個別の方針」の POL-* もここに入る
+    return (_guideline_entries(GUIDELINE, "GUIDELINES")  # 「個別の方針」の POL-* もここに入る
             + _handoff_entries()
             + _divergence_entries()
             + _guideline_entries("AGENTS.md", "AGENTS.md", {"現行のバグ", "AI が決めてよい範囲"}))
@@ -299,7 +299,7 @@ def main():
         cur, unchecked, impacted = stale()
         b = base(args[0]) if args else oldest_base(unchecked + impacted)
         if not b:
-            sys.exit("規則の変わる前のコミットが見つからない（全文を読む: docs/DEV_GUIDELINE.md）")
+            sys.exit("規則の変わる前のコミットが見つからない（全文を読む: docs/GUIDELINES.md）")
         print(f"# {b[:7]}（版 {version(b)}）→ いま（版 {cur}）")
         sys.stdout.flush()
         subprocess.run(["git", "diff", b, "--", *RULE_FILES], cwd=ROOT)

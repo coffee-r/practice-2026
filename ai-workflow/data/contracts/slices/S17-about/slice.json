@@ -1,6 +1,6 @@
 {
   "slice": "S17-about",
-  "order": "管理画面の「について」の画面（GET /about、About::index）だけのスライスで、AJAX はない。GET の応答はビューの HTML で、本文に毎回変わる csrf_token、外部の RSS（https://easyappointments.org/feed/）から取ったブログの記事、legacy のホスト名が入るので照合できない（DEV_GUIDELINE: フロントエンド・ビューはゴールデン不要。S18 の GET /account と同じ扱い）。シナリオはビューに届く前に終わる POST（CSRF とメソッド違い）だけ。GET の振る舞いは target の PHPUnit で確かめる: ログインしていなければ /login へリダイレクト（session の dest_url に /about を入れる）、ログインしていて view の user_settings の権限がなければ 403、あれば 200 で画面（題名 about、user_id と role_slug、表示名、権限、ブログの記事を最大10件。取れなければ空で警告を出す）。POL-002 の画面の JS が呼ぶエンドポイントではないので、エラーの本文は Laravel の既定。",
+  "order": "管理画面の「について」の画面（GET /about、About::index）だけのスライスで、AJAX はない。GET の応答はビューの HTML で、本文に毎回変わる csrf_token、外部の RSS（https://easyappointments.org/feed/）から取ったブログの記事、legacy のホスト名が入るので照合できない（GUIDELINES: フロントエンド・ビューはゴールデン不要。S18 の GET /account と同じ扱い）。シナリオはビューに届く前に終わる POST（CSRF とメソッド違い）だけ。GET の振る舞いは target の PHPUnit で確かめる: ログインしていなければ /login へリダイレクト（session の dest_url に /about を入れる）、ログインしていて view の user_settings の権限がなければ 403、あれば 200 で画面（題名 about、user_id と role_slug、表示名、権限、ブログの記事を最大10件。取れなければ空で警告を出す）。POL-002 の画面の JS が呼ぶエンドポイントではないので、エラーの本文は Laravel の既定。",
   "endpoints": [
     "/about"
   ],

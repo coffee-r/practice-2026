@@ -5,7 +5,7 @@
       "id": "R1",
       "rule": "AGENTS.md AI が決めてよい範囲: 出力を変えるものは divergences.json に approved で記録する",
       "where": "app/UseCases/Shared/ApiQuery.php:89",
-      "what": "stringQuery() で配列の q / sort / fields を 400 で弾く変更は ApiQuery を使う全 API スライス（S02〜S12 の index と show）の出力を現行の 500 から 400 に変えるが、approved の記録とシナリオがあるのは S01 だけで、ほかのスライスでは記録なしに出力が変わっている（現行は libraries/Api.php の request_keyword の ?string 型と request_order_by / request_fields の explode で全スライス共通に 500 なので、DEV_GUIDELINE 既存バグの扱いの範囲内）。",
+      "what": "stringQuery() で配列の q / sort / fields を 400 で弾く変更は ApiQuery を使う全 API スライス（S02〜S12 の index と show）の出力を現行の 500 から 400 に変えるが、approved の記録とシナリオがあるのは S01 だけで、ほかのスライスでは記録なしに出力が変わっている（現行は libraries/Api.php の request_keyword の ?string 型と request_order_by / request_fields の explode で全スライス共通に 500 なので、GUIDELINES 既存バグの扱いの範囲内）。",
       "action": "fix",
       "status": "fixed",
       "note": "S02〜S12 の divergences.json に approved（q の配列と fields の配列で各2件、rule は既存バグの扱い）を足し、slice.json に diverged の list_invalid_query_array と get_single_invalid_fields_array（S03 は show が fields を見ないので list_invalid_fields_array）を足した。現行はどれも libraries/Api.php の TypeError で 500。target のコードは変えていない。"

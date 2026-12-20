@@ -30,7 +30,7 @@
     "legacy_behavior": "GET /api/v1/providers?q[]=a passes array to Api::request_keyword(): ?string, causing PHP TypeError and HTTP 500 {success: false, message}.",
     "target_behavior": "Reject non-string query parameter q with HTTP 400 Laravel default JSON error ({message}).",
     "decision": "approved",
-    "reason": "Legacy returns HTTP 500 due to TypeError on array query parameter (shared libraries/Api.php). Returning HTTP 400 for invalid client input follows DEV_GUIDELINE. Same fix as DIV-S01-05 in shared ApiQuery (_shared review R1).",
+    "reason": "Legacy returns HTTP 500 due to TypeError on array query parameter (shared libraries/Api.php). Returning HTTP 400 for invalid client input follows GUIDELINES. Same fix as DIV-S01-05 in shared ApiQuery (_shared review R1).",
     "rule": "レガシーリプレイスメント留意 > 既存バグの扱い（現行が 500 を返す挙動は、4xx で弾くか内部情報の漏れを止める形なら AI の判断で修正して良い）",
     "target_expected": {
       "status": 400,
@@ -44,7 +44,7 @@
     "legacy_behavior": "GET /api/v1/providers/4?fields[]=id passes array to explode() in Api::request_fields(), causing PHP TypeError and HTTP 500 {success: false, message}.",
     "target_behavior": "Reject non-string query parameter fields with HTTP 400 Laravel default JSON error ({message}).",
     "decision": "approved",
-    "reason": "Legacy returns HTTP 500 due to TypeError on array query parameter (shared libraries/Api.php). Returning HTTP 400 for invalid client input follows DEV_GUIDELINE. Same fix as DIV-S01-06 in shared ApiQuery (_shared review R1).",
+    "reason": "Legacy returns HTTP 500 due to TypeError on array query parameter (shared libraries/Api.php). Returning HTTP 400 for invalid client input follows GUIDELINES. Same fix as DIV-S01-06 in shared ApiQuery (_shared review R1).",
     "rule": "レガシーリプレイスメント留意 > 既存バグの扱い（現行が 500 を返す挙動は、4xx で弾くか内部情報の漏れを止める形なら AI の判断で修正して良い）",
     "target_expected": {
       "status": 400,

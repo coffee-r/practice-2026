@@ -4,16 +4,16 @@
 使い方: scripts/migrate.sh lint <slice>|_shared|--all
   対象はスライスの slice.json の mutate のファイル。_shared は、どのスライスの mutate にもない app/ のファイル
   （User などのモデル）も見る。結果は $GIT_COMMON_DIR/ai-workflow/stages/<slice>/lint.json
-  （実装のハッシュに結び付く。scripts/stages.py）。AI のレビューはこれを読み、残りを DEV_GUIDELINE に照らして読む。
+  （実装のハッシュに結び付く。scripts/stages.py）。AI のレビューはこれを読み、残りを GUIDELINES に照らして読む。
   見つけても失敗にはしない（終了コードは 0。直すかどうかはレビューが決める）。
 
 拾うもの:
   phpstan   PHPStan + Larastan の level 6（target/phpstan.neon）。型注釈の抜け、未定義のメソッドなど
-  mass-assign   request->all()（DEV_GUIDELINE「一括代入 request->all() は禁止」）
-  raw-sql       変数を埋め込んだ生 SQL（DB::raw、whereRaw など。DEV_GUIDELINE「バインドなし生SQL禁止」）
-  hidden        パスワード系のカラムを持つのに hidden がないモデル（DEV_GUIDELINE「パスワード系カラムは hidden」）
+  mass-assign   request->all()（GUIDELINES「一括代入 request->all() は禁止」）
+  raw-sql       変数を埋め込んだ生 SQL（DB::raw、whereRaw など。GUIDELINES「バインドなし生SQL禁止」）
+  hidden        パスワード系のカラムを持つのに hidden がないモデル（GUIDELINES「パスワード系カラムは hidden」）
   location      Laravel の標準の置き場所でも例外の置き場所（UseCases、Enums、ApiClients）でもないファイル
-  swallow       空の catch（DEV_GUIDELINE「Exception を握りつぶさないこと」）
+  swallow       空の catch（GUIDELINES「Exception を握りつぶさないこと」）
 拾わないもの（AI のレビューが読む）: IDOR、N+1、型の使い方の良し悪し、例外の扱いの良し悪し。
 """
 
@@ -28,11 +28,11 @@ from stages import impl_hash, stage_dir
 from ea import write_json
 
 RULES = {
-    "mass-assign": "DEV_GUIDELINE セキュリティ: 一括代入 request->all() は禁止",
-    "raw-sql": "DEV_GUIDELINE セキュリティ: バインドなし生SQL禁止",
-    "hidden": "DEV_GUIDELINE セキュリティ: パスワード系カラムは hidden を付与する",
-    "location": "DEV_GUIDELINE ディレクトリ構成: Laravel の標準構成、例外は UseCases、UseCases/Shared、Enums、ApiClients",
-    "swallow": "DEV_GUIDELINE コーディング: Exception を握りつぶさないこと",
+    "mass-assign": "GUIDELINES セキュリティ: 一括代入 request->all() は禁止",
+    "raw-sql": "GUIDELINES セキュリティ: バインドなし生SQL禁止",
+    "hidden": "GUIDELINES セキュリティ: パスワード系カラムは hidden を付与する",
+    "location": "GUIDELINES ディレクトリ構成: Laravel の標準構成、例外は UseCases、UseCases/Shared、Enums、ApiClients",
+    "swallow": "GUIDELINES コーディング: Exception を握りつぶさないこと",
     "phpstan": "PHPStan + Larastan level 6（型注釈など）",
 }
 
@@ -41,7 +41,7 @@ RAW = re.compile(r"(DB::(?:raw|select|selectOne|statement|unprepared|insert|upda
 SECRET = re.compile(r"['\"]((?:[a-z0-9]+_)*(?:password|passwd|secret|token|salt|api_key)(?:_[a-z0-9]+)*)['\"]")
 HIDDEN = re.compile(r"(?:\$hidden\s*=\s*\[|#\[Hidden\(\[)([^\]]*)\]", re.S)
 SWALLOW = re.compile(r"catch\s*\([^)]*\)\s*\{\s*\}")
-# Laravel の標準の置き場所と、DEV_GUIDELINE の例外
+# Laravel の標準の置き場所と、GUIDELINES の例外
 PLACES = ("app/Http/", "app/Models/", "app/Providers/", "app/Exceptions/", "app/Console/", "app/Rules/", "app/Policies/",
           "app/Observers/", "app/Events/", "app/Listeners/", "app/Jobs/", "app/Mail/", "app/Notifications/", "app/Casts/",
           "app/View/", "app/UseCases/", "app/Enums/", "app/ApiClients/")

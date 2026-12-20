@@ -8,7 +8,7 @@ RUN install-php-extensions mysqli gd intl zip curl mbstring pcov \
     # カバレッジは変異用の legacy だけが有効にする（scripts/legacy_mutate.py。既定は無効）
     && echo 'pcov.enabled=0' > /usr/local/etc/php/conf.d/zz-pcov.ini
 
-# 採取の「今」を固定する（DEV_GUIDELINE: コンテナでシステム時刻を固定）。時刻は環境変数 FAKETIME で渡す
+# 採取の「今」を固定する（GUIDELINES: コンテナでシステム時刻を固定）。時刻は環境変数 FAKETIME で渡す
 # （docker-compose.yml が data/contracts/clock.env の日時から作る）。FAKETIME がなければ実時刻のまま。
 # 単調時計は本物のままにして、待ちやタイムアウトが止まらないようにする。
 RUN apt-get update && apt-get install -y --no-install-recommends libfaketime \

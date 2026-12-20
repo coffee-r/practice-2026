@@ -4,7 +4,7 @@
     "legacy_behavior": "CI3 CSRF protection rejects a POST without csrf_token (form field or X-CSRF header) plus csrf_cookie before the controller runs: HTTP 403 with the CI3 HTML error page 'The action you have requested is not allowed.' Also used by validate_username_post_without_csrf_403.",
     "target_behavior": "Use Laravel's CSRF protection, which answers a token mismatch with HTTP 419; the body is the screen's JSON {success: false, message: 'CSRF token mismatch.'} (POL-002), same as DIV-S16-03.",
     "decision": "approved",
-    "reason": "DEV_GUIDELINE requires Laravel's CSRF feature, whose standard status is 419, and POL-002 turns HTML error pages of screen endpoints into JSON. Same decision as DIV-S16-03. Laravel skips CSRF in unit tests, so only the HTTP check (verify --http) can observe it.",
+    "reason": "GUIDELINES requires Laravel's CSRF feature, whose standard status is 419, and POL-002 turns HTML error pages of screen endpoints into JSON. Same decision as DIV-S16-03. Laravel skips CSRF in unit tests, so only the HTTP check (verify --http) can observe it.",
     "rule": "セキュリティ「CSRF Laravelの機能で対策する」、POL-002「HTML のエラーページは同じ形の JSON にする」",
     "target_expected": {
       "status": 419,

@@ -2,6 +2,7 @@
 
 import base64
 from contextlib import contextmanager
+import fcntl
 import hashlib
 import json
 import os
@@ -17,7 +18,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parent.parent
 CONTRACTS_DIR = ROOT / "data" / "contracts"
 SLICES_DIR = CONTRACTS_DIR / "slices"
-# ゴールデンと一致しないときに対象外にする違い（人間が決める。保護ファイル）。中身の形は golden_exemption の説明
+# ゴールデンと一致しないときに対象外にする違い（人間が決める）。中身の形は golden_exemption の説明
 EXEMPTIONS_FILE = CONTRACTS_DIR / "golden-exemptions.json"
 REPORTS_DIR = ROOT / "var" / "reports"
 AUTH_HDR = "Basic " + base64.b64encode(b"administrator:administrator").decode()
@@ -72,6 +73,14 @@ def shared_state_dir() -> Path:
     d = (ROOT / common).resolve() / "ai-workflow"
     d.mkdir(parents=True, exist_ok=True)
     return d
+
+
+@contextmanager
+def integrate_lock():
+    """取り込み（loop.py integrate）と同じロック。主ツリーのブランチに書くものはこれを取る。"""
+    with open(shared_state_dir() / "integrate.lock", "w") as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        yield
 
 
 def all_tests():

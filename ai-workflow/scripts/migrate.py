@@ -7,9 +7,7 @@
   migrate.py decide <ID> <a|b> [補足...] [--no-commit]
                                             差分の判断を記録する。a=差分を採用、b=却下（現行のまま）
   migrate.py decide --policy <文> [--no-commit]
-                                            方針を docs/DEV_GUIDELINE.md の「個別の方針」に記録する
-  migrate.py decide PROP-<sha> <a|b> [補足...]
-                                            保護ファイルの提案を決める。a=主ツリーに取り込んでコミット、b=捨てる
+                                            方針を docs/GUIDELINES.md の「個別の方針」に記録する
 
   migrate.py pending                        判断待ちの詳細（/z-decide が読む）と、最近反映した判断
   migrate.py replay <slice> <scenario>      legacy と target を初期化し、シナリオを先頭から再生して応答を並べる
@@ -19,8 +17,7 @@
                                             （そのスライスに rules_version がなければ、いまの規則の版を付ける）
 
 仕事の状態は契約と git から導く（保存しない）:
-  判断待ち   divergences.json の decision が proposed、答えのない docs/handoff の申し送り、
-             保護ファイルの提案（refs/heads/proposal/*。scripts/proposals.py）
+  判断待ち   divergences.json の decision が proposed、答えのない docs/handoff の申し送り
   未反映     decision が rejected（記録を消してシナリオを strict に戻す仕事が残っている）
              decided_at があり reflected_at がない（判断のあと、まだ worker が反映していない）
              decision が approved なのに、その ID を diverged で使うシナリオがない
@@ -46,10 +43,9 @@ import time
 
 import handoff
 import mutation_gate
-import proposals
 import rules
 import stages
-from ea import HANDOFF_REL, LEGACY_BASE, ROOT, REPORTS_DIR, SHARED, SLICES_DIR, TARGET_BASE, all_slices, handoff_files, http_call, legacy_lock, load_json, load_slice, scenarios_hash, write_json
+from ea import HANDOFF_REL, LEGACY_BASE, ROOT, REPORTS_DIR, SHARED, SLICES_DIR, TARGET_BASE, all_slices, handoff_files, http_call, integrate_lock, legacy_lock, load_json, load_slice, scenarios_hash, write_json
 
 ANSWERS = {
     "a": "approved", "approve": "approved", "approved": "approved", "採用": "approved",
@@ -186,16 +182,13 @@ def status(args):
     for mj in active_mutates(state):
         eta = f"、終了予測 {datetime.fromtimestamp(mj['eta']):%H:%M}" if mj.get("eta") else ""
         print(f"z-golden-mutate(w{mj.get('worker', 1)}): 動作中（pid {mj['pid']}、{mj['slice']} を {ago(mj['since'])}から{eta}）")
-    n = len(pending) + len(questions) + len(proposals.listing())
+    n = len(pending) + len(questions)
     if n:
         print(f"判断待ち: {n}件 → /z-decide")
-    prot = list(proposals.protected())
-    if prot and git("status", "--porcelain", "--", *prot).stdout.strip():
-        print("注意: 保護ファイル（docs/DEV_GUIDELINE.md など）に未コミットの変更がある（AI のセッションには見えない）")
 
 
 def commit(path, message, enabled):
-    """判断の記録をコミットする。呼び手が proposals.integrate_lock() を持っていること
+    """判断の記録をコミットする。呼び手が integrate_lock() を持っていること
     （z-drive の取り込みと同時に主ツリーの index を触ると、どちらかが index.lock で落ちる）。"""
     if not enabled:
         return
@@ -225,8 +218,8 @@ def decide(args):
         text = " ".join(args[1:]).strip()
         if not text:
             sys.exit("使い方: migrate.sh decide --policy <文>")
-        with proposals.integrate_lock():
-            pid = rules.add_policy(text, today)  # docs/DEV_GUIDELINE.md の「個別の方針」に足す
+        with integrate_lock():
+            pid = rules.add_policy(text, today)  # docs/GUIDELINES.md の「個別の方針」に足す
             commit(ROOT / rules.GUIDELINE, f"ai-workflow: 方針 {pid}", do_commit)
         print(f"POLICY: {pid} {text}")
         return
@@ -237,10 +230,7 @@ def decide(args):
     decision = ANSWERS.get(answer)
     if decision is None:
         sys.exit(f"答えは a（差分を採用）か b（却下、現行のまま）: {args[1]}")
-    if did.startswith("PROP-"):
-        proposals.decide(did, decision, note)  # 取り込みは必ずコミットする（--no-commit は効かない）
-        return
-    with proposals.integrate_lock():  # 読んでから書いてコミットするまで、取り込みと重ならないように
+    with integrate_lock():  # 読んでから書いてコミットするまで、取り込みと重ならないように
         path, data = find_divergence(did)
         if path is None:
             sys.exit(f"見つからない: {did}（data/contracts/slices/*/divergences.json）")
@@ -358,8 +348,7 @@ def work_items():
                           "why": f"人間が {HANDOFF_REL}/{q['name']} に答えた: {q['answer'][:80]}",
                           "todo": f"{HANDOFF_REL}/{q['name']} の問いと答え（判断の欄）に従って作業する。"
                                   f"答えが規則にすることを認めていれば（「ガイドラインに足す」「規則にする」など）、問いの「ガイドラインに足す案」を"
-                                  f"答えに合わせて直し、docs/DEV_GUIDELINE.md（広い規則は該当の節、狭い判断は「個別の方針」の節に POL-xxx で）の変更だけを"
-                                  f"`git commit -m \"提案: ...\" -- <ファイル>` でコミットする（保護ファイルなので提案になり、人間が /z-decide で通す）。"
+                                  f"答えに合わせて docs/GUIDELINES.md（広い規則は該当の節、狭い判断は「個別の方針」の節に POL-xxx で）に反映する。"
                                   f"終えたら `git rm {HANDOFF_REL}/{q['name']}` で問いを消す（finish がいっしょにコミットする）。"})
     # 実装は通ったのに slice.json の mutate が空（変異とレビューの対象がない）
     for r in rows:
@@ -378,7 +367,7 @@ def work_items():
                           "title": f"{r['slice']} のレビューの指摘を直す",
                           "why": f"レビューの直す指摘 {len(st['fixes'])} 件: " + "／".join(f.get("what", "")[:40] for f in st["fixes"][:3]),
                           "todo": f"{stages.review_path(r['slice']).relative_to(ROOT)} の findings のうち action が fix で status が open の"
-                                  "ものを直す。外から見える出力（HTTP の応答、DB）を変えるなら、DEV_GUIDELINE が AI に任せているもの"
+                                  "ものを直す。外から見える出力（HTTP の応答、DB）を変えるなら、GUIDELINES が AI に任せているもの"
                                   "（既存バグの扱い）だけ直して divergences.json に approved で記録し、それ以外は proposed で記録して"
                                   "現行と同じ出力のまま残す。直したものは status を fixed、直さなかったものは wontfix にして note に理由を書く。"
                                   "review.json のほかの項目（impl_hash など）は変えない。"})
@@ -395,7 +384,7 @@ def work_items():
                           "title": f"{r['slice']} をレビューする",
                           "why": "レビューがまだない" if not prev else "前のレビューから実装が変わった",
                           "todo": f"読むだけでコードは変えない。scripts/migrate.sh lint {r['slice']} を流して機械の指摘を見たうえで、"
-                                  f"{since}slice.json の mutate のファイルを docs/DEV_GUIDELINE.md と一般的なプラクティス"
+                                  f"{since}slice.json の mutate のファイルを docs/GUIDELINES.md と一般的なプラクティス"
                                   "（IDOR、N+1、一括代入、生 SQL、hidden、置き場所、型注釈、例外の扱い、Laravel の標準の書き方）に照らして読む。"
                                   "現行に時刻や期間で分かれる処理があるのに、その境界を確かめる手書きのテストがなければ（slice.json の time_logic）、"
                                   "action: fix で指摘する。"
@@ -425,7 +414,7 @@ def work_items():
     if rescues:
         origs = {r["orig"] for r in rescues}
         items = rescues + [i for i in items if i["key"] not in origs]
-    # 規則（DEV_GUIDELINE とその個別の方針）が変わったら、既存のスライスに当てる（scripts/rules.py）。
+    # 規則（GUIDELINES とその個別の方針）が変わったら、既存のスライスに当てる（scripts/rules.py）。
     # まず1セッションで全スライスの影響を洗い出し、影響のあるスライスだけを直す。全部を作り直さない。
     cur, unchecked, impacted = rules.stale()
     if unchecked:
@@ -472,7 +461,7 @@ def work_items():
     items[fail_at + 1:fail_at + 1] = decides
     # 答え待ちの問いが出ている仕事は取らない（同じところで止まるだけなので）
     asked = {q["item"] for q in inbox_questions() if not q["answer"] and q["item"]}
-    # 答え待ちのバグの問いがあるスライスは、ほかの仕事も取らない（DEV_GUIDELINE「既存バグの扱い」: 次の工程に進めずに中断する）
+    # 答え待ちのバグの問いがあるスライスは、ほかの仕事も取らない（GUIDELINES「既存バグの扱い」: 次の工程に進めずに中断する）
     halted = halted_slices()
     # 前工程が終わっていないスライスの実装の仕事は出さない（stages.upstream_ready）。変異の穴は cover で先に埋める
     blocked = {r["slice"] for r in rows if not stages.upstream_ready(r["state"])}
@@ -491,7 +480,7 @@ LADDER = [("sonnet", "medium"), ("opus", "high"), ("fable", "xhigh")]
 START_RUNG = {
     "decide-approved": 0,  # target_expected を締める、小さな変更
     "cover": 1,            # legacy の変異の生き残りを殺すシナリオを足す。legacy を読んで入力を考える
-    "review": 1,           # DEV_GUIDELINE に照らして読む（Opus）。読むだけ
+    "review": 1,           # GUIDELINES に照らして読む（Opus）。読むだけ
     "review-fix": 1,       # レビューの指摘を直す
     "decide-rejected": 1,  # legacy の挙動を読んで実装し直す
     "answer": 1,           # 問いへの人間の答えに従う
@@ -632,9 +621,9 @@ def next_item(args):
     print(f"理由: {item['why']}")
     print(f"やること: {item['todo']}")
     if item["kind"] == "rules":
-        print("ファイル: 各スライスの data/contracts/slices/<slice>/slice.json（mutate に target のファイル）、docs/DEV_GUIDELINE.md")
+        print("ファイル: 各スライスの data/contracts/slices/<slice>/slice.json（mutate に target のファイル）、docs/GUIDELINES.md")
     elif item["kind"] in ("review", "review-fix"):
-        print(f"ファイル: {stages.review_path(item['slice']).relative_to(ROOT)}、docs/DEV_GUIDELINE.md、"
+        print(f"ファイル: {stages.review_path(item['slice']).relative_to(ROOT)}、docs/GUIDELINES.md、"
               + "、".join(f"target/{f}" for f in meta["mutate"]))
     else:
         print(f"ファイル: data/contracts/slices/{item['slice']}/、" + "、".join(f"target/{f}" for f in meta["mutate"] + meta["tests"]))
@@ -833,7 +822,7 @@ def finish(args):
         paths = [str(stages.review_path(slc).relative_to(ROOT)), HANDOFF_REL]
     if slc != SHARED and not rules.slice_meta(slc).get("rules_version"):
         rules.stamp([slc])  # 初めての finish: いまの規則で作ったスライスとして印を付ける
-    with proposals.integrate_lock():  # 主ツリーで流したとき、z-drive の取り込みと index を取り合わない
+    with integrate_lock():  # 主ツリーで流したとき、z-drive の取り込みと index を取り合わない
         git("add", "-A", "--", *paths, check=True)
         empty = git("diff", "--cached", "--quiet").returncode == 0
         if not empty:
@@ -872,8 +861,7 @@ def pending(args):
         print(f"最近反映した判断: {len(done)}件（scripts/migrate.sh replay で確かめられる）")
         for did, d in done:
             print(f"  {did} {d.get('decision')} {d.get('reflected_at')} scenario={d.get('scenario')}")
-    props = proposals.listing()
-    print(f"判断待ち: {len(pend) + len(questions) + len(props)}件")
+    print(f"判断待ち: {len(pend) + len(questions)}件")
     for did, _ in pend:
         s, d = slice_of(did)
         meta = load_json(SLICES_DIR / s / "slice.json")
@@ -893,18 +881,6 @@ def pending(args):
             print(f"  AI が決められなかった理由: {info[q]['reason']}")
         if info[q]["plan"] and not info[q]["plan"].startswith("なし"):
             print(f"  ガイドラインに足す案: {info[q]['plan']}")
-    prot = proposals.protected()
-    for pr in props:
-        why = "、".join(sorted({prot[k] for k in prot for f in pr["files"] if proposals.is_protected(f, {k: 1})}))
-        print(f"\n[{pr['id']}] 保護ファイルの提案（{ago(pr['at'])}）: {pr['subject']}")
-        print(f"  ファイル: {', '.join(pr['files'])}")
-        if pr["why"]:
-            print("  AI の理由: " + "\n    ".join(pr["why"].splitlines()[:5]))
-        if why:
-            print(f"  保護の理由: {why}")
-        print(f"  答え: a で主ツリーに取り込む、b で捨てる（scripts/migrate.sh decide {pr['id']} a|b）")
-        print("  差分:")
-        print("\n".join("    " + l for l in proposals.show(pr).splitlines()))
 
 
 def replay(args):
