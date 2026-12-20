@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """scripts/migrate.sh の Python の部品。推論は使わない。
 
-  migrate.py status [--tsv]                 z-status: 進捗の表（5工程と「次」）、動いているもの、判断待ちの件数
+  migrate.py status [--tsv]                 z-status: 進捗の表（7工程と「次」）、動いているもの、判断待ちの件数
   migrate.py board [--tsv]                  表だけ。--tsv は Excel に貼れる形
   migrate.py flag <slice>                   そのスライスの「次」（z-drive が飛ばした理由に使う）
   migrate.py decide <ID> <a|b> [補足...] [--no-commit]
@@ -21,9 +21,10 @@
   未反映     decision が rejected（記録を消してシナリオを strict に戻す仕事が残っている）
              decided_at があり reflected_at がない（判断のあと、まだ worker が反映していない）
              decision が approved なのに、その ID を diverged で使うシナリオがない
-  工程       スライスの5工程の状態（scripts/stages.py。board が表にする）から、AI の仕事を導く:
-             1 シナリオの網羅（3 変異で説明のない生き残りが出た。合格の決め方は scripts/mutation_gate.py）、
-             4 実装の失敗（照合か PHPUnit）、5 レビュー（4 が ✓ になったら）とその直す指摘
+  工程       スライスの7工程の状態（scripts/stages.py。board が表にする）から、AI の仕事を導く:
+             1 シナリオ、4 網羅（3 変異で説明のない生き残りが出た。合格の決め方は scripts/mutation_gate.py）、
+             5 実装の失敗（照合か PHPUnit）、6 レビュー（5 が ✓ になったら）とその直す指摘、
+             7 最適化（6 が ✓ になったら。トークン効率を振り返って docs/handoff/ に提案を出す）
   規則の変更 スライスの rules_version がいまの規則の版と違う（scripts/rules.py）
 
   migrate.py allow <slice> <key>|<file>::<method> <equivalent|unobservable|time> <理由...>
@@ -117,7 +118,8 @@ def inbox_questions():
         out.append({"name": p.name, "answer": answer, "item": km.group(1) if km and not km.group(1).startswith("なし") else None, "slice": slc,
                     "kind": handoff.field(text, "種類"),
                     "title": title.group(1).strip() if title else p.stem,
-                    "reason": handoff.reason_of(text), "plan": handoff.field(text, "ガイドラインに足す案")})
+                    "reason": handoff.reason_of(text), "plan": handoff.field(text, "ガイドラインに足す案"),
+                    "target": handoff.field(text, "変更先"), "effect": handoff.field(text, "期待効果")})
     return out
 
 
@@ -156,10 +158,14 @@ def active_mutates(state=None) -> list:
 
 def item_stage_index(item_key: str) -> int:
     part = item_key.split("/", 1)[1] if "/" in item_key else item_key
-    if part in ("scenario", "cover"):
+    if part == "scenario":
         return stages.SCENARIO
+    if part == "cover":
+        return stages.COVER
     if part == "review":
         return stages.REVIEW
+    if part == "optimize":
+        return stages.OPTIMIZE
     return stages.IMPL
 
 
@@ -307,7 +313,7 @@ def work_items():
                           "title": f"{s} のシナリオを書いて採取する",
                           "why": f"slice.json にシナリオがない（現行: {', '.join(meta.get('legacy_files', []))}）",
                           "todo": render_task_prompt("scenario", slice=s)})
-    # 1 シナリオの網羅: 3 変異（legacy）で説明のない生き残りが出た。実装より先に、シナリオを揃える
+    # 4 網羅: 3 変異（legacy）で説明のない生き残りが出た。実装より先に、シナリオを揃える
     for r in rows:
         st = r["state"]
         g = st["gate"]
@@ -343,7 +349,7 @@ def work_items():
                           "title": f"{r['slice']} の slice.json に mutate と tests を書く",
                           "why": "照合は通ったが、slice.json の mutate が空で、レビューができない",
                           "todo": render_task_prompt("meta", slice=r["slice"])})
-    # 5 レビューの指摘のうち直すもの（4 実装の再）。直したら実装が変わり、レビューがもう一度出る
+    # 6 レビューの指摘のうち直すもの（5 実装の再）。直したら実装が変わり、レビューがもう一度出る
     for r in rows:
         st = r["state"]
         if st["fixes"] and not r["failed"]:
@@ -352,7 +358,7 @@ def work_items():
                           "title": f"{r['slice']} のレビューの指摘を直す",
                           "why": f"レビューの直す指摘 {len(st['fixes'])} 件: " + "／".join(f.get("what", "")[:40] for f in st["fixes"][:3]),
                           "todo": render_task_prompt("review-fix", review_path=review_path)})
-    # 5 レビュー: 4 実装が ✓ になったら出す
+    # 6 レビュー: 5 実装が ✓ になったら出す
     for r in rows:
         st = r["state"]
         meta = load_slice(r["slice"])[0]
@@ -367,6 +373,20 @@ def work_items():
                           "why": "レビューがまだない" if not prev else "前のレビューから実装が変わった",
                           "todo": render_task_prompt("review", slice=r["slice"], since=since,
                                                      review_path=review_path, impl_hash=st["impl_hash"])})
+    # 7 最適化: 6 レビューが ✓ になったら出す（読むだけ。改善提案は docs/handoff/ に申し送りとして出す）
+    for r in rows:
+        st = r["state"]
+        meta = load_slice(r["slice"])[0]
+        if (meta.get("mutate") and st["stages"][stages.IMPL] == stages.DONE
+                and st["stages"][stages.REVIEW] == stages.DONE and "verify" not in st["sh"]
+                and st["stages"][stages.OPTIMIZE] != stages.DONE and not st["fixes"]):
+            prev = st["optimize"] or {}
+            opt_path = str(stages.optimize_path(r["slice"]).relative_to(ROOT))
+            items.append({"key": f"{r['slice']}/optimize", "slice": r["slice"], "kind": "optimize",
+                          "title": f"{r['slice']} のトークン効率を振り返る",
+                          "why": "トークン最適化の振り返りがまだない" if not prev else "前の振り返りから実装が変わった",
+                          "todo": render_task_prompt("optimize", slice=r["slice"],
+                                                     optimize_path=opt_path, impl_hash=st["impl_hash"])})
     # 取り込みで衝突して捨てられたコミットは、仕事がまだ残っていれば「付け直す」仕事にする。
     # 一から作り直すより、捨てられたコミットを主ツリーの先頭に cherry-pick して衝突を解くほうが安い。
     open_keys = {i["key"] for i in items}
@@ -444,7 +464,7 @@ LADDER = [("sonnet", "medium"), ("opus", "high"), ("fable", "xhigh")]
 # 仕事の種類ごとの最初の段。手順が決まっていて機械的なものは下から、legacy を読んで考えるものは中から。
 START_RUNG = {
     "decide-approved": 0,  # target_expected を締める、小さな変更
-    "cover": 1,            # legacy の変異の生き残りを殺すシナリオを足す。legacy を読んで入力を考える
+    "cover": 0,            # legacy の変異の生き残りを殺すシナリオを足す。行と差分が絞られているので sonnet から始める
     "review": 1,           # GUIDELINES に照らして読む（Opus）。読むだけ
     "review-fix": 1,       # レビューの指摘を直す
     "decide-rejected": 1,  # legacy の挙動を読んで実装し直す
@@ -456,6 +476,7 @@ START_RUNG = {
     "meta": 0,             # slice.json の mutate と tests を書くだけ
     "rules": 1,            # 規則の変更の影響を全スライスで洗い出す。読むだけで直さない
     "rules-conform": 1,    # 変わった規則にスライスを合わせる
+    "optimize": 0,         # トークン効率の振り返り。読むだけで提案を申し送りに出す
 }
 BUDGET_USD = {"sonnet": 3, "opus": 10, "fable": 20}  # 1試行の上限。超えたら失敗として次の段へ
 
@@ -591,15 +612,19 @@ def next_item(args):
     elif item["kind"] in ("review", "review-fix"):
         print(f"ファイル: {stages.review_path(item['slice']).relative_to(ROOT)}、docs/GUIDELINES.md、"
               + "、".join(f"target/{f}" for f in meta["mutate"]))
+    elif item["kind"] == "optimize":
+        print(f"ファイル: {stages.optimize_path(item['slice']).relative_to(ROOT)}、docs/handoff/TEMPLATE.md")
     else:
         print(f"ファイル: data/contracts/slices/{item['slice']}/、" + "、".join(f"target/{f}" for f in meta["mutate"] + meta["tests"]))
-    legacy = legacy_brief(item["slice"], meta) if item["kind"] not in ("rules", "review") else []
+    legacy = legacy_brief(item["slice"], meta) if item["kind"] not in ("rules", "review", "optimize") else []
     if legacy:
         print("\n".join(legacy))
     elif meta.get("legacy_files"):
         print(f"現行: legacy/application/ の " + "、".join(meta["legacy_files"]))
     if item["kind"] == "review":
         print(f"確かめる: scripts/migrate.sh lint {item['slice']}（機械の指摘）")
+    elif item["kind"] == "optimize":
+        print(f"確かめる: scripts/migrate.sh usage --slice {item['slice']} --sessions（このスライスのセッション集計）")
     elif item["kind"] == "cover":
         print(f"確かめる: scripts/migrate.sh check {item['slice']} --survivors（説明のない生き残り一覧を表示）、"
               f"scripts/migrate.sh golden {item['slice']}（シナリオ追加後の採取）")
@@ -709,6 +734,7 @@ def finish(args):
     - <slice>/cover: シナリオを足して golden を採取済み、または許可リストの追加で説明のない生き残りが0件であること
       （生き残りの流し直しは z-golden-mutate が行う）。scenario と同じく自分のスライスの照合の失敗は数えない（実装は次の仕事）
     - <slice>/review: 読むだけなので target を変えていないこと、review.json がいまの実装のものであること。検証は流さない
+    - <slice>/optimize: 読むだけなので target・scripts・GUIDELINES・スキルを変えないこと、optimize.json がいまの実装のものであること。検証は流さない
     - <slice>/scenario: 実装を禁じているので、採取すると自分のスライスの照合は必ず落ちる。そのため自分のスライスの
       照合の失敗（と全スライスの照合の自分のスライスの分）は数えず、PHPUnit とほかのスライスを壊していないことだけを見る
       （問い 2026-12-19-シナリオの仕事のfinishが通らない の答え A）
@@ -723,6 +749,7 @@ def finish(args):
     # シナリオを書いたあとは work_items から消えるので、種類は key から見る
     scenario_item = slc != SHARED and key == f"{slc}/scenario"
     review_item = key == f"{slc}/review"
+    optimize_item = key == f"{slc}/optimize"
     cover_item = key == f"{slc}/cover"
     # 未実装のスライスは照合が通りようがないので、自分のスライスの照合の失敗は数えない（POL-003）
     unimplemented = slc != SHARED and not load_slice(slc)[0].get("mutate")
@@ -752,6 +779,29 @@ def finish(args):
         if bad:
             sys.exit("FINISH: review.json の形が合わないのでコミットしない（" + "。".join(bad[:5]) + "）。印は残す")
         print(f"FINISH: レビュー {len(rv.get('findings', []))} 件（直す {len(stages.open_fixes(rv))} 件）")
+    elif optimize_item:
+        meta = load_slice(slc)[0]
+        ro_paths = ("target", "scripts", "docs/GUIDELINES.md", ".claude/skills")
+        touched = (git("diff", "--name-only", "HEAD", "--", *ro_paths).stdout.strip()
+                   or git("ls-files", "--others", "--exclude-standard", "--", *ro_paths).stdout.strip())
+        if touched:
+            sys.exit(f"FINISH: 最適化は読むだけ。提案は docs/handoff/ に書く（{touched.splitlines()[0]} などを直接変えている）。"
+                     "変更を戻してから finish する。印は残す")
+        opt = stages.optimize(slc)
+        bad = []
+        if not opt:
+            bad.append(f"{stages.optimize_path(slc).relative_to(ROOT)} がない")
+        else:
+            if opt.get("impl_hash") != stages.impl_hash(slc, meta):
+                bad.append(f"impl_hash がいまの実装（{stages.impl_hash(slc, meta)}）と違う")
+            if not isinstance(opt.get("proposals", []), list):
+                bad.append("proposals が配列ではない")
+            for n, p in enumerate(opt.get("proposals", []) if isinstance(opt.get("proposals", []), list) else []):
+                if not isinstance(p, dict) or not p.get("what") or not p.get("handoff"):
+                    bad.append(f"proposals[{n}] に what と handoff が必要")
+        if bad:
+            sys.exit("FINISH: optimize.json の形が合わないのでコミットしない（" + "。".join(bad[:5]) + "）。印は残す")
+        print(f"FINISH: 最適化 提案 {len(opt.get('proposals', []))} 件")
     else:
         r, status = verify(slc)
         print(r.stdout.strip())
@@ -814,14 +864,21 @@ def finish(args):
     if slc == SHARED:
         paths = ["data/contracts/slices", "target", HANDOFF_REL]
     if "/answer-" in key:
-        # 答えはガイドラインへの追記や、採取・変異のスクリプトの直しを伴うことがある。答えの仕事の変更は一緒にコミットする
-        paths += ["docs/GUIDELINES.md", "scripts"]
+        # 答えはガイドラインへの追記や、採取・変異のスクリプト、スキル・文書の直しを伴うことがある。答えの仕事の変更は一緒にコミットする
+        paths += ["docs/GUIDELINES.md", "scripts", ".claude/skills", "docs/SCRIPTS.md", "docs/design"]
     if review_item:
         rv = stages.review(slc)
         rv["commit"] = git("rev-parse", "HEAD").stdout.strip()  # 読んだ版。次のレビューが差分を読む起点
         rv.setdefault("reviewed_at", datetime.now().strftime("%Y-%m-%d"))
         write_json(stages.review_path(slc), rv)
         paths = [str(stages.review_path(slc).relative_to(ROOT)), HANDOFF_REL]
+    elif optimize_item:
+        opt = stages.optimize(slc)
+        opt["commit"] = git("rev-parse", "HEAD").stdout.strip()
+        opt.setdefault("analyzed_at", datetime.now().strftime("%Y-%m-%d"))
+        opt.setdefault("proposals", [])
+        write_json(stages.optimize_path(slc), opt)
+        paths = [str(stages.optimize_path(slc).relative_to(ROOT)), HANDOFF_REL]
     if slc != SHARED and not rules.slice_meta(slc).get("rules_version"):
         rules.stamp([slc])  # 初めての finish: いまの規則で作ったスライスとして印を付ける
     with integrate_lock():  # 主ツリーで流したとき、z-drive の取り込みと index を取り合わない
@@ -833,7 +890,7 @@ def finish(args):
         print("FINISH: 変更なし（コミットしない）")
     else:
         sha = git("rev-parse", "HEAD").stdout.strip()
-        if not review_item:
+        if not review_item and not optimize_item:
             write_json(baseline_path(sha), {"failures": sorted(now_all), "at": time.time()})
         print(f"FINISH: コミットした {sha[:7]}")
     m = re.search(r"/rescue-([0-9a-f]{7,})$", key)
@@ -878,7 +935,12 @@ def pending(args):
         print(f"  確かめる: scripts/migrate.sh replay {s} {d.get('scenario')}")
     info = {q["name"]: q for q in inbox_questions()}
     for q in questions:
-        print(f"\n[問い] {HANDOFF_REL}/{q}")
+        tag = "提案" if info[q]["kind"].startswith("提案") else "問い"
+        print(f"\n[{tag}] {HANDOFF_REL}/{q}")
+        if info[q]["target"]:
+            print(f"  変更先: {info[q]['target']}")
+        if info[q]["effect"]:
+            print(f"  期待効果: {info[q]['effect']}")
         if info[q]["reason"]:
             print(f"  AI が決められなかった理由: {info[q]['reason']}")
         if info[q]["plan"] and not info[q]["plan"].startswith("なし"):
@@ -921,7 +983,7 @@ def display_width(text: str) -> int:
 def next_steps(rows=None) -> dict:
     """スライス → 次に流すもの（board の「次」の列。z-drive が飛ばした理由にも使う）:
     z-drive（AI の仕事がある）、z-golden-mutate（3 変異の待ち）、/z-decide（答え待ち。中断はバグの問い）、
-    人間の番（AI が上の段まで試して通せなかった）、完了（5工程すべて ✓）。"""
+    人間の番（AI が上の段まで試して通せなかった）、完了（7工程すべて ✓）。"""
     rows = rows if rows is not None else collect()[2]
     items = work_items()
     runnable = {i["slice"] for i in items if run_spec(i, attempts(i["key"]) + 1)}
@@ -953,7 +1015,7 @@ def next_steps(rows=None) -> dict:
 
 
 def board(args, rows=None):
-    """スライスごとの5工程の状態（✓ 済、再 再実行が必要、実行中、空欄 未着手）と、右端に次に流すもの（next_steps）。
+    """スライスごとの7工程の状態（✓ 済、再 再実行が必要、実行中、空欄 未着手）と、右端に次に流すもの（next_steps）。
     既定は端末で揃えて見る形、--tsv は Excel に貼れる形。status もこの表を出す（rows を渡す）。"""
     if rows is None:
         rows = collect()[2]

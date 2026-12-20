@@ -1,21 +1,24 @@
-"""スライスの5工程の状態（board、status、next、refresh が読む）。推論は使わない。保存せず毎回導く。
+"""スライスの7工程の状態（board、status、next、refresh が読む）。推論は使わない。保存せず毎回導く。
 
-  1 シナリオ    AI   slice.json の scenarios。規則の変更で影響あり（rules_impact）、または 3 変異に説明のない
-                     生き残りがあれば再（シナリオを足して殺す）
+  1 シナリオ    AI   slice.json の scenarios。規則の変更で影響あり（rules_impact）なら再
   2 採取        sh   golden.json。シナリオが変わった（scenarios_hash がずれた）なら再
-  3 変異        sh   legacy の変異（scripts/legacy_mutate.py）。golden のシナリオが現行を網羅しているか。
+  3 変異        sh   legacy の変異（scripts/legacy_mutate.py + boundary_probe.py）。golden のシナリオが現行を網羅しているか。
                      結果がない、legacy の範囲が変わった（full）、シナリオが変わった（recheck）なら再
-  4 実装        AI   照合と PHPUnit（var/reports/<slice>/summary.json）。落ちた、判断や答えが出た、
-                     レビューに直す指摘が残っているなら再。2 と 3 が ✓ で、説明のない生き残りがなくなるまで
-                     実装の仕事は出さない（upstream_ready。穴は 1 シナリオの cover で先に埋める）
-  5 レビュー    AI   data/contracts/slices/<slice>/review.json。実装が変わったなら再
+  4 網羅        AI   3 変異で説明のない生き残りがあれば再（<slice>/cover でシナリオ追加か allow 登録）。0 件なら ✓
+  5 実装        AI   照合と PHPUnit（var/reports/<slice>/summary.json）。落ちた、判断や答えが出た、
+                     レビューに直す指摘が残っているなら再。2 採取・3 変異・4 網羅が ✓ になるまで
+                     実装の仕事は出さない（upstream_ready）
+  6 レビュー    AI   data/contracts/slices/<slice>/review.json。実装が変わったなら再
+  7 最適化      AI   data/contracts/slices/<slice>/optimize.json。6 レビューが ✓ のあとでセッション群のトークン効率を
+                     振り返り、改善提案を docs/handoff/ に出す（読むだけ）。実装が変わったなら再
 
 状態は ✓（済）、再（再実行が必要）、空（未着手）、-（持たない）。
 
 結果の置き場:
   3     $GIT_COMMON_DIR/ai-workflow/stages/<slice>/legacy-mutation.json（作業ツリーをまたいで共有）
   lint  $GIT_COMMON_DIR/ai-workflow/stages/<slice>/lint.json（機械のレビュー。scripts/lint.py）
-  5     data/contracts/slices/<slice>/review.json（AI が書いてコミットする）
+  6     data/contracts/slices/<slice>/review.json（AI が書いてコミットする）
+  7     data/contracts/slices/<slice>/optimize.json（AI が書いてコミットする）
 """
 
 import hashlib
@@ -23,22 +26,22 @@ import hashlib
 import mutation_gate
 from ea import REPORTS_DIR, ROOT, SHARED, SLICES_DIR, input_hash, load_json, load_slice, scenarios_hash, shared_state_dir
 
-STAGES = ["1 シナリオ", "2 採取", "3 変異", "4 実装", "5 レビュー"]
-SCENARIO, CAPTURE, MUTATE, IMPL, REVIEW = range(5)
+STAGES = ["1 シナリオ", "2 採取", "3 変異", "4 網羅", "5 実装", "6 レビュー", "7 最適化"]
+SCENARIO, CAPTURE, MUTATE, COVER, IMPL, REVIEW, OPTIMIZE = range(7)
 DONE, REDO, TODO, NA = "✓", "再", "", "-"
 
 
-# 前工程（2 採取、3 変異、生き残りの網羅）が終わるまで出さない仕事の種類（migrate.py の work_items）。
-# 1 シナリオ（scenario、cover）、規則、問いの答え、付け直し、_shared の仕事は止めない。
-IMPL_KINDS = {"fail", "decide-approved", "decide-rejected", "review", "review-fix", "meta"}
+# 前工程（2 採取、3 変異、4 網羅）が終わるまで出さない仕事の種類（migrate.py の work_items）。
+# 1 シナリオ（scenario）、4 網羅（cover）、規則、問いの答え、付け直し、_shared の仕事は止めない。
+IMPL_KINDS = {"fail", "decide-approved", "decide-rejected", "review", "review-fix", "meta", "optimize"}
 
 
 def upstream_ready(st: dict) -> bool:
-    """実装に入ってよいか: 2 採取と 3 変異が ✓ で、説明のない生き残りがない。_shared は常に真。"""
+    """実装に入ってよいか: 2 採取、3 変異、4 網羅が ✓。_shared は常に真。"""
     if st["slice"] == SHARED:
         return True
     s = st["stages"]
-    return s[CAPTURE] == DONE and s[MUTATE] == DONE and bool(st["gate"]) and st["gate"]["ok"]
+    return s[CAPTURE] == DONE and s[MUTATE] == DONE and s[COVER] == DONE
 
 
 def impl_hash(slice_id: str, meta=None) -> str:
@@ -72,6 +75,14 @@ def review(slice_id: str):
     return load_json(review_path(slice_id))
 
 
+def optimize_path(slice_id: str):
+    return SLICES_DIR / slice_id / "optimize.json"
+
+
+def optimize(slice_id: str):
+    return load_json(optimize_path(slice_id))
+
+
 def open_fixes(rv) -> list:
     """レビューの指摘のうち、直すことになっていて、まだ直していないもの。"""
     return [f for f in (rv or {}).get("findings", []) if f.get("action") == "fix" and f.get("status", "open") == "open"]
@@ -87,18 +98,18 @@ def fast_failed(summ) -> bool:
 
 
 def slice_state(slice_id: str, redo_impl_reasons=()) -> dict:
-    """1スライスの工程の状態。redo_impl_reasons は呼び手（migrate.py）が知っている「4 実装」を再にする理由
+    """1スライスの工程の状態。redo_impl_reasons は呼び手（migrate.py）が知っている「5 実装」を再にする理由
     （反映していない判断、答えの出た問い）。戻り値:
-      stages: 5つの状態、why: 工程ごとの理由（next と board が使う）、
+      stages: 7つの状態、why: 工程ごとの理由（next と board が使う）、
       sh: いま流せる sh の工程（"golden"、"recheck"、"verify"、"lint"、"mutate"）、ほか結果の要約"""
     meta, golden, _ = load_slice(slice_id)
     shared = slice_id == SHARED
     ih, imp = input_hash(slice_id, meta), impl_hash(slice_id, meta)
-    st, why, sh = [TODO] * 5, [""] * 5, []
+    st, why, sh = [TODO] * 7, [""] * 7, []
     rec, gate = None, None
 
     if shared:
-        st[SCENARIO] = st[CAPTURE] = st[MUTATE] = NA
+        st[SCENARIO] = st[CAPTURE] = st[MUTATE] = st[COVER] = NA
     else:
         # 2 採取
         cur = scenarios_hash(meta["scenarios"]) if meta["scenarios"] else None
@@ -120,15 +131,18 @@ def slice_state(slice_id: str, redo_impl_reasons=()) -> dict:
             sh.append("mutate")
         # 1 シナリオ
         if meta["scenarios"]:
-            reasons = []
             if meta.get("rules_impact"):
-                reasons.append("規則の変更で影響あり（rules_impact）")
-            if gate and not gate["ok"]:
-                reasons.append(f"説明のない生き残り {gate['unexplained']} 件")
-            st[SCENARIO] = REDO if reasons else DONE
-            why[SCENARIO] = "、".join(reasons)
+                st[SCENARIO], why[SCENARIO] = REDO, "規則の変更で影響あり（rules_impact）"
+            else:
+                st[SCENARIO] = DONE
+        # 4 網羅（3 変異の説明のない生き残りを、シナリオ追加か allow で 0 件にする）
+        if gate is not None:
+            if gate["ok"]:
+                st[COVER] = DONE
+            else:
+                st[COVER], why[COVER] = REDO, f"説明のない生き残り {gate['unexplained']} 件"
 
-    # 4 実装
+    # 5 実装
     summ = summary(slice_id)
     rv = review(slice_id)
     fixes = open_fixes(rv) if rv and rv.get("impl_hash") == imp else []
@@ -148,16 +162,23 @@ def slice_state(slice_id: str, redo_impl_reasons=()) -> dict:
             sh.append("verify")
     why[IMPL] = "、".join(reasons)
 
-    # lint（機械のレビュー。5 の材料）
+    # lint（機械のレビュー。6 の材料）
     lint = lint_record(slice_id)
     if meta.get("mutate") and (not lint or lint.get("impl_hash") != imp):
         sh.append("lint")
 
-    # 5 レビュー
+    # 6 レビュー
     if rv:
         st[REVIEW] = DONE if rv.get("impl_hash") == imp else REDO
         if st[REVIEW] == REDO:
             why[REVIEW] = "実装が変わった"
 
+    # 7 最適化
+    opt = optimize(slice_id)
+    if opt:
+        st[OPTIMIZE] = DONE if opt.get("impl_hash") == imp else REDO
+        if st[OPTIMIZE] == REDO:
+            why[OPTIMIZE] = "実装が変わった"
+
     return {"slice": slice_id, "stages": st, "why": why, "sh": sh, "input_hash": ih, "impl_hash": imp,
-            "summary": summ, "mutation": rec, "gate": gate, "review": rv, "fixes": fixes, "lint": lint}
+            "summary": summ, "mutation": rec, "gate": gate, "review": rv, "optimize": opt, "fixes": fixes, "lint": lint}

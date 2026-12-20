@@ -37,6 +37,12 @@ def reason_of(text: str) -> str:
 
 def lint_text(text: str) -> list:
     problems = []
+    if field(text, "種類").startswith("提案"):
+        if not field(text, "変更先"):
+            problems.append("「- 変更先:」がない（scripts/、.claude/skills/、docs/GUIDELINES.md など）")
+        if not field(text, "期待効果"):
+            problems.append("「- 期待効果:」がない（減らせるトークン、往復回数、試行回数など）")
+        return problems
     r = field(text, "決められなかった理由")
     kind = reason_of(text)
     if not r:

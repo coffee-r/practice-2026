@@ -1,11 +1,11 @@
 ---
 name: migrate-item
-description: 移行の AI の仕事を1件だけ進める（シナリオ、網羅、実装、判断の反映、レビュー）。scripts/migrate.sh next で取り、finish で終える。/migrate-item と打たれたとき、または z-drive から起こされたときに使う。
+description: 移行の AI の仕事を1件だけ進める（シナリオ、網羅、実装、判断の反映、レビュー、最適化）。scripts/migrate.sh next で取り、finish で終える。/migrate-item と打たれたとき、または z-drive から起こされたときに使う。
 ---
 
 # /migrate-item: 1件を進める
 
-人間は見ていない。質問で止まらず、1件だけ処理して終わる。AI の工程は 1 シナリオ（網羅を含む）、4 実装、5 レビュー（2 採取と 3 変異は sh）。
+人間は見ていない。質問で止まらず、1件だけ処理して終わる。AI の工程は 1 シナリオ、4 網羅、5 実装、6 レビュー、7 最適化（2 採取と 3 変異は sh）。
 セッションで流すのは数秒〜1分程度の `check`、`check --survivors`（一覧表示のみ）、`lint`、`golden` だけ。`check --recheck` と `check --full` は流さない（`z-golden-mutate` に任せる）。
 
 ## 手順
@@ -32,6 +32,7 @@ description: 移行の AI の仕事を1件だけ進める（シナリオ、網�
 - `answer.md`: 確認事項（handoff）への回答の反映
 - `meta.md`: `slice.json` の `mutate` と `tests` の記入
 - `review.md` / `review-fix.md`: コードレビューと指摘の修正
+- `optimize.md`: セッション群のトークン効率の振り返りと改善提案の申し送り作成
 - `rescue.md`: 取り込みで衝突したコミットの付け直し
 - `rules.md` / `rules-conform.md`: ルール変更の影響洗い出しと反映
 

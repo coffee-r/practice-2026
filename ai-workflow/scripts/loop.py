@@ -27,7 +27,7 @@ drive の仕組み（docs/design/REDESIGN.md の「人間の入口を3つにす�
   「前回の続き」として渡す。1日を超えた WIP は捨てる。
 - 状態の置き場: $GIT_COMMON_DIR/ai-workflow/（drive.json、drive.lock、loop/、attempts/、claims/）。
   ログは主ツリーの var/drive/（セッションごとのログは var/drive/sessions/）。各行の頭に [w1] [impl] のように
-  worker と工程が付く（drive / refresh / shared / rules / scenario / impl / review / wait。phase_of）。
+  worker と工程が付く（drive / refresh / shared / rules / scenario / cover / impl / review / optimize / wait。phase_of）。
 
 環境変数:
   EA_ITEM_TIMEOUT   1件の上限（秒、既定 1800）。超えたらセッションを止め、WIP にする
@@ -87,15 +87,19 @@ def item_kind(key: str) -> str:
 
 
 def phase_of(key: str) -> str:
-    """仕事がどの工程のものか（drive のログの行頭に出す）。工程は docs/SCRIPTS.md の「スライスの5工程」。
-    判断と答えの反映、レビューの指摘の直し、付け直し、規則に合わせる仕事は 4 実装に数える。"""
+    """仕事がどの工程のものか（drive のログの行頭に出す）。工程は docs/SCRIPTS.md の「スライスの7工程」。
+    判断と答えの反映、レビューの指摘の直し、付け直し、規則に合わせる仕事は 5 実装に数える。"""
     slc, kind = key.split("/", 1)[0], item_kind(key)
     if slc == SHARED:
         return "rules" if kind == "rules" else "shared"
-    if kind in ("scenario", "cover"):
+    if kind == "scenario":
         return "scenario"
+    if kind == "cover":
+        return "cover"
     if kind == "review":
         return "review"
+    if kind == "optimize":
+        return "optimize"
     return "impl"
 
 

@@ -12,7 +12,7 @@ description: 移行の判断待ち（申し送りの問い、現行と変える�
 1. `scripts/migrate.sh pending` を流す。「最近反映した判断」があれば最初に1行で伝える。0件ならそう伝えて終わる。
 2. 1件ずつ、5行以内で出す:
    - 差分: 現行（1行）、変えると（1行）、推奨（a か b と理由1行）、答え方（a 採用 / b 却下 / 質問）
-   - 問い（`[問い] docs/handoff/...`）: `---` より上を見せる
+   - 問い・提案（`[問い] docs/handoff/...`、`[提案] docs/handoff/...`）: `---` より上を見せる
    同じ `rule` から出た差分はまとめて1回で聞く（「この規則で N 件の出力が変わる。まとめて採用しますか」）。
 3. 質問には答える。使ってよいもの: `scripts/migrate.sh replay <slice> <scenario>`（両方の DB を初期化するので先に一言伝える）、`legacy/`、`target/`、`data/contracts/slices/<slice>/`、`docs/GUIDELINES.md`。
 4. 記録する（人間の補足はそのまま短く）:

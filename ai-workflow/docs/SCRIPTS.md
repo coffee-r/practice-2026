@@ -16,7 +16,7 @@ clone した直後に一度だけ行う。以降は `z-` のコマンドが必�
 
 | やりたいこと | コマンド | 補足 |
 |---|---|---|
-| 進捗を確認する | `./z-status`（Excel に貼るなら `--tsv \| pbcopy`） | 5 工程の状況（`✓` 完了、`再` やり直し、空欄 未着手）と「次」の列、実行中タスク・判断待ち件数を表示 |
+| 進捗を確認する | `./z-status`（Excel に貼るなら `--tsv \| pbcopy`） | 7 工程の状況（`✓` 完了、`再` やり直し、空欄 未着手）と「次」の列、実行中タスク・判断待ち件数を表示 |
 | AI に作業を進める | `./z-drive --slices=<a,b,...> --timeout=<3h> [--provider=claude\|gemini] [--prompt=<文>] [--prompt-file=<ファイル>] [--background]`（停止は `--stop`） | 引数なしで使い方を表示。`--provider` のデフォルトは `claude`（`gemini` は Antigravity の `agy` CLI）。`--prompt` / `--prompt-file` で各セッション末尾に追加指示を渡せる |
 | ミューテーションテストを実行する | `./z-golden-mutate --run \| [--recreate] [--slices=...] [--until HH:MM] [--background]` | 引数なしで使い方を表示 |
 | 判断待ちに回答する | Claude Code で `/z-decide` | 確認事項（handoff）と仕様差分の提案を 1 件ずつ確認・回答 |
@@ -31,7 +31,7 @@ clone した直後に一度だけ行う。以降は `z-` のコマンドが必�
 | 帰宅前 | 人間 | `./z-drive --slices=... --timeout=10h --background` と `./z-golden-mutate --until 07:00 --background` をバックグラウンドで起動（同時実行してよい） |
 | 夜間 | AI / スクリプト | `z-drive` がトークンの続く限り移行を進め、`z-golden-mutate` がゴールデン取得済みのスライスに対して legacy のミューテーションテストを実行 |
 
-工程 3 のミューテーションテスト（legacy 対象）は `z-drive` と並行して動かせる。ただし実装（工程 4）は工程 3 が終わるまで始まらないので、ゴールデン取得が済んだスライスは早めに流す。未検出のミュータントが出たスライスは、`z-drive` の AI（`<slice>/cover`）がシナリオを追加してカバーし、そのあとで実装に進む。
+工程 3 のミューテーションテスト（legacy 対象）は `z-drive` と並行して動かせる。ただし実装（工程 5）は工程 3・4 が終わるまで始まらないので、ゴールデン取得が済んだスライスは早めに流す。未検出のミュータントが出たスライスは、工程 4（網羅、`z-drive` の `<slice>/cover`）がシナリオを追加してカバーし、そのあとで実装に進む。
 
 ## z-drive と z-golden-mutate の補足
 
@@ -39,26 +39,28 @@ clone した直後に一度だけ行う。以降は `z-` のコマンドが必�
 - `z-drive --slices` に legacy のコントローラーのファイル名を渡すと、どのスライスにもないコントローラーはその場でスライスとして登録される。一部のアクションだけがすでにスライスになっているコントローラー（例: `Booking.php` の空き時間だけ S15）は、残りのアクションを `legacy_entries`（`["Booking::index", "Booking::register"]` の形）にしたスライスが登録される。スライスの入口を手で変えたいときも `slice.json` の `legacy_entries` を書き換える（なければ `legacy_files` と `endpoints` から決まる。`scripts/migrate.sh where <slice>` で確かめられる）。
 - `z-drive` はメインの作業ディレクトリに未コミットの変更（未追跡ファイルを除く）があると開始しない。別ターミナルから複数本を同時実行できる（空いている worktree `var/worktrees/w1..w8`・スロット 1..8 を自動確保し、他が実行中のスライスはスキップする）。1 タスク完了ごとにメインブランチへ取り込む。停止は `--stop`（全件）または `--stop=w2` / `--stop=<pid>`。
 - `z-drive` は共通の仕事（`_shared`）を開始時だけでなく 1 タスクごとに確認し、スライスの仕事より先に片付ける。途中で規則が変わったり全体への問いに答えたりしても、次のタスクの前に拾う。並列のときは、ほかの `z-drive` が規則・回答・失敗の `_shared` を処理しているあいだ待つ（レビューなどは待たない）。
-- `z-drive` のログ: `var/drive/drive.log`（`--background` 時）、セッションごとのログは `var/drive/sessions/`。各行の頭に `[w1] [impl]` のようにスロットと工程が付く（`drive` 全体、`refresh` sh の工程、`shared` / `rules` 共通の仕事、`scenario`、`impl`、`review`、`wait` ほかの z-drive 待ち）。環境変数: `EA_ITEM_TIMEOUT`（1 タスクの上限秒数、デフォルト 1800 秒）、`CLAUDE_SETTINGS`（`z-drive` 専用の設定）、`CLAUDE_ARGS`、`AGY_BIN` / `AGY_SETTINGS` / `AGY_ARGS`（`--provider=gemini` のとき）。
+- `z-drive` のログ: `var/drive/drive.log`（`--background` 時）、セッションごとのログは `var/drive/sessions/`。各行の頭に `[w1] [impl]` のようにスロットと工程が付く（`drive` 全体、`refresh` sh の工程、`shared` / `rules` 共通の仕事、`scenario`、`cover`、`impl`、`review`、`optimize`、`wait` ほかの z-drive 待ち）。環境変数: `EA_ITEM_TIMEOUT`（1 タスクの上限秒数、デフォルト 1800 秒）、`CLAUDE_SETTINGS`（`z-drive` 専用の設定）、`CLAUDE_ARGS`、`AGY_BIN` / `AGY_SETTINGS` / `AGY_ARGS`（`--provider=gemini` のとき）。
 - `z-golden-mutate` はミューテーションテスト専用の legacy コンテナ（ゴールデン取得用とは別の Compose プロジェクト。OPcache 無効）で動くため、`z-drive` と同時に実行できる。
 - `z-golden-mutate` も `z-drive` と同じく、別ターミナルから複数本を同時実行できる（空いているスロット w1..w8 を自動確保し、他が実行中のスライスと、開始後に他が終えたスライスはスキップする）。スロット N の legacy は全体実行用 `18085+10(N-1)`、再実行用 `18086+10(N-1)` で、DB もスロットごとに別。止めるのは `z-status` に出る pid。
 - `z-golden-mutate` のログは `var/drive/mutate.log`（行頭に `[w2]` のようにスロット番号が付く）、スライスごとの結果は `var/reports/refresh/<日付>/`。`EA_NOTIFY_CMD` に結果の 1 行サマリーを渡せる。
 - cron に登録するときは先頭で `PATH`（`claude` と `docker` のあるディレクトリ）を指定する。登録作業は人間が行う。
 
-## スライスの 5 工程
+## スライスの 7 工程
 
 | 順 | 工程 | 担当 | 完了条件 | やり直しになるとき |
 |---|---|---|---|---|
-| 1 | シナリオ | AI | `slice.json` の `scenarios` が揃っている（工程 3 で理由のない未検出が 0 件） | ルール変更の影響がある（`rules_impact`）、工程 3 で理由のない未検出が出た |
+| 1 | シナリオ | AI | `slice.json` の `scenarios` が揃っている | ルール変更の影響がある（`rules_impact`） |
 | 2 | ゴールデン取得 | スクリプト（`z-drive` 内で数秒） | `golden.json` が最新 | シナリオが変わった |
 | 3 | ミューテーション | スクリプト（`z-golden-mutate`、legacy 対象） | 現在のシナリオと現行コードに対する実行結果が最新 | シナリオが変わった（未検出分の再実行）、legacy の対象範囲が変わった |
-| 4 | 実装 | AI | ゴールデンテストと PHPUnit が通る | テストが落ちた、人間の判断や回答が出た、レビューで修正指摘がある |
-| 5 | レビュー | AI（Opus、読み取り専用） | `review.json` が現在の実装に対するもの | 実装が変わった |
+| 4 | 網羅 | AI（Sonnet から開始） | 工程 3 で理由のない未検出が 0 件 | 工程 3 で理由のない未検出が出た（`<slice>/cover` でシナリオ追加か `allow` 登録） |
+| 5 | 実装 | AI | ゴールデンテストと PHPUnit が通る | テストが落ちた、人間の判断や回答が出た、レビューで修正指摘がある |
+| 6 | レビュー | AI（Opus、読み取り専用） | `review.json` が現在の実装に対するもの | 実装が変わった |
+| 7 | 最適化 | AI（Sonnet、読み取り専用） | `optimize.json` が現在の実装に対するもの（改善案は `docs/handoff/` に提案として出す） | 実装が変わった |
 
-- 工程 4（実装）のタスク（実装、判断の反映、レビュー、レビュー指摘の修正）は、工程 2 と 3 が `✓` で理由のない未検出が 0 件になるまで出ない（`stages.upstream_ready`）。工程 5（レビュー）は工程 4 が `✓` になるとタスクが出る。
+- 工程 5（実装）のタスク（実装、判断の反映、レビュー、レビュー指摘の修正、最適化）は、工程 2・3・4 が `✓` になるまで出ない（`stages.upstream_ready`）。工程 6（レビュー）は工程 5 が `✓` になるとタスクが出る。工程 7（最適化）は工程 6 が `✓` になるとタスクが出て、提案があれば申し送りとして `/z-decide` に回り、採用されたものだけを次の `z-drive` が反映する。
 - 前工程が終わっていないスライスは `z-status` の「次」が `z-golden-mutate` になる。
-- 工程 4 の照合は、strict のシナリオを「一致 / 不一致」に分ける。現行と変える違い（500 を 4xx で弾く、エラー本文の形、CSRF の 419 なども）は divergences.json に書き、シナリオを diverged にする。
-- 工程 3 では変異のあとに、スクリプト（`scripts/boundary_probe.py`）が生き残りの行の定数（`LessThan` の `15` など）のまわりで既存シナリオの数値と日付をずらし、元のソースと変異体で応答が変わる入力を探す。見つけた入力は legacy で golden を取って `probe_` で始まるシナリオとして足し、生き残りだけを流し直す。残ったものだけが AI のシナリオの仕事（工程 1）になり、それでも殺せないものだけを `allow` で許可する（`--tried` で何を試したかが必須。finish は tried のない新しい許可を通さない）。`probe_` のシナリオが target で落ちたら移植の取りこぼし。環境変数: `EA_PROBE=0`（止める）、`EA_PROBE_SECONDS`（変異体を試す上限秒数、デフォルト 600。まだ試していない生き残りから順に試す）、`EA_PROBE_MAX_VARIANTS`（試す入力の数、デフォルト 120）、`EA_PROBE_MAX_ADD`（1 回に足すシナリオの数、デフォルト 20）。
+- 工程 5 の照合は、strict のシナリオを「一致 / 不一致」に分ける。現行と変える違い（500 を 4xx で弾く、エラー本文の形、CSRF の 419 なども）は divergences.json に書き、シナリオを diverged にする。
+- 工程 3 では変異のあとに、スクリプト（`scripts/boundary_probe.py`）が生き残りの行の定数（`LessThan` の `15` など）のまわりで既存シナリオの数値と日付をずらし、元のソースと変異体で応答が変わる入力を探す。見つけた入力は legacy で golden を取って `probe_` で始まるシナリオとして足し、生き残りだけを流し直す。残ったものだけが工程 4（網羅、`<slice>/cover`）の仕事になり、それでも殺せないものだけを `allow` で許可する（`--tried` で何を試したかが必須。finish は tried のない新しい許可を通さない）。`probe_` のシナリオが target で落ちたら移植の取りこぼし。環境変数: `EA_PROBE=0`（止める）、`EA_PROBE_SECONDS`（変異体を試す上限秒数、デフォルト 600。まだ試していない生き残りから順に試す）、`EA_PROBE_MAX_VARIANTS`（試す入力の数、デフォルト 120）、`EA_PROBE_MAX_ADD`（1 回に足すシナリオの数、デフォルト 20）。
 - 工程 3（ミューテーション）と `lint` の結果は `$(git rev-parse --git-common-dir)/ai-workflow/stages/<slice>/` に保存される（worktree 間で共有し、git には含めない）。
 
 ## AI や運用で使うコマンド
@@ -76,7 +78,7 @@ clone した直後に一度だけ行う。以降は `z-` のコマンドが必�
 | ルール間の矛盾を探す | `/audit-rules` | |
 | 現行コードの関数を探す | `scripts/migrate.sh where <slice>\|<名前>` | インデックスは `scan-legacy` で再生成 |
 | 次のタスクを確認するだけ | `scripts/migrate.sh next --peek [--slice <s>]` | |
-| トークン使用量を見る | `scripts/migrate.sh usage [--days N] [--sessions]` | |
+| トークン使用量を見る | `scripts/migrate.sh usage [--days N] [--slice <slice>] [--sessions]` | |
 | スロット・DB の操作 | `scripts/migrate.sh slot up\|down\|info`、`bootstrap [legacy\|target\|both]` | |
 
 ## 注意点

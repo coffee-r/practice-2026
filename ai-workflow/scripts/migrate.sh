@@ -8,7 +8,7 @@ S="$ROOT_DIR/scripts"
 help_human() {
   cat <<'EOF'
 人間の入口はルートの z- で始まる3つと、スキル /z-decide だけ（ほかは対話で AI に頼む）:
-  ./z-status [--tsv]       進捗の表（5工程と、次に流すもの）
+  ./z-status [--tsv]       進捗の表（7工程と、次に流すもの）
   ./z-drive --slices=<legacy のコントローラー,...> --timeout=<3h> [--provider=claude|gemini] [--background] | --stop
                                             AI の作業を、指定したスライスの順に直列で進める
   ./z-golden-mutate --run | [--recreate] [--slices=...] [--until HH:MM] [--background]
@@ -30,7 +30,7 @@ AI が使う:
                             既定は照合と PHPUnit（数秒）。--survivors は保存済みの legacy の変異から説明のない生き残り
                             一覧を表示するだけ（流し直さない）。--recheck は採取して生き残りだけを流し直す（ふだんは
                             z-golden-mutate）。--full は legacy の変異の全体（長い。ふだんは z-golden-mutate）
-  lint <slice>|_shared|--all  機械のレビュー（PHPStan + Larastan、grep）。5 レビューの前段。数秒
+  lint <slice>|_shared|--all  機械のレビュー（PHPStan + Larastan、grep）。6 レビューの前段。数秒
   finish <item> [--peek]    検証して通ればコミットし、印を外す（照合と PHPUnit: 自分のスライス、共通のコードを変えたら
                             _shared、全スライスのゴールデン照合。変異は流さない）。--peek は検証だけ
   where <slice>|<名前>      現行（legacy）の関数の場所（ファイル:開始行-終了行）、呼ぶもの、呼ばれるもの。
@@ -50,7 +50,7 @@ AI が使う:
   decide --policy <文>      方針を記録する（docs/GUIDELINES.md の「個別の方針」）
   integrate                 z-drive のコミット（loop/w1）を主ツリーのブランチへ取り込む。衝突したら捨てる
   release <item>            印を外す（z-drive の後片付け）
-  usage [--days N] [--sessions]  1件ごとのトークンと読み込みをトランスクリプトから集計する
+  usage [--days N] [--slice <slice>] [--sessions]  1件ごとのトークンと読み込みをトランスクリプトから集計する
   rules version|diff|stale|stamp|ledger  規則の版と変わったあとに確かめていないスライス。ledger は人間の判断の一覧
   slot up|down|info         作業ツリーのスロット
   bootstrap [legacy|target|both]、prepare-test-db、scan-legacy（現行の地図 var/inventory/legacy-map.json を作り直す）

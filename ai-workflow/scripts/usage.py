@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """claude のトランスクリプトから、1件ごとのトークンと読み込みを集計する（scripts/migrate.sh usage）。推論は使わない。
 
-  usage.py [--days N] [--sessions]
-    --days N     直近 N 日のセッション（既定 7）
-    --sessions   1セッション1行の一覧も出す
+  usage.py [--days N] [--slice <slice>] [--sessions]
+    --days N           直近 N 日のセッション（既定 7）
+    --slice <slice>    そのスライスのセッションだけに絞る（例: S01-service-categories）
+    --sessions         1セッション1行の一覧も出す
 
 読むもの: $CLAUDE_CONFIG_DIR（なければ ~/.claude）/projects/ のうち、このリポジトリと worker の作業ツリー
 （var/worktrees/w<i>）のトランスクリプト（*.jsonl）。プロンプトに `ITEM: <仕事>` があるセッションだけを数える
@@ -107,6 +108,12 @@ def short_model(m: str) -> str:
 def main():
     args = sys.argv[1:]
     days = int(args[args.index("--days") + 1]) if "--days" in args else 7
+    slc = None
+    for n, a in enumerate(args):
+        if a.startswith("--slice="):
+            slc = a.split("=", 1)[1]
+        elif a == "--slice" and n + 1 < len(args):
+            slc = args[n + 1]
     since = time.time() - days * 86400
     base = Path(os.environ.get("CLAUDE_CONFIG_DIR", Path.home() / ".claude")) / "projects"
     prefix = encode(repo_root())
@@ -117,10 +124,11 @@ def main():
             if f.stat().st_mtime < since:
                 continue
             s = read_session(f)
-            if s["item"]:
+            if s["item"] and (not slc or s["item"].startswith(f"{slc}/")):
                 sessions.append(s)
+    scope = f"（{slc}）" if slc else ""
     if not sessions:
-        print(f"USAGE: 直近{days}日に仕事のセッションはない（{base} の {prefix}* を見た）")
+        print(f"USAGE: 直近{days}日に仕事のセッションはない{scope}（{base} の {prefix}* を見た）")
         return
 
     # 通過: セッションのあいだに「Item: <仕事>」のコミットができたか（取り込みの遅れを見て5分の余裕）
@@ -140,7 +148,7 @@ def main():
     for s in sessions:
         groups[(kind_of(s["item"]), s["model"])].append(s)
     k = lambda n: f"{n / 1000:.0f}k" if n >= 1000 else str(n)
-    print(f"USAGE: 直近{days}日、仕事のセッション {len(sessions)} 件")
+    print(f"USAGE: 直近{days}日{scope}、仕事のセッション {len(sessions)} 件")
     print("種類 × モデル: 件数、通過、トークンの平均（入力 / キャッシュ読み / キャッシュ書き / 出力）、Read の平均")
     for (kind, model), ss in sorted(groups.items()):
         n = len(ss)
