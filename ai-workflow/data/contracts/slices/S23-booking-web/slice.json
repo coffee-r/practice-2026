@@ -111,5 +111,5 @@
     {"name": "setup_disable_booking", "method": "PUT", "path": "/api/v1/settings/disable_booking", "auth": true, "body": {"value": "1"}, "mode": "strict"},
     {"name": "register_booking_disabled", "method": "POST", "path": "/booking/register", "auth": false, "body": {"post_data": {"appointment": {"start_datetime": "2027-02-17 13:00:00", "end_datetime": "2027-02-17 13:30:00", "id_users_provider": 2, "id_services": 1}, "customer": {"first_name": "Leo", "last_name": "Captcha", "email": "leo@example.org", "phone_number": "+15550113"}, "manage_mode": false}}, "mode": "strict"}
   ],
-  "rules_version": "8598df50a1bc"
+  "rules_version": "a78d6996f7ae"
 }

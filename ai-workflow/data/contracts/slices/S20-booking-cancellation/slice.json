@@ -56,5 +56,5 @@
     {"name": "of_get_invalid_hash_booking_disabled", "method": "GET", "path": "/booking_cancellation/of/bad-hash", "auth": false, "body": null, "mode": "strict"},
     {"name": "check_appointments_after_disabled", "method": "GET", "path": "/api/v1/appointments", "auth": true, "body": null, "mode": "strict"}
   ],
-  "rules_version": "8598df50a1bc"
+  "rules_version": "a78d6996f7ae"
 }

@@ -51,5 +51,11 @@
     {"name": "of_get_valid_hash_booking_disabled", "method": "GET", "path": "/booking_confirmation/of/S21hashA0001", "auth": false, "body": null, "mode": "diverged", "divergence_id": "DIV-S21-01"},
     {"name": "of_put_unknown_hash_booking_disabled", "method": "PUT", "path": "/booking_confirmation/of/S21unknown0000", "auth": false, "body": {}, "mode": "strict"}
   ],
-  "rules_version": "8598df50a1bc"
+  "rules_version": "8598df50a1bc",
+  "rules_impact": {
+    "version": "a78d6996f7ae",
+    "rule": "レガシー移行の注意点 > ゴールデンマスターテスト: リダイレクト（3xx）はたどらず、ステータスと Location（legacy の base_url を除いたパス）を照合する",
+    "todo": "golden は採り直し済み（GET 307、POST 303、location /appointments）。of_missing_hash_get、of_unknown_hash_get、of_post_unknown_hash を strict に戻し、DIV-S21-02、DIV-S21-03 を外す（問いの答え A の選択肢に「strict に戻せる」とある）。order の採取がたどる説明と、DIV-S21-01 の target_behavior の「予約がないときの 302」を 307/303 に直す。",
+    "where": "data/contracts/slices/S21-booking-confirmation/slice.json:3,20,22,46; data/contracts/slices/S21-booking-confirmation/divergences.json（DIV-S21-01〜03）"
+  }
 }

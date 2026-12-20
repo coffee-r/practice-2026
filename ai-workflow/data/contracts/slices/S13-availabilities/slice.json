@@ -135,7 +135,7 @@
   ],
   "rules_version": "7b526c7ea11f",
   "rules_impact": {
-    "version": "8598df50a1bc",
+    "version": "a78d6996f7ae",
     "rule": "レガシー移行の注意点 > ゴールデンマスターテスト: 期間や時間帯で挙動が変わる機能は、境界の前後の時刻を固定した target の単体テスト（PHPUnit）で確認し、期待値は現行コードを読んで決める",
     "todo": "date 省略時の date('Y-m-d') を Carbon に変える。book_advance_timeout と future_booking_limit の時刻の条件を slice.json の time_logic に書き、freezeClock() で境界の前後と日付の変わり目の PHPUnit テストを足す。",
     "where": "target/app/Http/Controllers/Api/V1/AvailabilityController.php:21; target/app/Services/AvailabilityService.php:322,344; data/contracts/slices/S13-availabilities/slice.json"

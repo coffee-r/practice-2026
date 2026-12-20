@@ -81,5 +81,11 @@
     {"name": "save_rich_text_name_case_differs", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": [{"name": "Disable_booking_message", "value": "<p>Upper</p><img src=\"https://example.org/a.png\" alt=\"a\"><div style=\"position:fixed\">box</div>"}]}, "mode": "strict"},
     {"name": "check_rich_text_name_case_differs", "method": "GET", "path": "/api/v1/settings?q=disable_booking", "auth": true, "body": null, "mode": "strict"}
   ],
-  "rules_version": "8598df50a1bc"
+  "rules_version": "8598df50a1bc",
+  "rules_impact": {
+    "version": "a78d6996f7ae",
+    "rule": "レガシー移行の注意点 > ゴールデンマスターテスト: リダイレクト（3xx）はたどらず、ステータスと Location（legacy の base_url を除いたパス）を照合する",
+    "todo": "未ログインの GET /booking_settings（現行は redirect('login')、HTTP/1.1 の GET なので 307、Location /login）は照合できるようになったので、strict のシナリオ（auth false）を足して採り直す。order の「GET の振る舞いは PHPUnit で」の未ログインの分を直す。実装は Laravel の既定の 302 でなく 307 にする。",
+    "where": "legacy/application/controllers/Booking_settings.php:61-69; data/contracts/slices/S22-booking-settings/slice.json:3,18"
+  }
 }
