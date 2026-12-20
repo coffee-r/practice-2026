@@ -1,0 +1,10 @@
+{
+  "slice": "S20-installation",
+  "endpoints": [],
+  "legacy_files": [
+    "Installation.php"
+  ],
+  "tests": [],
+  "mutate": [],
+  "scenarios": []
+}
