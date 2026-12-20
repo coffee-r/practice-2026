@@ -46,6 +46,7 @@
 
 - 工程 4（実装）のタスク（実装、判断の反映、レビュー、レビュー指摘の修正）は、工程 2 と 3 が `✓` で理由のない未検出が 0 件になるまで出ない（`stages.upstream_ready`）。工程 5（レビュー）は工程 4 が `✓` になるとタスクが出る。
 - 前工程が終わっていないスライスは `z-status` の「次」が `z-golden-mutate` になる。
+- 工程 4 の照合は、strict のシナリオを「一致 / 対象外 / 不一致」に分ける。対象外は、一致しないが `data/contracts/golden-exemptions.json` のルール（GR-*）に当たったもの。ルールはガイドラインと過去の判断から人間が決め（保護ファイル）、AI は当たる違いを divergences.json に書かない。`check` の `PARITY` 行と `show` の画面にルールごとの件数が出る。
 - 工程 3（ミューテーション）と `lint` の結果は `$(git rev-parse --git-common-dir)/ai-workflow/stages/<slice>/` に保存される（worktree 間で共有し、git には含めない）。
 
 ## AI や運用で使うコマンド

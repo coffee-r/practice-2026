@@ -6,8 +6,11 @@ use App\Models\User;
 use Illuminate\Contracts\Encryption\Encrypter;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Tests\TestCase;
 
 /**
@@ -18,6 +21,9 @@ use Tests\TestCase;
  * EA_GOLDEN_ACTUALS=1 なら、全シナリオの target の応答も書く（migrate.sh show）。
  * シナリオの auth: false（なし）、true（API の Basic 認証）、"session"（管理画面にログインした管理者。scripts/ea.py の http_call と同じ）。
  * session はシナリオごとにセッションを空にしてログインし直す（legacy の採取もシナリオごとにログインする）。
+ * strict のシナリオがゴールデンと一致しなくても、data/contracts/golden-exemptions.json のルールに当たれば「対象外」として通す
+ * （結果の exempt にルールごとに数える。決め方は scripts/ea.py の golden_exemption と同じ）。target にその URL のルートが
+ * なければ（未実装）、どのルールにも当てない（未実装の 404 が「500 を 4xx で弾いた」に見えないように）。
  * 「今」は data/contracts/clock.env の日時に固定する（Carbon::setTestNow。legacy の採取は同じ日時を libfaketime で固定する）。
  * CSRF: 単体テストの実行中は Laravel が CSRF の検査を飛ばすが、ここでは HTTP と同じく検査する（DIV-S16-03 の 419 を見るため）。
  * session のシナリオは scripts/ea.py の http_call と同じくトークンを付ける。それ以外は付けない（legacy の採取と同じ）。
@@ -54,6 +60,7 @@ class GoldenScenarioTest extends TestCase
         $golden = json_decode(@file_get_contents($sliceDir.'/golden.json') ?: '{}', true)['snapshots'] ?? [];
         $divergences = json_decode(@file_get_contents($sliceDir.'/divergences.json') ?: '{}', true) ?? [];
         $volatile = $meta['volatile_fields'] ?? [];
+        $rules = self::exemptions(dirname($sliceDir, 2));
 
         // 「今」を採取（legacy-app の FAKETIME）と同じにする。空き時間のように今に依存する応答が日付とともに古くならない
         $this->freezeClock();
@@ -75,7 +82,7 @@ class GoldenScenarioTest extends TestCase
 
         $failures = [];
         $loggedIn = false;
-        $res = ['strict' => [0, 0], 'diverged' => [0, 0], 'pending' => 0, 'proposed' => 0, 'failures' => []];
+        $res = ['strict' => [0, 0], 'diverged' => [0, 0], 'pending' => 0, 'proposed' => 0, 'exempt' => [], 'failures' => []];
         foreach ($meta['scenarios'] as $sc) {
             if ($sc['mode'] === 'strict' && ! isset($golden[$sc['name']])) {
                 $res['pending']++; // 未採取
@@ -109,6 +116,9 @@ class GoldenScenarioTest extends TestCase
                 $exp = $golden[$sc['name']];
                 if ($status === $exp['status'] && self::same(self::norm($body, $volatile), self::norm($exp['body'], $volatile))) {
                     $res['strict'][0]++;
+                } elseif ($this->routeExists($sc['method'], $sc['path'])
+                    && ($rule = self::exemption($rules, $sc['path'], $exp, $actual)) !== null) {
+                    $res['exempt'][$rule][] = $sc['name']; // 一致しないが、人間の決めたルールで対象外
                 } else {
                     $failures[] = "{$sc['name']}: status {$exp['status']}->{$status}";
                     $res['failures'][] = ['scenario' => $sc['name'], 'mode' => 'strict', 'reason' => "status {$exp['status']}->{$status}", 'expected' => $exp, 'actual' => $actual];
@@ -151,6 +161,98 @@ class GoldenScenarioTest extends TestCase
             $this->withSession(['_token' => self::CSRF_TOKEN]);
             $loggedIn = true;
         }
+    }
+
+    /**
+     * 対象外のルール（data/contracts/golden-exemptions.json。なければ空）。知らない条件を持つルールは当てない。
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private static function exemptions(string $contractsDir): array
+    {
+        $data = json_decode(@file_get_contents($contractsDir.'/golden-exemptions.json') ?: '{}', true) ?? [];
+        $known = ['legacy_status', 'target_status', 'legacy_body_contains', 'target_body'];
+        $out = [];
+        foreach ($data as $id => $r) {
+            $when = is_array($r) ? ($r['when'] ?? null) : null;
+            if (is_array($when) && array_diff(array_keys($when), $known) === []) {
+                $out[(string) $id] = $when;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * 一致しないシナリオに当たる対象外のルールの ID（なければ null）。条件は全部満たしたときだけ当たる。
+     *
+     * @param  array<string, array<string, mixed>>  $rules
+     * @param  array<string, mixed>  $exp
+     * @param  array<string, mixed>  $actual
+     */
+    private static function exemption(array $rules, string $path, array $exp, array $actual): ?string
+    {
+        foreach ($rules as $id => $w) {
+            if (array_key_exists('legacy_status', $w) && ! self::statusIs($w['legacy_status'], $exp['status'], null)) {
+                continue;
+            }
+            if (array_key_exists('target_status', $w) && ! self::statusIs($w['target_status'], $actual['status'], $exp['status'])) {
+                continue;
+            }
+            if (array_key_exists('legacy_body_contains', $w)
+                && ! (is_string($exp['body']) && str_contains($exp['body'], (string) $w['legacy_body_contains']))) {
+                continue;
+            }
+            if (($w['target_body'] ?? null) === 'error' && ! self::isErrorBody($actual['body'], $path)) {
+                continue;
+            }
+
+            return $id;
+        }
+
+        return null;
+    }
+
+    // target にその URL のルートがあるか（メソッドが違うだけならある。405 は POL-001 の対象）
+    private function routeExists(string $method, string $path): bool
+    {
+        try {
+            $this->app['router']->getRoutes()->match(Request::create($path, $method));
+
+            return true;
+        } catch (MethodNotAllowedHttpException) {
+            return true;
+        } catch (NotFoundHttpException) {
+            return false;
+        }
+    }
+
+    private static function statusIs(mixed $want, mixed $actual, mixed $legacy): bool
+    {
+        if ($want === 'same') {
+            return $actual === $legacy;
+        }
+        if (is_string($want) && preg_match('/^([1-5])xx$/', $want, $m)) {
+            return is_int($actual) && intdiv($actual, 100) === (int) $m[1];
+        }
+
+        return $actual === $want;
+    }
+
+    // エラー本文の形: Laravel の既定（{message} か {message, errors}。APP_DEBUG のときの exception、file、line、trace も既定の形に
+    // 数える）。/api/ 以外は POL-002 の {success: false, message} も
+    private static function isErrorBody(mixed $body, string $path): bool
+    {
+        if (! is_array($body) || array_is_list($body) || ! is_string($body['message'] ?? null)) {
+            return false;
+        }
+        $keys = array_keys($body);
+        if (array_diff($keys, ['message', 'errors', 'exception', 'file', 'line', 'trace']) === []) {
+            return true;
+        }
+        sort($keys);
+
+        return ! str_starts_with($path, '/api/') && $keys === ['message', 'success'] && $body['success'] === false;
     }
 
     // スライスごとの結果を EA_GOLDEN_REPORT の JSON に足す（データプロバイダで1スライスずつ呼ばれる）

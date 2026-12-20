@@ -17,6 +17,8 @@ import urllib.request
 ROOT = Path(__file__).resolve().parent.parent
 CONTRACTS_DIR = ROOT / "data" / "contracts"
 SLICES_DIR = CONTRACTS_DIR / "slices"
+# ゴールデンと一致しないときに対象外にする違い（人間が決める。保護ファイル）。中身の形は golden_exemption の説明
+EXEMPTIONS_FILE = CONTRACTS_DIR / "golden-exemptions.json"
 REPORTS_DIR = ROOT / "var" / "reports"
 AUTH_HDR = "Basic " + base64.b64encode(b"administrator:administrator").decode()
 # シナリオの "auth": "session" で使うログイン（legacy の console install と target の seeder が作る管理者）
@@ -92,6 +94,7 @@ def input_hash(slice_id: str, meta) -> str:
     for d in dirs:
         files += [d / n for n in ("slice.json", "golden.json", "divergences.json")]
     files += [target / "tests/Golden/GoldenScenarioTest.php", target / "infection.json5", target / "phpunit.xml"]
+    files += [EXEMPTIONS_FILE]
     h = hashlib.sha256()
     for f in files:
         h.update(str(f.relative_to(ROOT)).encode() + b"\0")
@@ -179,6 +182,62 @@ def _cookie(jar, name):
     for c in jar:
         if c.name == name:
             return urllib.parse.unquote(c.value)
+    return None
+
+
+EXEMPTION_KEYS = {"legacy_status", "target_status", "legacy_body_contains", "target_body"}
+
+
+def load_exemptions() -> list:
+    """対象外のルール（ファイルがなければ空）。知らない条件を持つルールは当てない（緩く当たらないように）。"""
+    data = load_json(EXEMPTIONS_FILE, {}) or {}
+    return [dict(r, id=k) for k, r in data.items()
+            if isinstance(r, dict) and isinstance(r.get("when"), dict) and not set(r["when"]) - EXEMPTION_KEYS]
+
+
+def _status_is(want, actual, legacy=None) -> bool:
+    if want == "same":
+        return actual == legacy
+    if isinstance(want, str) and re.fullmatch(r"[1-5]xx", want):
+        return isinstance(actual, int) and actual // 100 == int(want[0])
+    return actual == want
+
+
+def is_error_body(body, path: str) -> bool:
+    """エラー本文の形か: Laravel の既定（{message} か {message, errors}。APP_DEBUG のときの exception、file、line、trace も
+    既定の形に数える）。/api/ 以外は POL-002 の {success: false, message} も。"""
+    if not isinstance(body, dict) or not isinstance(body.get("message"), str):
+        return False
+    keys = set(body)
+    if keys <= {"message", "errors", "exception", "file", "line", "trace"}:
+        return True
+    return not path.startswith("/api/") and keys == {"success", "message"} and body["success"] is False
+
+
+def golden_exemption(path: str, expected: dict, actual: dict, rules: list, route_exists=None):
+    """strict のシナリオがゴールデンと一致しないとき、当たる対象外のルールの ID（なければ None）。
+    target/tests/Golden/GoldenScenarioTest.php の exemption() と同じ決め方。target にその URL のルートがなければ（未実装）
+    当てない。route_exists が None（HTTP の照合でルートを見られない）なら、target の 404 は当てない。
+    条件（when）は全部満たしたときだけ当たる:
+      legacy_status   現行の status（数か "4xx" "5xx"）
+      target_status   移行後の status（数か "4xx" か "same"＝現行と同じ）
+      legacy_body_contains  現行の本文（文字列のときだけ）にこの文字列を含む
+      target_body     "error": 移行後の本文がエラー本文の形（is_error_body）"""
+    if route_exists is False or (route_exists is None and actual.get("status") == 404):
+        return None
+    for r in rules:
+        w = r["when"]
+        if "legacy_status" in w and not _status_is(w["legacy_status"], expected.get("status")):
+            continue
+        if "target_status" in w and not _status_is(w["target_status"], actual.get("status"), expected.get("status")):
+            continue
+        if "legacy_body_contains" in w:
+            lb = expected.get("body")
+            if not isinstance(lb, str) or w["legacy_body_contains"] not in lb:
+                continue
+        if w.get("target_body") == "error" and not is_error_body(actual.get("body"), path):
+            continue
+        return r["id"]
     return None
 
 

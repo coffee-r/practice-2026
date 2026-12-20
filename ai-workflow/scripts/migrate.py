@@ -311,6 +311,8 @@ def work_items():
                                   "採取できないので、slice.json の time_logic に場所と条件を書いておく（実装のときに手書きのテストで境界を確かめる）。"
                                   "endpoints が空なら、"
                                   "コントローラーの入口の URL を書く。"
+                                  "現行のエラーの応答（500、4xx の本文、CSRF）を移行後に変えるシナリオも strict のままでよい"
+                                  "（data/contracts/golden-exemptions.json のルールに当たる違いは、照合が対象外として通す）。"
                                   "scripts/migrate.sh golden <slice> で採取してから finish する。実装はしない"
                                   "（採取と 3 変異（z-golden-mutate）が終わり、生き残りがなくなってから、照合の失敗として次の仕事に導かれる。finish はこの仕事では自分のスライスの"
                                   "照合の失敗を数えず、PHPUnit とほかのスライスを壊していないことだけを見る）。"})
@@ -343,6 +345,8 @@ def work_items():
             items.append({"key": f"{r['slice']}/fail", "slice": r["slice"], "kind": "global" if r["slice"] == SHARED else "fail",
                           "title": f"{r['slice']} の検証の失敗を直す", "why": why,
                           "todo": "照合の失敗は target を golden に合わせる。golden が誤っていそうなら直さずに docs/handoff に問いを書く。"
+                                  "data/contracts/golden-exemptions.json のルール（500 を 4xx で弾く、エラー本文の形、CSRF の 419）に当たる違いは"
+                                  "照合が対象外として通すので、divergences.json に書かない。"
                                   "詳細は var/reports/<slice>/summary.json の failures。slice.json の mutate（target の実装のファイル）と"
                                   "tests（足したテスト）が空なら、作ったファイルを書く（変異とレビューの対象になる）。"
                                   "slice.json に time_logic があれば、その境界（前後の時刻、日付の変わり目）を freezeClock($at) の"

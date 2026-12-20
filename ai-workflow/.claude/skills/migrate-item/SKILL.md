@@ -16,7 +16,8 @@ description: 移行の AI の仕事を1件だけ進める（シナリオ、網�
    legacy は「現行」の行の範囲だけを Read の offset と limit で読む。範囲の外は `scripts/migrate.sh where <名前>` で場所を出してから読む。「共通」の分は target の共通コード（`data/contracts/slices/_shared/slice.json` の mutate）にあればそれを使う。「たどれなかった呼び出し」はその行だけ見て要るか確かめる。
 4. 作業中は `scripts/migrate.sh check <slice>` を回す。
 5. 現行のバグに気づいたら DEV_GUIDELINE の「既存バグの扱い」に従う。
-   - AI に任されているもの（セキュリティの規則に反する、500 を 4xx で弾くか漏れを止める）: 直して divergences.json に `approved` で記録し、`rule` に根拠の文を書く。
+   - 照合の対象外のルール（`data/contracts/golden-exemptions.json` の GR-*。500 を 4xx で弾く、エラー本文を Laravel の既定や POL-002 の形にする、CSRF の 419）に当たる違い: シナリオは strict のまま target を直すだけで、divergences.json には書かない。照合が「対象外（GR-xx）」として通す。ルールは人間が決めるので、AI は足さない。
+   - それ以外で AI に任されているもの（セキュリティの規則に反するなど）: 直して divergences.json に `approved` で記録し、`rule` に根拠の文を書く。
    - それ以外: divergences.json に `proposed` で記録し、`- 種類: バグ` の問いを書く（`- 影響範囲:` にスライス。答えまでそのスライスの仕事は出ない）。いまの仕事は現行と同じ出力のまま finish まで終え、次の工程には進まない。
 6. `scripts/migrate.sh finish <ITEM>` を流す。通ればコミットされる。3回通らなければ `git checkout -- <触ったファイル>` で戻し、何が通らないかを `docs/handoff/` に書いて終わる。
 7. やったことを3行以内で伝える。

@@ -14,6 +14,7 @@ _shared: 共通のコード（data/contracts/slices/_shared/slice.json の mutat
 詳細は var/reports/<slice>/ にあり、失敗したときだけ読む。summary.json には入力と実装のハッシュを書く
 （scripts/stages.py が結果の新しさを見る）。
 STATUS は PASS / FAIL / PENDING_CAPTURE（ゴールデン未採取のシナリオがあり、ほかは通った）。
+strict のシナリオは 一致 / 対象外（data/contracts/golden-exemptions.json のルールに当たった。ルールの ID ごとに数える）/ 不一致。
 """
 
 import argparse
@@ -24,8 +25,8 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 
-from ea import (ROOT, REPORTS_DIR, SHARED, TARGET_BASE, all_slices, http_call, input_hash, load_slice,
-                normalize_volatile, scenarios_hash, sh, write_json)
+from ea import (ROOT, REPORTS_DIR, SHARED, TARGET_BASE, all_slices, golden_exemption, http_call, input_hash,
+                load_exemptions, load_slice, normalize_volatile, scenarios_hash, sh, write_json)
 from stages import impl_hash
 
 def check_diverged(actual, expected):
@@ -48,7 +49,8 @@ def check_diverged(actual, expected):
 def parity_http(meta, golden, divergences):
     """HTTP で target のサーバーに対して照合する（--http）。スロットの DB を初期化する。"""
     sh(str(ROOT / "scripts" / "bootstrap.sh"), "target", check=True, stdout=subprocess.DEVNULL)
-    res = {"strict": [0, 0], "diverged": [0, 0], "pending": 0, "proposed": 0, "failures": []}
+    res = {"strict": [0, 0], "diverged": [0, 0], "pending": 0, "proposed": 0, "exempt": {}, "failures": []}
+    rules = load_exemptions()
     fields = set(meta.get("volatile_fields", []))
     snaps = golden.get("snapshots", {})
     for sc in meta["scenarios"]:
@@ -61,6 +63,8 @@ def parity_http(meta, golden, divergences):
             exp = snaps[sc["name"]]
             if actual["status"] == exp["status"] and normalize_volatile(actual["body"], fields) == normalize_volatile(exp["body"], fields):
                 res["strict"][0] += 1
+            elif (rule := golden_exemption(sc["path"], exp, actual, rules)) is not None:
+                res["exempt"].setdefault(rule, []).append(sc["name"])
             else:
                 res["failures"].append({"scenario": sc["name"], "mode": "strict", "expected": exp, "actual": actual})
         else:
@@ -160,12 +164,14 @@ def main():
     if shared:
         # 全テストと全スライスの照合。スライスの照合の失敗はそのスライスの仕事なので、_shared の失敗にはしない
         gold, pu = run_phpunit(all_slices(), None, report_dir)
-        p = {"strict": [0, 0], "diverged": [0, 0], "pending": 0, "proposed": 0, "failures": []}
+        p = {"strict": [0, 0], "diverged": [0, 0], "pending": 0, "proposed": 0, "exempt": {}, "failures": []}
         for g in gold.values():
             for k in ("strict", "diverged"):
                 p[k] = [p[k][0] + g[k][0], p[k][1] + g[k][1]]
             p["pending"] += g["pending"]
             p["proposed"] += g["proposed"]
+            for rule, names in (g.get("exempt") or {}).items():
+                p["exempt"].setdefault(rule, []).extend(names)
     else:
         gold, pu = run_phpunit([] if a.http else [a.slice], meta["tests"], report_dir)
     if not shared and a.http:
@@ -181,8 +187,11 @@ def main():
                                              "impl_hash": impl_hash(a.slice, meta), "at": time.time()})
 
     s, d = p["strict"], p["diverged"]
+    ex = p.get("exempt") or {}
+    ex_n = sum(len(v) for v in ex.values())
+    ex_s = f"、対象外 {ex_n}（" + "、".join(f"{k} {len(v)}" for k, v in sorted(ex.items())) + "）" if ex_n else ""
     print(f"SLICE: {a.slice}")
-    print(f"PARITY{'(http)' if a.http else ''}: strict {s[0]}/{s[1]}, diverged {d[0]}/{d[1]}, pending_capture {p['pending']}{' (golden stale)' if stale else ''}, proposed {p['proposed']}")
+    print(f"PARITY{'(http)' if a.http else ''}: strict 一致 {s[0]}{ex_s}、不一致 {s[1] - s[0] - ex_n} / {s[1]}, diverged {d[0]}/{d[1]}, pending_capture {p['pending']}{' (golden stale)' if stale else ''}, proposed {p['proposed']}")
     for f in p["failures"][:3]:
         print(f"  DIFF: {f['scenario']} ({f['mode']}) {f.get('reason', '')}".rstrip())
     print(f"PHPUNIT: {pu['passed']} passed {'PASS' if pu['ok'] else 'FAIL'}")
