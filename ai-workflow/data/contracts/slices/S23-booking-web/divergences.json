@@ -25,10 +25,13 @@
     "scenarios_affected": [
       "register_existing_customer_email",
       "check_customer_after_overwrite",
-      "register_manage_mode_flag_without_id"
+      "register_manage_mode_flag_without_id",
+      "check_customers_after_register",
+      "check_customers_after_settings"
     ],
     "legacy_behavior": "register は customer.email で既存の顧客を探し（Customers_model::exists / find_record_id）、見つかればその顧客のレコードを送られた氏名、電話、住所、市区、郵便番号、時間帯で上書きする（送られなかった address、city、zip_code、phone_number は空文字で上書き）。ログインも確認もないので、他人のメールアドレスを知っていれば誰でもその顧客の登録内容を書き換えられる（check_customer_after_overwrite: James Doe が Jim Changed、電話 +15559999 になる）。",
-    "target_behavior": "回答待ち（docs/handoff/2026-12-20-S23の予約登録で既存顧客の登録内容を上書きするか.md）。",
+    "target_behavior": "メールアドレスで既存の顧客が見つかったら、予約はその顧客の ID に付けるが、顧客のレコード（氏名、電話、住所、市区、郵便番号、時間帯、言語など）は更新しない。通知と同期に渡す顧客は保存済みのレコード（現行も save のあと find で読み直している）。応答は現行と同じ 200。必須項目の検証（DIV-S23-01）と予約の重なりの確認は現行どおり行う。重なりの 500 の文言（customer_is_already_booked）は、追加の質問に答えがなかったので現行のまま。新しいメールアドレスなら現行どおり顧客を登録する。manage mode（ハッシュの合った予約の変更）も現行は同じ経路（Booking.php 498-499 行でメールアドレスから顧客を探す）なので、顧客のレコードは変えない。",
+    "rule": "docs/GUIDELINES.md セキュリティ: ログインのない公開画面から、既存の利用者のレコードを書き換えない（予約などの紐づけだけ行う）。docs/handoff/2026-12-20-S23の予約登録で既存顧客の登録内容を上書きするか.md の答え B（2026-12-20）",
     "decision": "approved",
     "reason": "GUIDELINES の「IDOR に注意する」に近いが、直し方（上書きしない、新しい顧客にする、弾く）で返ってくる客の扱いが変わり、規則からは決められない。回答が出るまでシナリオは strict（現行どおり）。",
     "target_expected": {
