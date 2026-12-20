@@ -14,9 +14,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // 取り消しの理由は送られたまま読む（空白だけの理由を 403 で弾く。DIV-S20-02）
-        $middleware->trimStrings(except: [fn (Request $request) => $request->is('booking_cancellation/*')]);
-        $middleware->convertEmptyStringsToNull(except: [fn (Request $request) => $request->is('booking_cancellation/*')]);
+        //
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

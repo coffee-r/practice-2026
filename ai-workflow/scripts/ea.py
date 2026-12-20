@@ -264,45 +264,7 @@ def normalize_volatile(obj, fields):
     return obj
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    """リダイレクト（3xx）をたどらない。3xx は HTTPError として _send に戻る（GUIDELINES: ステータスと Location を照合する）。"""
-
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-def build_opener(*handlers):
-    """リダイレクトをたどらない opener（採取、変異の再生、--http の照合で同じものを使う）。"""
-    return urllib.request.build_opener(_NoRedirect(), *handlers)
-
-
-def location_path(location):
-    """Location をサーバーによらない形にする: スキームとホストを外し、legacy の base_url の /index.php も外したパス（と ?クエリ）。
-    target/tests/Golden/GoldenScenarioTest.php の locationPath() と同じ決め方。"""
-    if location is None:
-        return None
-    u = urllib.parse.urlsplit(location)
-    path = u.path or "/"
-    if path == "/index.php" or path.startswith("/index.php/"):
-        path = path[len("/index.php"):] or "/"
-    return path + (f"?{u.query}" if u.query else "")
-
-
-def is_redirect(status) -> bool:
-    return isinstance(status, int) and 300 <= status < 400
-
-
-def same_response(actual: dict, expected: dict, fields) -> bool:
-    """strict の照合: ステータス、3xx なら Location（本文は見ない）、それ以外は本文（volatile_fields を伏せて）。"""
-    if actual.get("status") != expected.get("status"):
-        return False
-    if is_redirect(expected.get("status")):
-        return actual.get("location") == expected.get("location")
-    return normalize_volatile(actual.get("body"), fields) == normalize_volatile(expected.get("body"), fields)
-
-
 def _send(opener, url, method, headers, body, timeout=30):
-    """1件送る。戻り値 {"status", "body"}。3xx はたどらず {"status", "location", "body": None}（location は location_path）。"""
     data = json.dumps(body).encode("utf-8") if body is not None else None
     headers = {"Accept": "application/json", **headers}
     if body is not None:
@@ -312,13 +274,9 @@ def _send(opener, url, method, headers, body, timeout=30):
         with opener.open(req, timeout=timeout) as resp:
             raw = resp.read().decode("utf-8", errors="replace")
             status = resp.status
-            resp_headers = resp.headers
     except urllib.error.HTTPError as exc:
         raw = exc.read().decode("utf-8", errors="replace")
         status = exc.code
-        resp_headers = exc.headers
-    if is_redirect(status):
-        return {"status": status, "location": location_path(resp_headers.get("Location") if resp_headers else None), "body": None}
     try:
         parsed = json.loads(raw) if raw != "" else None
     except json.JSONDecodeError:
@@ -343,7 +301,7 @@ def session_opener(base: str, timeout=30):
     """管理画面にログインしたセッション（cookie を持ち回る opener と cookie の入れ物）を返す。
     GET /login で CSRF の cookie を受け、POST /login/validate に資格情報を送る。legacy と target で同じパス。"""
     jar = http.cookiejar.CookieJar()
-    opener = build_opener(urllib.request.HTTPCookieProcessor(jar))
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
     first = _send(opener, base + "/login", "GET", {}, None, timeout)
     res = _send(opener, base + "/login/validate", "POST", _csrf_headers(jar), SESSION_LOGIN, timeout)
     if res["status"] != 200 or not isinstance(res["body"], dict) or res["body"].get("success") is not True:
@@ -361,7 +319,7 @@ def http_call(base: str, method: str, path: str, auth, body, timeout=30):
     if auth not in (True, False):
         raise ValueError(f"unknown auth {auth!r} (false, true, \"session\")")
     headers = {"Authorization": AUTH_HDR} if auth else {}
-    return _send(build_opener(), base + path, method, headers, body, timeout)
+    return _send(urllib.request.build_opener(), base + path, method, headers, body, timeout)
 
 
 def sh(*args, **kw):

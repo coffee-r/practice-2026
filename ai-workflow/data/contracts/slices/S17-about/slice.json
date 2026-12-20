@@ -35,11 +35,5 @@
       "divergence_id": "DIV-S17-02"
     }
   ],
-  "rules_version": "8598df50a1bc",
-  "rules_impact": {
-    "version": "d5eeb0bc3018",
-    "rule": "レガシー移行の注意点 > ゴールデンマスターテスト: リダイレクト（3xx）はたどらず、ステータスと Location（legacy の base_url を除いたパス）を照合する",
-    "todo": "未ログインの GET /about（現行は redirect('login')、HTTP/1.1 の GET なので 307、Location /login）は照合できるようになったので、strict のシナリオ（auth false）を足して採り直す。order の「GET の振る舞いは PHPUnit で」の未ログインの分を直す。実装は Laravel の既定の 302 でなく 307 にする。",
-    "where": "legacy/application/controllers/About.php:70-78; data/contracts/slices/S17-about/slice.json:3"
-  }
+  "rules_version": "8598df50a1bc"
 }
