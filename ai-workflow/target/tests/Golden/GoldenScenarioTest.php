@@ -108,20 +108,29 @@ class GoldenScenarioTest extends TestCase
             $status = $response->getStatusCode();
 
             $actual = ['status' => $status, 'body' => $body];
+            if (self::isRedirect($status)) {
+                // リダイレクトはたどらず、ステータスと Location を照合する（本文は見ない。scripts/ea.py の _send と同じ形）
+                $actual = ['status' => $status, 'location' => self::locationPath($response->headers->get('Location')), 'body' => null];
+                $body = null;
+            }
             if (getenv('EA_GOLDEN_ACTUALS')) {
                 $res['actuals'][$sc['name']] = $actual; // migrate.sh show が legacy と並べる
             }
             if ($sc['mode'] === 'strict') {
                 $res['strict'][1]++;
                 $exp = $golden[$sc['name']];
-                if ($status === $exp['status'] && self::same(self::norm($body, $volatile), self::norm($exp['body'], $volatile))) {
+                if (self::sameResponse($actual, $exp, $volatile)) {
                     $res['strict'][0]++;
                 } elseif ($this->routeExists($sc['method'], $sc['path'])
                     && ($rule = self::exemption($rules, $sc['path'], $exp, $actual)) !== null) {
                     $res['exempt'][$rule][] = $sc['name']; // 一致しないが、人間の決めたルールで対象外
                 } else {
-                    $failures[] = "{$sc['name']}: status {$exp['status']}->{$status}";
-                    $res['failures'][] = ['scenario' => $sc['name'], 'mode' => 'strict', 'reason' => "status {$exp['status']}->{$status}", 'expected' => $exp, 'actual' => $actual];
+                    $reason = "status {$exp['status']}->{$status}";
+                    if ($status === $exp['status'] && self::isRedirect($status)) {
+                        $reason .= ' location '.json_encode($exp['location'] ?? null, JSON_UNESCAPED_SLASHES).'->'.json_encode($actual['location'], JSON_UNESCAPED_SLASHES);
+                    }
+                    $failures[] = "{$sc['name']}: {$reason}";
+                    $res['failures'][] = ['scenario' => $sc['name'], 'mode' => 'strict', 'reason' => $reason, 'expected' => $exp, 'actual' => $actual];
                 }
             } else {
                 $res['diverged'][1]++;
@@ -265,6 +274,48 @@ class GoldenScenarioTest extends TestCase
         $all = is_file($path) ? (json_decode(file_get_contents($path), true) ?: []) : [];
         $all[$slice] = $res;
         file_put_contents($path, json_encode($all, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR));
+    }
+
+    private static function isRedirect(int $status): bool
+    {
+        return $status >= 300 && $status < 400;
+    }
+
+    // Location をサーバーによらない形にする: スキームとホストを外し、legacy の base_url の /index.php も外したパス（と ?クエリ）。
+    // scripts/ea.py の location_path と同じ決め方
+    private static function locationPath(?string $location): ?string
+    {
+        if ($location === null) {
+            return null;
+        }
+        $path = parse_url($location, PHP_URL_PATH);
+        $path = is_string($path) && $path !== '' ? $path : '/';
+        if ($path === '/index.php' || str_starts_with($path, '/index.php/')) {
+            $path = substr($path, strlen('/index.php')) ?: '/';
+        }
+        $query = parse_url($location, PHP_URL_QUERY);
+
+        return is_string($query) && $query !== '' ? "{$path}?{$query}" : $path;
+    }
+
+    /**
+     * strict の照合: ステータス、3xx なら Location（本文は見ない）、それ以外は本文（volatile_fields を伏せて）。
+     * scripts/ea.py の same_response と同じ決め方
+     *
+     * @param  array<string, mixed>  $actual
+     * @param  array<string, mixed>  $exp
+     * @param  list<string>  $volatile
+     */
+    private static function sameResponse(array $actual, array $exp, array $volatile): bool
+    {
+        if ($actual['status'] !== $exp['status']) {
+            return false;
+        }
+        if (is_int($exp['status']) && self::isRedirect($exp['status'])) {
+            return ($actual['location'] ?? null) === ($exp['location'] ?? null);
+        }
+
+        return self::same(self::norm($actual['body'], $volatile), self::norm($exp['body'], $volatile));
     }
 
     private static function norm(mixed $v, array $fields): mixed
