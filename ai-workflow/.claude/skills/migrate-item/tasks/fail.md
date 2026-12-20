@@ -1,4 +1,5 @@
 照合の失敗は target を golden に合わせる。golden が誤っていそうなら直さずに docs/handoff/ に問いを書いて終わる。
-data/contracts/golden-exemptions.json のルール（500 を 4xx で弾く、エラー本文の形、CSRF の 419）に当たる違いは照合が対象外として通すので、divergences.json に書かない。
+現行と変える違い（500 を 4xx で弾く、エラー本文の形、CSRF の 419 など）は、SKILL.md の手順 5 のとおり divergences.json に書いてシナリオを diverged にする。
 詳細は var/reports/{{slice}}/summary.json の failures。slice.json の mutate（target の実装ファイル）と tests（足したテスト）が空なら、作ったファイルを書く（ミューテーションとレビューの対象になる）。
 slice.json に time_logic があれば、その境界（前後の時刻、日付の変わり目）を freezeClock($at) の PHPUnit テストで確かめる（期待値は legacy のコードを読んで決める）。
+落ちたのが probe_ で始まるシナリオ（変異のあとにスクリプトが境界の入力から足したもの）なら、それは移植の取りこぼし（legacy では応答が変わる入力を target が同じに扱っている）。直したら、コミットの本文に「取りこぼし: <シナリオ名>」と書く。

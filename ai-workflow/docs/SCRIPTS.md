@@ -3,6 +3,15 @@
 すべて `ai-workflow/` ディレクトリで実行する。人間が直接使うのはルートの `z-` で始まる 3 つ（`./z-status`、`./z-drive`、`./z-golden-mutate`）と `/z-decide` だけ。それ以外の操作は Claude Code に任せる（`/operate`）。
 `scripts/migrate.sh` は AI やスクリプトが内部で使う共通コマンド（一覧は `scripts/migrate.sh help --all`）。設計の背景は `docs/design/REDESIGN.md` を参照。
 
+## 初回の準備
+
+clone した直後に一度だけ行う。以降は `z-` のコマンドが必要なコンテナを起こす。
+
+1. ホストに Docker（Compose v2）、git、python3、rsync を入れる（rsync は `z-golden-mutate` が変異体の作業コピーを作るのに使う）。
+2. legacy を置く: Easy!Appointments 1.6.1 のリリースの zip（GitHub の alextselegidis/easyappointments の Releases にある `easyappointments-1.6.1.zip`）を `ai-workflow/legacy/` に展開する（git には入らない）。`legacy/config-sample.php` を `legacy/config.php` に写し、`BASE_URL` を `http://localhost:18080`、`DB_HOST` を `legacy-db`、`DB_NAME` を `easyappointments`、`DB_USERNAME` を `root`、`DB_PASSWORD` を `secret` にする（docker-compose.yml の値）。`legacy/storage/` はコンテナの Apache が書けるようにしておく（`chmod -R a+rwX legacy/storage`）。
+3. target を用意する: `cp target/.env.example target/.env`（DB は docker-compose.yml の target-db に合わせてある）。`docker compose build` でイメージを作り、`docker compose run --rm --no-deps target-app composer install` と `docker compose run --rm --no-deps target-app php artisan key:generate` を流す。
+4. `./z-status` で一覧が出れば準備はできている。最初は全スライスの「次」が `z-golden-mutate` になる（工程 3 の結果は git に入らないため）。`./z-golden-mutate --run --background` を先に流しておく。
+
 ## 人間が使うコマンド
 
 | やりたいこと | コマンド | 補足 |
@@ -27,6 +36,7 @@
 ## z-drive と z-golden-mutate の補足
 
 - `z-drive` のプロンプトは `.claude/skills/migrate-item/` に集約されている（共通手順は `SKILL.md`、仕事ごとの指示は `tasks/<種類>.md`）。`/z-decide` のプロンプトは `.claude/skills/z-decide/SKILL.md`。`z-status` と `z-golden-mutate` は推論を使わないためプロンプトはない。
+- `z-drive --slices` に legacy のコントローラーのファイル名を渡すと、どのスライスにもないコントローラーはその場でスライスとして登録される。一部のアクションだけがすでにスライスになっているコントローラー（例: `Booking.php` の空き時間だけ S15）は、残りのアクションを `legacy_entries`（`["Booking::index", "Booking::register"]` の形）にしたスライスが登録される。スライスの入口を手で変えたいときも `slice.json` の `legacy_entries` を書き換える（なければ `legacy_files` と `endpoints` から決まる。`scripts/migrate.sh where <slice>` で確かめられる）。
 - `z-drive` はメインの作業ディレクトリに未コミットの変更（未追跡ファイルを除く）があると開始しない。別ターミナルから複数本を同時実行できる（空いている worktree `var/worktrees/w1..w8`・スロット 1..8 を自動確保し、他が実行中のスライスはスキップする）。1 タスク完了ごとにメインブランチへ取り込む。停止は `--stop`（全件）または `--stop=w2` / `--stop=<pid>`。
 - `z-drive` は共通の仕事（`_shared`）を開始時だけでなく 1 タスクごとに確認し、スライスの仕事より先に片付ける。途中で規則が変わったり全体への問いに答えたりしても、次のタスクの前に拾う。並列のときは、ほかの `z-drive` が規則・回答・失敗の `_shared` を処理しているあいだ待つ（レビューなどは待たない）。
 - `z-drive` のログ: `var/drive/drive.log`（`--background` 時）、セッションごとのログは `var/drive/sessions/`。各行の頭に `[w1] [impl]` のようにスロットと工程が付く（`drive` 全体、`refresh` sh の工程、`shared` / `rules` 共通の仕事、`scenario`、`impl`、`review`、`wait` ほかの z-drive 待ち）。環境変数: `EA_ITEM_TIMEOUT`（1 タスクの上限秒数、デフォルト 1800 秒）、`CLAUDE_SETTINGS`（`z-drive` 専用の設定）、`CLAUDE_ARGS`、`AGY_BIN` / `AGY_SETTINGS` / `AGY_ARGS`（`--provider=gemini` のとき）。
@@ -47,7 +57,8 @@
 
 - 工程 4（実装）のタスク（実装、判断の反映、レビュー、レビュー指摘の修正）は、工程 2 と 3 が `✓` で理由のない未検出が 0 件になるまで出ない（`stages.upstream_ready`）。工程 5（レビュー）は工程 4 が `✓` になるとタスクが出る。
 - 前工程が終わっていないスライスは `z-status` の「次」が `z-golden-mutate` になる。
-- 工程 4 の照合は、strict のシナリオを「一致 / 対象外 / 不一致」に分ける。対象外は、一致しないが `data/contracts/golden-exemptions.json` のルール（GR-*）に当たったもの。ルールはガイドラインと過去の判断から人間が決め、AI は当たる違いを divergences.json に書かない。`check` の `PARITY` 行と `show` の画面にルールごとの件数が出る。
+- 工程 4 の照合は、strict のシナリオを「一致 / 不一致」に分ける。現行と変える違い（500 を 4xx で弾く、エラー本文の形、CSRF の 419 なども）は divergences.json に書き、シナリオを diverged にする。
+- 工程 3 では変異のあとに、スクリプト（`scripts/boundary_probe.py`）が生き残りの行の定数（`LessThan` の `15` など）のまわりで既存シナリオの数値と日付をずらし、元のソースと変異体で応答が変わる入力を探す。見つけた入力は legacy で golden を取って `probe_` で始まるシナリオとして足し、生き残りだけを流し直す。残ったものだけが AI のシナリオの仕事（工程 1）になり、それでも殺せないものだけを `allow` で許可する（`--tried` で何を試したかが必須。finish は tried のない新しい許可を通さない）。`probe_` のシナリオが target で落ちたら移植の取りこぼし。環境変数: `EA_PROBE=0`（止める）、`EA_PROBE_SECONDS`（変異体を試す上限秒数、デフォルト 600。まだ試していない生き残りから順に試す）、`EA_PROBE_MAX_VARIANTS`（試す入力の数、デフォルト 120）、`EA_PROBE_MAX_ADD`（1 回に足すシナリオの数、デフォルト 20）。
 - 工程 3（ミューテーション）と `lint` の結果は `$(git rev-parse --git-common-dir)/ai-workflow/stages/<slice>/` に保存される（worktree 間で共有し、git には含めない）。
 
 ## AI や運用で使うコマンド

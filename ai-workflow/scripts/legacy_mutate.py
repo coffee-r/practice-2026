@@ -5,6 +5,8 @@ golden のシナリオが現行の機能を網羅しているかを、実装の�
   legacy_mutate.py full <slice>       変異体を全部流す（長い。z-golden-mutate が流す）
   legacy_mutate.py recheck <slice>    前回の生き残りだけを、いまのシナリオで流し直す（シナリオを足したあと。z-golden-mutate が流す）。
                                       golden が古ければ先に採取する
+  legacy_mutate.py probe <slice>      説明のない生き残りを殺す境界の入力を探してシナリオに足し、足したら生き残りを流し直す
+                                      （full と recheck のあとにも自動で流れる。scripts/boundary_probe.py）
   legacy_mutate.py report <slice>     保存済みの変異の結果から、説明のない生き残り一覧だけを表示する（流し直さない）
   legacy_mutate.py down               変異用の legacy（全部のスロット）を止める
 
@@ -37,6 +39,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
+import boundary_probe
 import mutation_gate
 import scan_legacy
 from ea import ROOT, load_slice, http_call, normalize_volatile, scenarios_hash, shared_state_dir, write_json, load_json
@@ -161,6 +164,8 @@ def dc(*args, check=True):
 
 def sync():
     """legacy のソースを写し直す（前の回が途中で落ちて変異体が残っていても、ここで元に戻る）。"""
+    if not shutil.which("rsync"):
+        sys.exit("rsync がない。ホストに入れてから流し直す（docs/SCRIPTS.md の「初回の準備」）")
     MUT_DIR.mkdir(parents=True, exist_ok=True)
     subprocess.run(["rsync", "-a", "--delete", "--exclude", ".ea-coverage", f"{LEGACY}/", f"{MUT_DIR}/"], check=True)
     (COV_DIR / "out").mkdir(parents=True, exist_ok=True)
@@ -240,6 +245,39 @@ def play(meta, golden, skip, cover=False, stop_on_diff=True):
                 rel = path.removeprefix("/var/www/html/")
                 lines.setdefault(rel, set()).update(hit)
     return diffs, lines
+
+
+def play_extra(meta, extras):
+    """DB を初期化してシナリオを先頭から再生し、extras（method、path、auth、body、from）をそれぞれ from の
+    シナリオの直後に流す（元のシナリオと同じ DB の状態で試す。from がなければ最後に流す）。
+    戻り値は extras の応答（volatile を伏せた (status, body) の JSON 文字列。落ちたら "ERR:<種類>"）。"""
+    install()
+    fields = set(meta.get("volatile_fields", []))
+    after = {}
+    for i, x in enumerate(extras):
+        after.setdefault(x.get("from"), []).append(i)
+    out = [None] * len(extras)
+
+    def call(x):
+        clear_rate_limit()
+        return http_call(BASE, x["method"], x["path"], x["auth"], x.get("body"), timeout=TIMEOUT)
+
+    def extra_at(name):
+        for i in after.get(name, []):
+            try:
+                got = call(extras[i])
+                out[i] = json.dumps([got["status"], normalize_volatile(got["body"], fields)], sort_keys=True, ensure_ascii=False)
+            except Exception as e:
+                out[i] = f"ERR:{type(e).__name__}"
+
+    for sc in meta["scenarios"]:
+        try:
+            call(sc)
+        except Exception:
+            pass
+        extra_at(sc["name"])
+    extra_at(None)
+    return [o if o is not None else "ERR:NotPlayed" for o in out]
 
 
 @contextmanager
@@ -327,14 +365,17 @@ def full(slice_id, quiet=False):
                 rem = (elapsed / n) * (len(ms) - n) if n < len(ms) else 0
                 eta = f"、残り約{int(rem)}秒・終了予測 {datetime.fromtimestamp(time.time() + rem):%H:%M}" if rem >= 1 else ""
                 note(f"  {n}/{len(ms)}（殺した {killed}、生き残り {len(surv)}、{int(elapsed)}秒経過{eta}）")
-    rec = {"version": VERSION, "legacy_hash": legacy_hash(tg), "scenarios_hash": scenarios_hash(meta["scenarios"]),
-           "at": time.time(), "seconds": round(time.time() - t0), "total": len(ms), "killed": killed,
-           "unstable": sorted(unstable), "survivors": surv}
+        rec = {"version": VERSION, "legacy_hash": legacy_hash(tg), "scenarios_hash": scenarios_hash(meta["scenarios"]),
+               "at": time.time(), "seconds": round(time.time() - t0), "total": len(ms), "killed": killed,
+               "unstable": sorted(unstable), "survivors": surv}
+        added = boundary_probe.run(slice_id, rec, sys.modules[__name__])
     write_json(record_path(slice_id), rec)
+    if added:
+        rec = recheck(slice_id, probe=False)
     return rec
 
 
-def recheck(slice_id):
+def recheck(slice_id, probe=True):
     rec = record(slice_id)
     if not rec:
         sys.exit(f"LEGACY_MUTATE: {slice_id} の変異の結果がない（./z-golden-mutate --slices={slice_id}）")
@@ -376,10 +417,27 @@ def recheck(slice_id):
                     note(f"  recheck {idx}/{len(to_check)}（新しく殺した {newly}、残り {len(surv) - len(kept_allowed)}、{int(elapsed)}秒経過{eta}）")
     rec.update({"scenarios_hash": scenarios_hash(meta["scenarios"]), "unstable": sorted(unstable), "survivors": surv,
                 "killed": rec["killed"] + newly, "rechecked_at": time.time()})
-    write_json(record_path(slice_id), rec)
     skip_msg = f"（許可済み {len(kept_allowed)} 件はスキップ）" if kept_allowed else ""
     note(f"RECHECK: 生き残り {len(to_check)} 件を流し直して {newly} 件を殺した{skip_msg}（{int(time.time() - t0)}秒）")
+    return probe_and_recheck(slice_id, rec) if probe else _save(slice_id, rec)
+
+
+def _save(slice_id, rec):
+    write_json(record_path(slice_id), rec)
     return rec
+
+
+def probe_and_recheck(slice_id, rec):
+    """境界の入力を探し（boundary_probe）、シナリオを足したら生き残りだけを流し直す（1回だけ）。"""
+    if not mutation_gate.judge(slice_id, rec)["unexplained"] or not boundary_probe.enabled():
+        return _save(slice_id, rec)
+    meta, _, _ = load_slice(slice_id)
+    with lane("recheck"):
+        sync()
+        up()
+        added = boundary_probe.run(slice_id, rec, sys.modules[__name__])
+    _save(slice_id, rec)
+    return recheck(slice_id, probe=False) if added else rec
 
 
 def report(slice_id, rec):
@@ -394,13 +452,18 @@ def report(slice_id, rec):
         note(f"  注意: 許可が変異体の {g['allowed_ratio']:.0%}（目安 {g['max_allowed_ratio']:.0%}）。人間が見る")
     if g["allow_stale"]:
         note(f"  古い許可 {len(g['allow_stale'])} 件（もう生き残っていない。allowed-mutants.json から消す）")
+    probe = rec.get("probe") or {}
+    probed = set(probe.get("tried") or [])
+    if probe:
+        note(f"  境界の自動シナリオ（boundary_probe）: 試した {len(probed)} 件、殺す入力が見つかった {probe.get('found') or 0} 件")
     for s in g["unexplained_survivors"][:MAX_LINES]:
         tag = "UNCOVERED" if s["kind"] == "uncovered" else "ESCAPED"
-        note(f"  {tag}: {s['file'].removeprefix('application/')}:{s['line']} {s['mutator']}  - {s['minus'][:90]}  + {s['plus'][:90]}  [key={s['key']}]")
+        mark = " 境界は試した" if s["key"] in probed else ""
+        note(f"  {tag}: {s['file'].removeprefix('application/')}:{s['line']} {s['mutator']}  - {s['minus'][:90]}  + {s['plus'][:90]}  [key={s['key']}]{mark}")
     if len(g["unexplained_survivors"]) > MAX_LINES:
         note(f"  …ほか {len(g['unexplained_survivors']) - MAX_LINES} 件（{record_path(slice_id)}）")
     if g["unexplained"]:
-        note("  シナリオを足して殺す（UNCOVERED はその行を通る入力がない）。殺せないものだけ scripts/migrate.sh allow <slice> <key> <reason> <理由>")
+        note("  シナリオを足して殺す（UNCOVERED はその行を通る入力がない）。殺せないものだけ scripts/migrate.sh allow <slice> <key> <reason> --tried=<試したこと> <理由>")
     note(f"STATUS: {'PASS' if g['ok'] else 'FAIL'}")
     return g["ok"]
 
@@ -414,12 +477,18 @@ def main():
                 dc("down", "-v", "--remove-orphans", check=False)
         print("LEGACY_MUTATE: 変異用の legacy を止めた")
         return
-    if len(args) < 2 or args[0] not in ("full", "recheck", "report"):
+    if len(args) < 2 or args[0] not in ("full", "recheck", "report", "probe"):
         sys.exit(__doc__)
     if args[0] == "report":
         rec = record(args[1])
         if not rec:
             sys.exit(f"LEGACY_MUTATE: {args[1]} の変異の結果がない（./z-golden-mutate --slices={args[1]}）")
+        sys.exit(0 if report(args[1], rec) else 1)
+    if args[0] == "probe":
+        rec = record(args[1])
+        if not rec:
+            sys.exit(f"LEGACY_MUTATE: {args[1]} の変異の結果がない（./z-golden-mutate --slices={args[1]}）")
+        rec = probe_and_recheck(args[1], rec)
         sys.exit(0 if report(args[1], rec) else 1)
     rec = full(args[1]) if args[0] == "full" else recheck(args[1])
     sys.exit(0 if report(args[1], rec) else 1)

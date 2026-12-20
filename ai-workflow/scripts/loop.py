@@ -9,7 +9,8 @@
 drive の仕組み（docs/design/REDESIGN.md の「人間の入口を3つにする」）:
 - スライスは legacy のコントローラーのファイル名（Customers_api_v1.php）で指定する。スライスの名前（S06-customers）、
   番号（S06、6）でもよい。どのスライスの legacy_files にもないコントローラーは、その場で slice.json を作って登録する
-  （次の仕事が「シナリオを書く」になる）。
+  （次の仕事が「シナリオを書く」になる）。一部のアクションだけがスライスになっているコントローラーは、
+  残りのアクションを legacy_entries にした slice.json を作って登録する。
 - 共通の仕事（_shared: 規則の変更の洗い出し、全体への答えの反映、共通コードの失敗）は、開始時だけでなく
   仕事の切れ目ごとに見て、あればスライスの仕事より先に片付ける（drive の途中で人間が規則を変えたり、全体への
   問いに答えたりしたときも、次の1件の前に拾う）。ほかの z-drive が規則・答え・失敗の共通の仕事をしているあいだは、
@@ -52,7 +53,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from ea import HANDOFF_REL, ROOT, SHARED, resolve_slices
+from ea import HANDOFF_REL, ROOT, SHARED, SLICES_DIR, load_json, resolve_slices
 
 STATE = None  # shared_state_dir() の結果（main で決める）
 LOG_DIR = ROOT / "var" / "drive"
@@ -743,22 +744,64 @@ def slice_flag(slice_id: str) -> str:
     return r.stdout.strip()
 
 
-def register(controller: Path) -> str:
-    """どのスライスにもないコントローラーを、slice.json を置いてスライスにする（主ツリーのブランチにコミットする）。"""
+def register(controller: Path, entries=None) -> str:
+    """どのスライスにもないコントローラーを、slice.json を置いてスライスにする（主ツリーのブランチにコミットする）。
+    entries を渡すと、そのアクションだけを入口（legacy_entries）にする（ほかのスライスがすでに一部を持っているとき）。"""
     from ea import SLICES_DIR, all_slices
     nums = [int(m.group(1)) for s in all_slices() if (m := re.match(r"S(\d+)-", s))]
     stem = re.sub(r"_api_v\d+$", "", controller.stem, flags=re.I)
     name = stem.lower().replace("_", "-")
-    if any(s.split("-", 1)[1] == name for s in all_slices() if "-" in s):
-        name += "-web"  # 同じ名前の API のスライスがある（例: Customers.php と Customers_api_v1.php）
+    taken = {s.split("-", 1)[1] for s in all_slices() if "-" in s}
+    for suffix in ("", "-web", "-rest", *(f"-rest{n}" for n in range(2, 10))):
+        if name + suffix not in taken:  # 同じ名前のスライスがある（例: Customers.php と Customers_api_v1.php）
+            name += suffix
+            break
     sid = f"S{max(nums, default=0) + 1:02d}-{name}"
     d = SLICES_DIR / sid
     d.mkdir(parents=True)
     meta = {"slice": sid, "endpoints": [], "legacy_files": [controller.name], "tests": [], "mutate": [], "scenarios": []}
+    if entries:
+        meta["order"] = f"{controller.name} のうち、ほかのスライスに入っていないアクション: {', '.join(entries)}。"
+        meta["legacy_entries"] = list(entries)
     (d / "slice.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    cmd_commit([f"ai-workflow: スライス {sid} を登録する（{controller.name}）", str(d.relative_to(ROOT))])
-    log(f"登録: {controller.name} → {sid}（次の仕事はシナリオを書くこと）")
+    what = f"{controller.name} の {', '.join(e.split('::')[-1] for e in entries)}" if entries else controller.name
+    cmd_commit([f"ai-workflow: スライス {sid} を登録する（{what}）", str(d.relative_to(ROOT))])
+    log(f"登録: {what} → {sid}（次の仕事はシナリオを書くこと）")
     return sid
+
+
+def controllers_in_spec(spec: str) -> list:
+    """--slices の指定のうち、legacy のコントローラーのファイル名だったものの Path。"""
+    from ea import LEGACY_CONTROLLERS, all_slices
+    out = []
+    for t in (x.strip() for x in spec.split(",")):
+        if not t or t in all_slices() or re.fullmatch(r"S?\d+|_shared", t):
+            continue
+        name = (t if t.endswith(".php") else t + ".php").lower()
+        hit = [p for p in LEGACY_CONTROLLERS.rglob("*.php") if p.name.lower() == name] if LEGACY_CONTROLLERS.is_dir() else []
+        if hit and hit[0] not in out:
+            out.append(hit[0])
+    return out
+
+
+def uncovered_entries(controller: Path, slices: list) -> list:
+    """コントローラーの public なアクションのうち、どのスライスの入口にも入っていないもの（Booking::index の形）。
+    legacy の地図が作れなければ空（登録しない）。"""
+    import scan_legacy
+    from ea import load_json, SLICES_DIR
+    data = scan_legacy.load_map()
+    if not data:
+        return []
+    cls = next((c["name"] for c in data["classes"]
+                if c["file"].startswith("controllers/") and Path(c["file"]).name == controller.name), None)
+    if cls is None:
+        return []
+    pub = [s["id"] for s in data["symbols"] if s.get("class") == cls and s.get("public") and not s["name"].startswith("__")]
+    covered = set()
+    for s in slices:
+        meta = load_json(SLICES_DIR / s / "slice.json", {}) or {}
+        covered |= set(scan_legacy.entries_for(data, meta))
+    return [e for e in pub if e not in covered]
 
 
 def cmd_drive(args):
@@ -799,6 +842,12 @@ def cmd_drive(args):
     for s in resolved:
         sid = register(s) if isinstance(s, Path) else s
         if sid not in slices and sid != SHARED:  # _shared は指定しなくても仕事の切れ目ごとに見る
+            slices.append(sid)
+    # コントローラーの一部だけがスライスになっているとき（例: Booking.php の空き時間だけ S15）、残りのアクションを登録する
+    for ctl in controllers_in_spec(spec):
+        owners = [s for s in slices if ctl.name in (load_json(SLICES_DIR / s / "slice.json", {}) or {}).get("legacy_files", [])]
+        if owners and (rest := uncovered_entries(ctl, owners)):
+            sid = register(ctl, rest)
             slices.append(sid)
 
     w = Worker(worker_id=worker_id, provider=provider, extra_prompt=extra_prompt)
