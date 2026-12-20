@@ -161,6 +161,8 @@ def dc(*args, check=True):
 
 def sync():
     """legacy のソースを写し直す（前の回が途中で落ちて変異体が残っていても、ここで元に戻る）。"""
+    if not shutil.which("rsync"):
+        sys.exit("rsync がない。ホストに入れてから流し直す（docs/SCRIPTS.md の「初回の準備」）")
     MUT_DIR.mkdir(parents=True, exist_ok=True)
     subprocess.run(["rsync", "-a", "--delete", "--exclude", ".ea-coverage", f"{LEGACY}/", f"{MUT_DIR}/"], check=True)
     (COV_DIR / "out").mkdir(parents=True, exist_ok=True)

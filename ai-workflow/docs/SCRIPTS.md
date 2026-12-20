@@ -3,6 +3,15 @@
 すべて `ai-workflow/` ディレクトリで実行する。人間が直接使うのはルートの `z-` で始まる 3 つ（`./z-status`、`./z-drive`、`./z-golden-mutate`）と `/z-decide` だけ。それ以外の操作は Claude Code に任せる（`/operate`）。
 `scripts/migrate.sh` は AI やスクリプトが内部で使う共通コマンド（一覧は `scripts/migrate.sh help --all`）。設計の背景は `docs/design/REDESIGN.md` を参照。
 
+## 初回の準備
+
+clone した直後に一度だけ行う。以降は `z-` のコマンドが必要なコンテナを起こす。
+
+1. ホストに Docker（Compose v2）、git、python3、rsync を入れる（rsync は `z-golden-mutate` が変異体の作業コピーを作るのに使う）。
+2. legacy を置く: Easy!Appointments 1.6.1 のリリースの zip（GitHub の alextselegidis/easyappointments の Releases にある `easyappointments-1.6.1.zip`）を `ai-workflow/legacy/` に展開する（git には入らない）。`legacy/config-sample.php` を `legacy/config.php` に写し、`BASE_URL` を `http://localhost:18080`、`DB_HOST` を `legacy-db`、`DB_NAME` を `easyappointments`、`DB_USERNAME` を `root`、`DB_PASSWORD` を `secret` にする（docker-compose.yml の値）。`legacy/storage/` はコンテナの Apache が書けるようにしておく（`chmod -R a+rwX legacy/storage`）。
+3. target を用意する: `cp target/.env.example target/.env`（DB は docker-compose.yml の target-db に合わせてある）。`docker compose build` でイメージを作り、`docker compose run --rm --no-deps target-app composer install` と `docker compose run --rm --no-deps target-app php artisan key:generate` を流す。
+4. `./z-status` で一覧が出れば準備はできている。最初は全スライスの「次」が `z-golden-mutate` になる（工程 3 の結果は git に入らないため）。`./z-golden-mutate --run --background` を先に流しておく。
+
 ## 人間が使うコマンド
 
 | やりたいこと | コマンド | 補足 |
