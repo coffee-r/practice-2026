@@ -159,5 +159,5 @@
     ]}, "mode": "strict"},
     {"name": "readback_all_after_partial_error", "method": "GET", "path": "/api/v1/settings?sort=+name&length=500", "auth": true, "body": null, "mode": "strict"}
   ],
-  "rules_version": "44e1e36bf27b"
+  "rules_version": "6df6705c25fa"
 }

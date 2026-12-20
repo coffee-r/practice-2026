@@ -127,5 +127,11 @@
       "divergence_id": "DIV-S08-02"
     }
   ],
-  "rules_version": "44e1e36bf27b"
+  "rules_version": "44e1e36bf27b",
+  "rules_impact": {
+    "version": "6df6705c25fa",
+    "rule": "個別の方針 POL-004: 利用者（管理者・プロバイダー・秘書・顧客）の保存で、メールアドレスを種類を問わずほかの利用者が使っていれば、現行が同じ種類の中でしか重複を見ていなくても 400 {success: false, message} で弾き、何も書かない",
+    "todo": "秘書の作成と更新で、管理者などほかの種類の利用者のメール（例: john@example.org）を送るシナリオを足し、現行が通すなら 400 で何も書かない形の差分を approved（rule は POL-004）で記録する。共通の emailInUse が role で絞っているのを種類を問わない形にする。本文の形は問い「2026-12-21-api-v1のPOL-004のエラー本文」の答えに従う。",
+    "where": "target/app/UseCases/Shared/UserAccountService.php:603-607; target/app/Http/Controllers/Api/V1/SecretaryController.php:55,82"
+  }
 }

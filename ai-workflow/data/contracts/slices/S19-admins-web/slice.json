@@ -56,5 +56,11 @@
     {"name": "destroy_admin_last_other", "method": "POST", "path": "/admins/destroy", "auth": "session", "body": {"admin_id": 6}, "mode": "strict"},
     {"name": "destroy_last_admin_guard", "method": "POST", "path": "/admins/destroy", "auth": "session", "body": {"admin_id": 2}, "mode": "strict"}
   ],
-  "rules_version": "44e1e36bf27b"
+  "rules_version": "44e1e36bf27b",
+  "rules_impact": {
+    "version": "6df6705c25fa",
+    "rule": "個別の方針 POL-004: 利用者の保存で、メールアドレスを種類を問わずほかの利用者が使っていれば、現行が同じ種類の中でしか重複を見ていなくても 400 {success: false, message} で弾き、何も書かない / POL-005: 一覧の検索で limit を送らないときのデフォルトの件数（request('limit', 1000)）は、この行の変異を「件数の既定:」で unobservable で許可し、target の PHPUnit で 1,001 件を作って limit なしで 1,000 件返ることを確かめる",
+    "todo": "store_ignores_unknown_fields_provider_email（プロバイダーの jane@example.org で管理者を作る。現行は 200 で保存する）を 400 {success: false, message} で何も書かない diverged にし、差分を approved（rule は POL-004）で記録する。update でほかの種類のメールを送るシナリオも足す。実装ではメールの重複を種類を問わず見て、search の limit のデフォルトは PHPUnit で 1,001 件を作って確かめる（POL-005）。",
+    "where": "data/contracts/slices/S19-admins-web/slice.json:33; data/contracts/slices/S19-admins-web/slice.json:17"
+  }
 }
