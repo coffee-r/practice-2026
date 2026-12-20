@@ -1,0 +1,10 @@
+{
+  "slice": "S20-booking-cancellation",
+  "endpoints": [],
+  "legacy_files": [
+    "Booking_cancellation.php"
+  ],
+  "tests": [],
+  "mutate": [],
+  "scenarios": []
+}
