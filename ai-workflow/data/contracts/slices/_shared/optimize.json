@@ -1,0 +1,13 @@
+{
+  "impl_hash": "1ec833c49f4fa2da",
+  "summary": "直近7日で _shared は19セッション、rules が 1 回あたりキャッシュ読み 4〜7M・Read 約20回と重く、rules-44e1e36b は 3 回試行した。",
+  "proposals": [
+    {
+      "what": "rules の仕事で未確認スライスと grep 結果を scripts が前処理して渡し、AI の全 slice.json 走査を減らす",
+      "handoff": "docs/handoff/2026-12-20-rules仕事のスライス走査をスクリプトに寄せる.md"
+    }
+  ],
+  "commit": "9aceba9db80eb37917efd9fcf19a5965657698a1",
+  "analyzed_at": "2026-12-20",
+  "analyzed_ts": 1797765888.2007182
+}
