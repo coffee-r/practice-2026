@@ -35,8 +35,9 @@ AI が使う:
                             _shared、全スライスのゴールデン照合。変異は流さない）。--peek は検証だけ
   where <slice>|<名前>      現行（legacy）の関数の場所（ファイル:開始行-終了行）、呼ぶもの、呼ばれるもの。
                             スライスなら移植に要る範囲（入口のアクションからたどれる関数）
-  allow <slice> <key>|<file>::<method> <equivalent|unobservable|time> <理由>
-                            シナリオで殺せない legacy の変異の生き残りを、理由付きで許可リストに載せる
+  allow <slice> <key>|<file>::<method> <equivalent|unobservable|time> --tried=<試したこと> <理由>
+                            シナリオで殺せない legacy の変異の生き残りを、理由付きで許可リストに載せる。
+                            --tried は必須（殺すために足したシナリオの名前と入力か、試せなかったわけ）
 
 内部（z-drive やスキルが呼ぶ。調べるときだけ手で使う）:
   golden <slice>...|--changed|--all|--check   ゴールデンを採取する

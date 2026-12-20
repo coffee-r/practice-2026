@@ -7,9 +7,11 @@ data/contracts/slices/<slice>/allowed-mutants.json に理由付きで載って�
 合否は変えずに人間に知らせる。
 
 許可リストの形（AI が `scripts/migrate.sh allow` で書く）:
-    { "<key>": {"file", "method", "mutator", "minus", "plus", "reason", "why", "at"} }
+    { "<key>": {"file", "method", "mutator", "minus", "plus", "reason", "why", "tried", "probe_tried", "at"} }
     key は「ファイル、メソッド、変異の種類、元の行、変えた行」のハッシュ。行番号は使わない。
-    reason は REASONS のどれか。why は空にしない。
+    reason は REASONS のどれか。why と tried（殺すために試したシナリオか、試せなかったわけ）は空にしない。
+    probe_tried は boundary_probe.py が境界の入力を試して殺せなかった変異体か。
+    tried のない許可は finish が通さない（前からある許可はそのまま）。
 """
 
 import hashlib
@@ -70,15 +72,27 @@ def judge(slice_id: str, rec: dict) -> dict:
             "allow_stale": sorted(k for k in allowed if k not in live), "allow_invalid": bad}
 
 
-def add_allowed(slice_id: str, survivors: list, reason: str, why: str, today: str):
+def add_allowed(slice_id: str, survivors: list, reason: str, why: str, today: str, tried: str = "", probed=()):
+    """許可リストに載せる。tried（殺すために試したこと）は必須。probed はスクリプト（boundary_probe）が
+    境界の入力を試して殺せなかった変異体の key（記録に残す）。"""
     if reason not in REASONS:
         raise SystemExit(f"ERROR: reason は {', '.join(REASONS)} のどれか")
     if not why.strip():
         raise SystemExit("ERROR: why（理由）を書く")
+    if not tried.strip():
+        raise SystemExit("ERROR: tried（殺すために試したシナリオか、試せなかったわけ）を書く")
     path = SLICES_DIR / slice_id / ALLOW_FILE
     data = load_json(path, {}) or {}
     for s in survivors:
         data[s["key"]] = {k: s.get(k, "") for k in ("file", "method", "mutator", "minus", "plus")}
-        data[s["key"]].update({"reason": reason, "why": why.strip(), "at": today})
+        data[s["key"]].update({"reason": reason, "why": why.strip(), "tried": tried.strip(),
+                               "probe_tried": s["key"] in set(probed), "at": today})
     path.write_text(json.dumps(dict(sorted(data.items())), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return path
+
+
+def missing_tried(slice_id: str, before: dict) -> list:
+    """before（前のコミットの許可リスト）になかった許可のうち、tried（試したこと）が空のものの key。"""
+    data = load_json(SLICES_DIR / slice_id / ALLOW_FILE, {}) or {}
+    return sorted(k for k, e in data.items()
+                  if k not in before and not (isinstance(e, dict) and str(e.get("tried", "")).strip()))

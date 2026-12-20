@@ -616,8 +616,19 @@ def next_item(args):
 def allow(args):
     """legacy の変異の生き残りを許可リストに載せる。key は check --survivors の出力の key=。
     <file>::<method>（file は application/ からの相対パスか、その末尾）なら、そのメソッドの生き残り全部。"""
-    if len(args) < 4:
-        sys.exit("使い方: migrate.sh allow <slice> <key>|<file>::<method> <reason> <理由...>\n"
+    tried = None
+    rest = []
+    for n, x in enumerate(args):
+        if x.startswith("--tried="):
+            tried = x.split("=", 1)[1]
+        elif x == "--tried" and n + 1 < len(args):
+            tried = args[n + 1]
+        elif n == 0 or args[n - 1] != "--tried":
+            rest.append(x)
+    args = rest
+    if len(args) < 4 or not (tried or "").strip():
+        sys.exit("使い方: migrate.sh allow <slice> <key>|<file>::<method> <reason> --tried=<試したこと> <理由...>\n"
+                 "  --tried は必須: 殺すために試したシナリオ（名前と入力）か、試せなかったわけ。\n"
                  + "\n".join(f"  {k}: {v}" for k, v in mutation_gate.REASONS.items()))
     slc, key, reason, why = args[0], args[1], args[2], " ".join(args[3:])
     load_slice(slc)
@@ -629,7 +640,8 @@ def allow(args):
         hit = [x for x in surv if x.get("key") == key]
     if not hit:
         sys.exit(f"ALLOW: {slc} の生き残りに {key} がない（scripts/migrate.sh check {slc} --survivors の出力の key= を使う）")
-    path = mutation_gate.add_allowed(slc, hit, reason, why, datetime.now().strftime("%Y-%m-%d"))
+    probed = set(((stages.legacy_mutation(slc) or {}).get("probe") or {}).get("tried") or [])
+    path = mutation_gate.add_allowed(slc, hit, reason, why, datetime.now().strftime("%Y-%m-%d"), tried=tried, probed=probed)
     for x in hit:
         print(f"ALLOWED: {x['key']} {x['file']}:{x['line']} {x['mutator']}（{reason}）")
     print(f"→ {path.relative_to(ROOT)}")
@@ -754,6 +766,16 @@ def finish(args):
             rec = stages.legacy_mutation(slc)
             cur_hash = scenarios_hash(meta_c["scenarios"]) if meta_c["scenarios"] else None
             scenarios_changed = bool(rec and cur_hash and cur_hash != rec.get("scenarios_hash"))
+            allow_rel = (SLICES_DIR / slc / mutation_gate.ALLOW_FILE).relative_to(ROOT).as_posix()
+            shown = git("show", f"HEAD:./{allow_rel}")
+            try:
+                before = json.loads(shown.stdout) if shown.returncode == 0 else {}
+            except ValueError:
+                before = {}
+            no_tried = mutation_gate.missing_tried(slc, before or {})
+            if no_tried:
+                sys.exit(f"FINISH: 新しい許可 {len(no_tried)} 件に「何を試したか」（tried）がない（{no_tried[0]} など）。"
+                         "殺すシナリオを書いて試したか、試せなかったわけを allow の --tried に書く。印は残す")
             gate = mutation_gate.judge(slc, rec) if rec else None
             if not scenarios_changed and not (gate and gate["ok"]):
                 left_n = gate["unexplained"] if gate else "?"
