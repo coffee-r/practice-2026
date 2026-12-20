@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # DB の初期化と投入。使い方: scripts/bootstrap.sh [legacy|target|both]
 # target はいまのスロット（EA_SLOT）の DB、legacy は共有の1つを初期化する。
+# EA_SEED_SLICE=<slice> なら、そのスライスの slice.json の seeds（data/contracts/seeds/ の仮想データ）を両方に足す。
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
@@ -19,8 +20,18 @@ if [[ "$MODE" == "legacy" || "$MODE" == "both" ]]; then
   # 採取では期限が切れず、たまると全部 429 になる。初期化のたびに消し、採取と変異の再生ではシナリオごとにも消す。
   # Login の login_attempts_* のようにコントローラーが独自に数える記録もあるので、index.html と .htaccess 以外は全部消す
   dc_legacy exec -T legacy-app sh -c 'find storage/cache -type f ! -name index.html ! -name .htaccess -delete'
+  if [ -n "${EA_SEED_SLICE:-}" ]; then
+    python3 "$ROOT_DIR/scripts/seeds.py" sql --slice "$EA_SEED_SLICE" \
+      | dc_legacy exec -T legacy-db sh -c 'mariadb -uroot -psecret easyappointments'
+  fi
 fi
 if [[ "$MODE" == "target" || "$MODE" == "both" ]]; then
   dc exec -T target-app php artisan migrate:fresh --seed --force >/dev/null
+  if [ -n "${EA_SEED_SLICE:-}" ]; then
+    seeds="$(python3 "$ROOT_DIR/scripts/seeds.py" names "$EA_SEED_SLICE")"
+    if [ -n "$seeds" ]; then
+      dc exec -T -e EA_SEEDS="$seeds" target-app php artisan db:seed --class='Database\Seeders\LegacyFixtureSeeder' --force >/dev/null
+    fi
+  fi
 fi
 echo "BOOTSTRAP_OK: mode=$MODE slot=$EA_SLOT"

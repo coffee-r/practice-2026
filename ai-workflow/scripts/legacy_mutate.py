@@ -42,6 +42,7 @@ from pathlib import Path
 import boundary_probe
 import mutation_gate
 import scan_legacy
+import seeds
 from ea import ROOT, load_slice, http_call, normalize_volatile, scenarios_hash, shared_state_dir, write_json, load_json
 
 MAIN = scan_legacy.main_dir()
@@ -158,11 +159,11 @@ def mutants(tg):
 
 # ---- 変異用の legacy ------------------------------------------------------------------------------
 
-def dc(*args, check=True):
+def dc(*args, check=True, input=None):
     env = dict(os.environ, COMPOSE_PROJECT_NAME=PROJECT, LEGACY_PORT=PORT, EA_LEGACY_DIR=str(MUT_DIR),
                EA_LEGACY_INI_SCAN="/usr/local/etc/php/conf.d:/var/www/html/.ea-coverage",
                EA_FAKETIME=(ROOT / "data" / "contracts" / "clock.env").read_text().split("FAKETIME=", 1)[1].splitlines()[0])
-    return subprocess.run(["docker", "compose", *args], cwd=MAIN, env=env, capture_output=True, text=True, check=check)
+    return subprocess.run(["docker", "compose", *args], cwd=MAIN, env=env, capture_output=True, text=True, check=check, input=input)
 
 
 def sync():
@@ -191,11 +192,17 @@ def up():
     sys.exit("LEGACY_MUTATE: 変異用の legacy が起きない")
 
 
-def install():
+def install(meta=None):
     r = dc("exec", "-T", "legacy-app", "sh", "-c",
            "php index.php console install >/dev/null && find storage/cache -type f ! -name index.html ! -name .htaccess -delete", check=False)
     if r.returncode != 0:
         raise RuntimeError(f"console install が失敗した: {(r.stdout + r.stderr)[-300:]}")
+    # slice.json の seeds（仮想データ）を採取と同じく足す（scripts/seeds.py）
+    sql = seeds.sql((meta or {}).get("seeds") or [])
+    if sql:
+        r = dc("exec", "-T", "legacy-db", "sh", "-c", "mariadb -uroot -psecret easyappointments", input=sql, check=False)
+        if r.returncode != 0:
+            raise RuntimeError(f"仮想データを入れられなかった: {(r.stdout + r.stderr)[-300:]}")
 
 
 KEEP_IN_CACHE = {"index.html", ".htaccess"}
@@ -218,7 +225,7 @@ def clear_rate_limit():
 
 def play(meta, golden, skip, cover=False, stop_on_diff=True):
     """DB を初期化してシナリオを先頭から再生する。戻り値 (golden と違ったシナリオの一覧, 通った行 {file: set})。"""
-    install()
+    install(meta)
     on = COV_DIR / "ON"
     if cover:
         for f in (COV_DIR / "out").glob("*.json"):
@@ -259,7 +266,7 @@ def play_extra(meta, extras):
     """DB を初期化してシナリオを先頭から再生し、extras（method、path、auth、body、from）をそれぞれ from の
     シナリオの直後に流す（元のシナリオと同じ DB の状態で試す。from がなければ最後に流す）。
     戻り値は extras の応答（volatile を伏せた (status, body) の JSON 文字列。落ちたら "ERR:<種類>"）。"""
-    install()
+    install(meta)
     fields = set(meta.get("volatile_fields", []))
     after = {}
     for i, x in enumerate(extras):
@@ -352,7 +359,7 @@ def survivor(m, kind):
 
 def full(slice_id, quiet=False):
     meta, golden, _ = load_slice(slice_id)
-    if not golden.get("snapshots") or golden.get("scenarios_hash") != scenarios_hash(meta["scenarios"]):
+    if not golden.get("snapshots") or golden.get("scenarios_hash") != scenarios_hash(meta["scenarios"], meta.get("seeds")):
         sys.exit(f"LEGACY_MUTATE: {slice_id} の golden がない、または古い（先に採取する: scripts/migrate.sh golden {slice_id}）")
     tg = targets(slice_id)
     ms = mutants(tg)
@@ -373,7 +380,7 @@ def full(slice_id, quiet=False):
                 rem = (elapsed / n) * (len(ms) - n) if n < len(ms) else 0
                 eta = f"、残り約{int(rem)}秒・終了予測 {datetime.fromtimestamp(time.time() + rem):%H:%M}" if rem >= 1 else ""
                 note(f"  {n}/{len(ms)}（殺した {killed}、生き残り {len(surv)}、{int(elapsed)}秒経過{eta}）")
-        rec = {"version": VERSION, "legacy_hash": legacy_hash(tg), "scenarios_hash": scenarios_hash(meta["scenarios"]),
+        rec = {"version": VERSION, "legacy_hash": legacy_hash(tg), "scenarios_hash": scenarios_hash(meta["scenarios"], meta.get("seeds")),
                "at": time.time(), "seconds": round(time.time() - t0), "total": len(ms), "killed": killed,
                "unstable": sorted(unstable), "survivors": surv}
         added = boundary_probe.run(slice_id, rec, sys.modules[__name__])
@@ -388,7 +395,7 @@ def recheck(slice_id, probe=True):
     if not rec:
         sys.exit(f"LEGACY_MUTATE: {slice_id} の変異の結果がない（./z-golden-mutate --slices={slice_id}）")
     meta, golden, _ = load_slice(slice_id)
-    if golden.get("scenarios_hash") != scenarios_hash(meta["scenarios"]):
+    if golden.get("scenarios_hash") != scenarios_hash(meta["scenarios"], meta.get("seeds")):
         r = subprocess.run([str(ROOT / "scripts" / "capture-golden.sh"), slice_id], cwd=ROOT, capture_output=True, text=True)
         note((r.stdout + r.stderr).strip().splitlines()[-1] if (r.stdout + r.stderr).strip() else "")
         if r.returncode != 0:
@@ -423,7 +430,7 @@ def recheck(slice_id, probe=True):
                     rem = (elapsed / idx) * (len(to_check) - idx) if idx < len(to_check) else 0
                     eta = f"、残り約{int(rem)}秒・終了予測 {datetime.fromtimestamp(time.time() + rem):%H:%M}" if rem >= 1 else ""
                     note(f"  recheck {idx}/{len(to_check)}（新しく殺した {newly}、残り {len(surv) - len(kept_allowed)}、{int(elapsed)}秒経過{eta}）")
-    rec.update({"scenarios_hash": scenarios_hash(meta["scenarios"]), "unstable": sorted(unstable), "survivors": surv,
+    rec.update({"scenarios_hash": scenarios_hash(meta["scenarios"], meta.get("seeds")), "unstable": sorted(unstable), "survivors": surv,
                 "killed": rec["killed"] + newly, "rechecked_at": time.time()})
     skip_msg = f"（許可済み {len(kept_allowed)} 件はスキップ）" if kept_allowed else ""
     note(f"RECHECK: 生き残り {len(to_check)} 件を流し直して {newly} 件を殺した{skip_msg}（{int(time.time() - t0)}秒）")

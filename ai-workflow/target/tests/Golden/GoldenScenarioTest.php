@@ -3,6 +3,7 @@
 namespace Tests\Golden;
 
 use App\Models\User;
+use Database\Seeders\LegacyFixtureSeeder;
 use Illuminate\Contracts\Encryption\Encrypter;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -17,7 +18,8 @@ use Tests\TestCase;
  * 契約の場所: 環境変数 EA_CONTRACTS_DIR、なければ target の隣の data/contracts/（コンテナでは読み取り専用でマウント）。
  * EA_GOLDEN_SLICES=S01-...,S02-... で絞る。EA_GOLDEN_REPORT=<ファイル> で結果を JSON に書く（verify_slice.py が読む）。
  * EA_GOLDEN_ACTUALS=1 なら、全シナリオの target の応答も書く（migrate.sh show）。
- * シナリオの auth: false（なし）、true（API の Basic 認証）、"session"（管理画面にログインした管理者。scripts/ea.py の http_call と同じ）。
+ * シナリオの auth: false（なし）、true（API の Basic 認証）、"session"（管理画面にログインした管理者。scripts/ea.py の http_call と同じ）、
+ * "session:<ログイン名>"（仮想データ data/contracts/seeds/ の利用者でログインした状態。slice.json の seeds で入れた利用者）。
  * session はシナリオごとにセッションを空にしてログインし直す（legacy の採取もシナリオごとにログインする）。
  * strict のシナリオは一致か不一致だけ。現行と変えてよい違いは divergences.json に書く（diverged のシナリオ）。
  * 「今」は data/contracts/clock.env の日時に固定する（Carbon::setTestNow。legacy の採取は同じ日時を libfaketime で固定する）。
@@ -74,6 +76,10 @@ class GoldenScenarioTest extends TestCase
             DB::select('select setval(?, 1, false)', [$row->sequencename]);
         }
         $this->seed();
+        // slice.json の seeds（data/contracts/seeds/ の仮想データ。legacy の採取にも同じものが入っている）
+        if (! empty($meta['seeds'])) {
+            $this->app->make(LegacyFixtureSeeder::class)->load($meta['seeds']);
+        }
 
         $failures = [];
         $loggedIn = false;
@@ -89,7 +95,7 @@ class GoldenScenarioTest extends TestCase
             if ($sc['auth'] === true) {
                 $server['HTTP_AUTHORIZATION'] = 'Basic '.base64_encode('administrator:administrator');
             }
-            if ($sc['auth'] === 'session') {
+            if (is_string($sc['auth']) && str_starts_with($sc['auth'], 'session')) {
                 $server['HTTP_X_CSRF_TOKEN'] = self::CSRF_TOKEN;
             }
             $content = null;
@@ -139,17 +145,18 @@ class GoldenScenarioTest extends TestCase
     // セッションを捨てる（legacy では session でないシナリオは cookie を送らない）。ほかのシナリオのセッションには触らない
     private function authenticate(mixed $auth, bool &$loggedIn): void
     {
-        if ($auth !== true && $auth !== false && $auth !== 'session') {
-            throw new \InvalidArgumentException('unknown auth '.json_encode($auth).' (false, true, "session")');
+        $user = $auth === 'session' ? 'administrator' : (is_string($auth) && str_starts_with($auth, 'session:') ? substr($auth, 8) : null);
+        if ($auth !== true && $auth !== false && $user === null) {
+            throw new \InvalidArgumentException('unknown auth '.json_encode($auth).' (false, true, "session", "session:<ログイン名>")');
         }
         if ($loggedIn) {
             $this->app['auth']->forgetGuards();
             $this->flushSession();
             $loggedIn = false;
         }
-        if ($auth === 'session') {
+        if ($user !== null) {
             $this->flushSession();
-            $this->actingAs(User::query()->where('username', 'administrator')->firstOrFail());
+            $this->actingAs(User::query()->where('username', $user)->firstOrFail());
             $this->withSession(['_token' => self::CSRF_TOKEN]);
             $loggedIn = true;
         }

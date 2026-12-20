@@ -639,6 +639,10 @@ def next_item(args):
         print("\n".join(legacy))
     elif meta.get("legacy_files"):
         print(f"現行: legacy/application/ の " + "、".join(meta["legacy_files"]))
+    if item["kind"] in ("scenario", "cover"):
+        import seeds
+        print(f"仮想データ（slice.json の seeds で選ぶ。いま: {', '.join(meta.get('seeds') or []) or 'なし'}）:")
+        print("\n".join(f"  {line}" for line in seeds.describe()) or "  （data/contracts/seeds/ にない）")
     if item["kind"] == "review":
         print(f"確かめる: scripts/migrate.sh lint {item['slice']}（機械の指摘）")
     elif item["kind"] == "optimize":
@@ -832,7 +836,7 @@ def finish(args):
         if cover_item:
             meta_c, golden_c, _ = load_slice(slc)
             rec = stages.legacy_mutation(slc)
-            cur_hash = scenarios_hash(meta_c["scenarios"]) if meta_c["scenarios"] else None
+            cur_hash = scenarios_hash(meta_c["scenarios"], meta_c.get("seeds")) if meta_c["scenarios"] else None
             scenarios_changed = bool(rec and cur_hash and cur_hash != rec.get("scenarios_hash"))
             allow_rel = (SLICES_DIR / slc / mutation_gate.ALLOW_FILE).relative_to(ROOT).as_posix()
             shown = git("show", f"HEAD:./{allow_rel}")
@@ -978,7 +982,8 @@ def replay(args):
     # legacy は1つを共有するので、採取と同じロックの中で初期化して流す（採取の途中の DB を壊さない）
     with legacy_lock():
         for mode in ("legacy", "target"):
-            subprocess.run([str(ROOT / "scripts" / "bootstrap.sh"), mode], cwd=ROOT, check=True, capture_output=True)
+            subprocess.run([str(ROOT / "scripts" / "bootstrap.sh"), mode], cwd=ROOT, check=True, capture_output=True,
+                           env=dict(os.environ, EA_SEED_SLICE=slc))
         for sc in meta["scenarios"][: names.index(name) + 1]:
             for label, base in (("legacy", LEGACY_BASE), ("target", TARGET_BASE)):
                 out[label] = http_call(base, sc["method"], sc["path"], sc["auth"], sc.get("body"))

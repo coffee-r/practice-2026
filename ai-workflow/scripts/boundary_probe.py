@@ -301,7 +301,7 @@ def run(slice_id, rec, lm) -> int:
              != (new[n]["status"], lm.normalize_volatile(new[n]["body"], fields))]
     if r.returncode == 0 and moved:
         r = subprocess.CompletedProcess(r.args, 1, f"足したシナリオで既存の golden が変わった（{', '.join(moved[:3])}）", "")
-    if r.returncode != 0 or golden2.get("scenarios_hash") != scenarios_hash(meta2["scenarios"]):
+    if r.returncode != 0 or golden2.get("scenarios_hash") != scenarios_hash(meta2["scenarios"], meta2.get("seeds")):
         subprocess.run(["git", "checkout", "--", str(path.relative_to(ROOT)),
                         str((SLICES_DIR / slice_id / "golden.json").relative_to(ROOT))], cwd=ROOT)
         lm.note(f"PROBE: {slice_id} 採取が通らなかったので足すのをやめた（{(r.stdout + r.stderr).strip()[-200:]}）")

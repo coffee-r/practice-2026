@@ -139,7 +139,7 @@ def slice_state(slice_id: str, redo_impl_reasons=()) -> dict:
         st[SCENARIO] = st[CAPTURE] = st[MUTATE] = st[COVER] = NA
     else:
         # 2 採取
-        cur = scenarios_hash(meta["scenarios"]) if meta["scenarios"] else None
+        cur = scenarios_hash(meta["scenarios"], meta.get("seeds")) if meta["scenarios"] else None
         if meta["scenarios"] and golden.get("scenarios_hash"):
             st[CAPTURE] = DONE if golden["scenarios_hash"] == cur else REDO
         if meta["scenarios"] and st[CAPTURE] != DONE:

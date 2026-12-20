@@ -6,6 +6,7 @@
   --check    取り直しが要るスライスを表示するだけ（終了コード 1 なら要る）
 """
 
+import os
 import subprocess
 import sys
 
@@ -14,7 +15,7 @@ from ea import ROOT, LEGACY_BASE, all_slices, http_call, load_slice, scenarios_h
 
 def stale(slice_id: str) -> bool:
     meta, golden, _ = load_slice(slice_id)
-    return golden.get("scenarios_hash") != scenarios_hash(meta["scenarios"])
+    return golden.get("scenarios_hash") != scenarios_hash(meta["scenarios"], meta.get("seeds"))
 
 
 KEEP_IN_CACHE = {"index.html", ".htaccess"}
@@ -41,13 +42,15 @@ def clear_rate_limit():
 def capture(slice_id: str):
     meta, _, _ = load_slice(slice_id)
     # stderr は出す（legacy の時刻が固定されていないときの案内を見せる）
-    if sh(str(ROOT / "scripts" / "bootstrap.sh"), "legacy", stdout=subprocess.DEVNULL).returncode != 0:
+    # slice.json の seeds（仮想データ）も入れる（scripts/seeds.py。target の照合も同じデータで初期化する）
+    if sh(str(ROOT / "scripts" / "bootstrap.sh"), "legacy", stdout=subprocess.DEVNULL,
+          env=dict(os.environ, EA_SEED_SLICE=slice_id)).returncode != 0:
         sys.exit(f"CAPTURE_FAIL: {slice_id}: legacy の初期化に失敗した（上の出力）")
     snapshots = {}
     for sc in meta["scenarios"]:
         clear_rate_limit()
         snapshots[sc["name"]] = http_call(LEGACY_BASE, sc["method"], sc["path"], sc["auth"], sc.get("body"))
-    write_json(SLICES_DIR / slice_id / "golden.json", {"scenarios_hash": scenarios_hash(meta["scenarios"]), "snapshots": snapshots})
+    write_json(SLICES_DIR / slice_id / "golden.json", {"scenarios_hash": scenarios_hash(meta["scenarios"], meta.get("seeds")), "snapshots": snapshots})
     print(f"CAPTURE_OK: {slice_id} scenarios={len(snapshots)}")
 
 

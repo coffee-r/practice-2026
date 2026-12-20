@@ -1,0 +1,68 @@
+{
+  "description": "ログインできる管理者以外の利用者（プロバイダーの provider2 と、その秘書の secretary1）。権限で弾かれる 403 や、自分の分だけ見える一覧のシナリオに、auth \"session:provider2\" などで使う",
+  "logins": {
+    "provider2": "provider-pass",
+    "secretary1": "secretary-pass"
+  },
+  "tables": {
+    "ea_users": [
+      {
+        "id": 100,
+        "first_name": "Paula",
+        "last_name": "Provider",
+        "email": "paula@example.org",
+        "phone_number": "+10000000000",
+        "timezone": "UTC",
+        "language": "english",
+        "is_private": 0,
+        "id_roles": 2
+      },
+      {
+        "id": 101,
+        "first_name": "Sam",
+        "last_name": "Secretary",
+        "email": "sam@example.org",
+        "phone_number": "+10000000000",
+        "timezone": "UTC",
+        "language": "english",
+        "is_private": 0,
+        "id_roles": 4
+      }
+    ],
+    "ea_user_settings": [
+      {
+        "id_users": 100,
+        "username": "provider2",
+        "password": "$2y$12$33mGfV/5WFwU0GRBstRk4emuxQgV9zuqrfk5KobKmReF/Stvw3vji",
+        "salt": "",
+        "working_plan": "{\"monday\":{\"start\":\"09:00\",\"end\":\"18:00\",\"breaks\":[{\"start\":\"14:30\",\"end\":\"15:00\"}]},\"tuesday\":{\"start\":\"09:00\",\"end\":\"18:00\",\"breaks\":[{\"start\":\"14:30\",\"end\":\"15:00\"}]},\"wednesday\":{\"start\":\"09:00\",\"end\":\"18:00\",\"breaks\":[{\"start\":\"14:30\",\"end\":\"15:00\"}]},\"thursday\":{\"start\":\"09:00\",\"end\":\"18:00\",\"breaks\":[{\"start\":\"14:30\",\"end\":\"15:00\"}]},\"friday\":{\"start\":\"09:00\",\"end\":\"18:00\",\"breaks\":[{\"start\":\"14:30\",\"end\":\"15:00\"}]},\"saturday\":{\"start\":\"09:00\",\"end\":\"18:00\",\"breaks\":[{\"start\":\"14:30\",\"end\":\"15:00\"}]},\"sunday\":{\"start\":\"09:00\",\"end\":\"18:00\",\"breaks\":[{\"start\":\"14:30\",\"end\":\"15:00\"}]}}",
+        "working_plan_exceptions": "{}",
+        "notifications": 1,
+        "google_sync": 0,
+        "sync_past_days": 30,
+        "sync_future_days": 90,
+        "calendar_view": "default"
+      },
+      {
+        "id_users": 101,
+        "username": "secretary1",
+        "password": "$2y$12$7zdOLgvesYwUWeEWTvRZD.lZlMWO6SW8N0Oi5cJC20Eb7QkBNg34q",
+        "salt": "",
+        "notifications": 1,
+        "calendar_view": "default"
+      }
+    ],
+    "ea_services_providers": [
+      {
+        "id_users": 100,
+        "id_services": 1
+      }
+    ],
+    "ea_secretaries_providers": [
+      {
+        "id_users_secretary": 101,
+        "id_users_provider": 100
+      }
+    ]
+  }
+}

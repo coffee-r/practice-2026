@@ -10,7 +10,7 @@
 - 出力を変える変更は、`docs/GUIDELINES.md`「既存バグの扱い」で許可されたものだけ行う（`divergences.json` に `approved` と根拠の `rule` を記録）。それ以外は `proposed` で現行と同じ出力に保つ（却下時は `strict` に戻す）か、`docs/handoff/` に確認事項を書く。
 
 ## 最低限の運用ルール
-- 置き場所: 文章は `docs/`、設定・仕様データは `data/contracts/`、DB ダンプ等の入力データは `data/dumps/`（個人情報はマスクする）。`golden.json` はスクリプト専用で手動編集しない。
+- 置き場所: 文章は `docs/`、設定・仕様データは `data/contracts/`（仮想データは `data/contracts/seeds/`、人間が管理）、DB ダンプ等の入力データは `data/dumps/`（個人情報はマスクする）。`golden.json` はスクリプト専用で手動編集しない。
 - 時刻: 現在時刻は `data/contracts/clock.env` に固定。target では Carbon で読む（`date()` や `new DateTime('now')` は使わない）。
 - 並列と実行: コンテナの枠（スロット）は z-drive が用意するので AI は `scripts/slot.sh` を呼ばない。同じスライスを並列で触らない。共通ロジックは 2 つ目のスライスで必要になったときに `target/app/UseCases/Shared/` へ切り出す。
 - 作業は `scripts/migrate.sh` で進め、完了は `scripts/migrate.sh finish <ITEM>` で確認する。重いミューテーションテストはセッション内で回さず `./z-golden-mutate` に任せる。

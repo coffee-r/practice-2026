@@ -18,6 +18,8 @@ import urllib.request
 ROOT = Path(__file__).resolve().parent.parent
 CONTRACTS_DIR = ROOT / "data" / "contracts"
 SLICES_DIR = CONTRACTS_DIR / "slices"
+# 仮想データ（slice.json の seeds で選ぶ。scripts/seeds.py）
+SEEDS_DIR = CONTRACTS_DIR / "seeds"
 REPORTS_DIR = ROOT / "var" / "reports"
 AUTH_HDR = "Basic " + base64.b64encode(b"administrator:administrator").decode()
 # シナリオの "auth": "session" で使うログイン（legacy の console install と target の seeder が作る管理者）
@@ -180,10 +182,15 @@ def load_slice(slice_id: str):
     return meta, golden, divergences
 
 
-def scenarios_hash(scenarios) -> str:
-    """採取に効く項目だけのハッシュ。mode や divergence_id を変えても取り直しは要らない。"""
+def scenarios_hash(scenarios, seeds=None) -> str:
+    """採取に効く項目だけのハッシュ。mode や divergence_id を変えても取り直しは要らない。
+    seeds（slice.json の seeds）があれば、その仮想データの中身も含める（データを変えたら取り直しになる）。
+    seeds がなければ以前と同じ値（仮想データを使わないスライスは取り直さない）。"""
     keys = ("name", "method", "path", "auth", "body")
     canon = [{k: s.get(k) for k in keys} for s in scenarios]
+    if seeds:
+        canon = {"scenarios": canon, "seeds": [[n, (SEEDS_DIR / f"{n}.json").read_text(encoding="utf-8")
+                                                 if (SEEDS_DIR / f"{n}.json").is_file() else None] for n in seeds]}
     return hashlib.sha256(json.dumps(canon, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
 
 
@@ -241,13 +248,23 @@ def _csrf_headers(jar):
     return headers
 
 
-def session_opener(base: str, timeout=30):
+def seed_login(username: str) -> dict:
+    """"auth": "session:<ログイン名>" の資格情報。仮想データ（data/contracts/seeds/*.json）の logins から探す。"""
+    for f in sorted(SEEDS_DIR.glob("*.json")):
+        logins = (load_json(f, {}) or {}).get("logins") or {}
+        if username in logins:
+            return {"username": username, "password": logins[username]}
+    raise ValueError(f"auth \"session:{username}\" のログインが仮想データの logins にない（data/contracts/seeds/）")
+
+
+def session_opener(base: str, timeout=30, login=None):
     """管理画面にログインしたセッション（cookie を持ち回る opener と cookie の入れ物）を返す。
-    GET /login で CSRF の cookie を受け、POST /login/validate に資格情報を送る。legacy と target で同じパス。"""
+    GET /login で CSRF の cookie を受け、POST /login/validate に資格情報を送る。legacy と target で同じパス。
+    login がなければ管理者（SESSION_LOGIN）。"""
     jar = http.cookiejar.CookieJar()
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
     first = _send(opener, base + "/login", "GET", {}, None, timeout)
-    res = _send(opener, base + "/login/validate", "POST", _csrf_headers(jar), SESSION_LOGIN, timeout)
+    res = _send(opener, base + "/login/validate", "POST", _csrf_headers(jar), login or SESSION_LOGIN, timeout)
     if res["status"] != 200 or not isinstance(res["body"], dict) or res["body"].get("success") is not True:
         raise RuntimeError(f"session login failed at {base}: GET /login -> {first['status']}, "
                            f"POST /login/validate -> {res['status']} {str(res['body'])[:200]}")
@@ -256,12 +273,14 @@ def session_opener(base: str, timeout=30):
 
 def http_call(base: str, method: str, path: str, auth, body, timeout=30):
     """シナリオを1件送る。auth: false（なし）、true（API の Basic 認証）、"session"（管理画面にログインしたセッション。
-    CSRF のトークンも付ける）。セッションはシナリオごとにログインし直し、前のシナリオの状態を持ち越さない。"""
-    if auth == "session":
-        opener, jar = session_opener(base, timeout)
+    CSRF のトークンも付ける）、"session:<ログイン名>"（仮想データの利用者でログインしたセッション。パスワードは
+    仮想データの logins）。セッションはシナリオごとにログインし直し、前のシナリオの状態を持ち越さない。"""
+    if auth == "session" or (isinstance(auth, str) and auth.startswith("session:")):
+        login = seed_login(auth.split(":", 1)[1]) if auth != "session" else None
+        opener, jar = session_opener(base, timeout, login)
         return _send(opener, base + path, method, _csrf_headers(jar), body, timeout)
     if auth not in (True, False):
-        raise ValueError(f"unknown auth {auth!r} (false, true, \"session\")")
+        raise ValueError(f"unknown auth {auth!r} (false, true, \"session\", \"session:<ログイン名>\")")
     headers = {"Authorization": AUTH_HDR} if auth else {}
     return _send(urllib.request.build_opener(), base + path, method, headers, body, timeout)
 

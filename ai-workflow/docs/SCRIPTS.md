@@ -64,6 +64,7 @@ clone した直後に一度だけ行う。以降は `z-` のコマンドが必�
 - 前工程が終わっていないスライスは `z-status` の「次」が `z-golden-mutate` になる。
 - 工程 5 の照合は、strict のシナリオを「一致 / 不一致」に分ける。現行と変える違い（500 を 4xx で弾く、エラー本文の形、CSRF の 419 なども）は divergences.json に書き、シナリオを diverged にする。
 - 工程 3 では変異のあとに、スクリプト（`scripts/boundary_probe.py`）が生き残りの行の定数（`LessThan` の `15` など）のまわりで既存シナリオの数値と日付をずらし、元のソースと変異体で応答が変わる入力を探す。見つけた入力は legacy で golden を取って `probe_` で始まるシナリオとして足し、生き残りだけを流し直す。残ったものだけが工程 4（網羅、`<slice>/cover`）の仕事になり、それでも殺せないものだけを `allow` で許可する（`--tried` で何を試したかが必須。finish は tried のない新しい許可を通さない）。`probe_` のシナリオが target で落ちたら移植の取りこぼし。環境変数: `EA_PROBE=0`（止める）、`EA_PROBE_SECONDS`（変異体を試す上限秒数、デフォルト 600。まだ試していない生き残りから順に試す）、`EA_PROBE_MAX_VARIANTS`（試す入力の数、デフォルト 120）、`EA_PROBE_MAX_ADD`（1 回に足すシナリオの数、デフォルト 20）。
+- 初期データだけでは試せない状態（管理者以外の利用者、件数の多い一覧など）は、人間が `data/contracts/seeds/` に仮想データを置き、工程 1・4 の AI が `slice.json` の `seeds` で選ぶ。選んだスライスは工程 2・3・5 の初期化で legacy と target の両方に同じデータが入る。仮想データの利用者でログインするシナリオは `auth` を `"session:<ログイン名>"` にする。仮想データを変えると、選んでいるスライスのゴールデンは取り直しになる。
 - 工程 3（ミューテーション）と `lint` の結果は `$(git rev-parse --git-common-dir)/ai-workflow/stages/<slice>/` に保存される（worktree 間で共有し、git には含めない）。
 
 ## AI や運用で使うコマンド
@@ -82,7 +83,8 @@ clone した直後に一度だけ行う。以降は `z-` のコマンドが必�
 | 現行コードの関数を探す | `scripts/migrate.sh where <slice>\|<名前>` | インデックスは `scan-legacy` で再生成 |
 | 次のタスクを確認するだけ | `scripts/migrate.sh next --peek [--slice <s>]` | |
 | トークン使用量を見る | `scripts/migrate.sh usage [--days N] [--slice <slice>] [--sessions]` | |
-| スロット・DB の操作 | `scripts/migrate.sh slot up\|down\|info`、`bootstrap [legacy\|target\|both]` | |
+| スロット・DB の操作 | `scripts/migrate.sh slot up\|down\|info`、`bootstrap [legacy\|target\|both]` | `EA_SEED_SLICE=<slice>` を付けると、そのスライスの仮想データも入れる |
+| 仮想データの一覧 | `python3 scripts/seeds.py list` | `data/contracts/seeds/`。スライスは `slice.json` の `seeds` で選ぶ（`data/README.md`） |
 
 ## 注意点
 

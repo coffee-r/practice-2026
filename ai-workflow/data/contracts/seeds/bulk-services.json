@@ -1,0 +1,19 @@
+{
+  "description": "サービスを 1,001 件（id 100〜1100、名前は Bulk service 1〜1001）。一覧の件数の既定値や上限、ページ送りのシナリオに使う",
+  "tables": {
+    "ea_services": [
+      {
+        "_repeat": 1001,
+        "id": 100,
+        "name": "Bulk service {i}",
+        "duration": 30,
+        "price": 0,
+        "currency": "",
+        "slot_interval": 15,
+        "color": "#7cbae8",
+        "attendants_number": 1,
+        "is_private": 0
+      }
+    ]
+  }
+}

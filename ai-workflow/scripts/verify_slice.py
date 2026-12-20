@@ -46,9 +46,10 @@ def check_diverged(actual, expected):
     return True, "ok"
 
 
-def parity_http(meta, golden, divergences):
-    """HTTP で target のサーバーに対して照合する（--http）。スロットの DB を初期化する。"""
-    sh(str(ROOT / "scripts" / "bootstrap.sh"), "target", check=True, stdout=subprocess.DEVNULL)
+def parity_http(slice_id, meta, golden, divergences):
+    """HTTP で target のサーバーに対して照合する（--http）。スロットの DB を初期化する（slice.json の seeds も入れる）。"""
+    sh(str(ROOT / "scripts" / "bootstrap.sh"), "target", check=True, stdout=subprocess.DEVNULL,
+       env=dict(os.environ, EA_SEED_SLICE=slice_id))
     res = {"strict": [0, 0], "diverged": [0, 0], "pending": 0, "proposed": 0, "failures": []}
     fields = set(meta.get("volatile_fields", []))
     snaps = golden.get("snapshots", {})
@@ -157,7 +158,7 @@ def main():
     report_dir = REPORTS_DIR / a.slice
     report_dir.mkdir(parents=True, exist_ok=True)
 
-    stale = golden.get("scenarios_hash") != scenarios_hash(meta["scenarios"]) and not shared
+    stale = golden.get("scenarios_hash") != scenarios_hash(meta["scenarios"], meta.get("seeds")) and not shared
     if shared:
         # 全テストと全スライスの照合。スライスの照合の失敗はそのスライスの仕事なので、_shared の失敗にはしない
         gold, pu = run_phpunit(all_slices(), None, report_dir)
@@ -170,7 +171,7 @@ def main():
     else:
         gold, pu = run_phpunit([] if a.http else [a.slice], meta["tests"], report_dir)
     if not shared and a.http:
-        p = parity_http(meta, golden, divergences)
+        p = parity_http(a.slice, meta, golden, divergences)
     elif not shared:
         p = gold.get(a.slice) or {"strict": [0, 0], "diverged": [0, 0], "pending": 0, "proposed": 0,
                                   "failures": [{"scenario": "(GoldenScenarioTest)", "mode": "error", "reason": "照合のテストが結果を出さなかった（var/reports/<slice>/phpunit.log）"}]}
