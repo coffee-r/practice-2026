@@ -53,7 +53,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from ea import HANDOFF_REL, ROOT, SHARED, SLICES_DIR, load_json, resolve_slices
+import ea
+from ea import HANDOFF_REL, ROOT, SHARED, SLICES_DIR, git, load_json, main_dir, pid_alive, resolve_slices
 
 STATE = None  # shared_state_dir() の結果（main で決める）
 LOG_DIR = ROOT / "var" / "drive"
@@ -119,7 +120,7 @@ def fmt_dur(sec: float) -> str:
 
 def estimate_duration(kind: str):
     """過去の所要時間（durations.json）から中央値（秒）を返す。実績がなければ None。"""
-    data = read_json(STATE / "durations.json", {}) or {}
+    data = read_state(STATE / "durations.json", {}) or {}
     vals = data.get(kind) or data.get("_all") or []
     if not vals:
         return None
@@ -133,12 +134,12 @@ def record_duration(kind: str, seconds: float):
     p = STATE / "durations.json"
     with open(STATE / "durations.lock", "w") as lk:
         fcntl.flock(lk, fcntl.LOCK_EX)
-        data = read_json(p, {}) or {}
+        data = read_state(p, {}) or {}
         for k in (kind, "_all"):
             arr = list(data.get(k) or [])
             arr.append(round(seconds, 1))
             data[k] = arr[-20:]
-        write_json(p, data)
+        write_state(p, data)
 
 
 def active_drives() -> list:
@@ -146,7 +147,7 @@ def active_drives() -> list:
     out, seen = [], set()
     files = sorted(STATE.glob("drive-w*.json")) + ([STATE / "drive.json"] if (STATE / "drive.json").exists() else [])
     for f in files:
-        d = read_json(f)
+        d = read_state(f)
         if not isinstance(d, dict) or not pid_alive(d.get("pid")) or d["pid"] in seen:
             continue
         seen.add(d["pid"])
@@ -174,7 +175,7 @@ def shared_claimed_elsewhere(own_pid: int):
             continue
         if owner and not pid_alive(owner):
             continue
-        if time.time() - at < 2 * 3600:  # migrate.py の LEASE_SECONDS と同じ
+        if time.time() - at < 2 * 3600:  # items.py の LEASE_SECONDS と同じ
             return c.name.replace("__", "/", 1)
     return None
 
@@ -207,42 +208,26 @@ def acquire_worker():
     return None, []
 
 
-def git(*args, cwd=ROOT, check=False):
-    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=check)
-
-
 def shared_state_dir() -> Path:
-    common = git("rev-parse", "--git-common-dir", check=True).stdout.strip()
-    d = (ROOT / common).resolve() / "ai-workflow"
+    d = ea.shared_state_dir()
     (d / "loop").mkdir(parents=True, exist_ok=True)
     return d
-
-
-def main_dir() -> Path:
-    prefix = git("rev-parse", "--show-prefix", check=True).stdout.strip().rstrip("/")
-    return STATE.parent.parent / prefix  # $GIT_COMMON_DIR/.. がメインの作業ツリー
 
 
 def log(msg):
     print(f"{datetime.now():%F %T} {_LOG_PREFIX}[{_PHASE}] {msg}", flush=True)
 
 
-def pid_alive(pid) -> bool:
-    try:
-        os.kill(int(pid), 0)
-        return True
-    except (OSError, ValueError, TypeError):
-        return False
-
-
-def read_json(path: Path, default=None):
+def read_state(path: Path, default=None):
+    """z-drive の状態ファイル（drive-w*.json など）を読む。壊れていれば default。"""
     try:
         return json.loads(path.read_text())
     except (OSError, ValueError):
         return default
 
 
-def write_json(path: Path, data):
+def write_state(path: Path, data):
+    """状態ファイルを書く。読み手が途中の内容を見ないよう、一時ファイルから置き換える。"""
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False))
     tmp.replace(path)
@@ -282,7 +267,7 @@ def integrate(quiet=False):
         branches = [b for b in git("for-each-ref", "--format=%(refname:short)", "refs/heads/loop/").stdout.split() if b]
         taken = 0
         dropped_f = STATE / "loop" / "dropped.json"
-        dropped = set(read_json(dropped_f, []) or [])
+        dropped = set(read_state(dropped_f, []) or [])
         for b in branches:
             for c in not_integrated(target, b):
                 if c in dropped:
@@ -296,7 +281,7 @@ def integrate(quiet=False):
                         continue
                     git("cherry-pick", "--abort")
                     dropped.add(c)
-                    write_json(dropped_f, sorted(dropped)[-200:])
+                    write_state(dropped_f, sorted(dropped)[-200:])
                     subj = git("log", "-1", "--format=%s", c).stdout.strip()
                     log(f"INTEGRATE: 衝突したので捨てた: {b} {c[:7]} {subj}")
                     break
@@ -792,7 +777,6 @@ def uncovered_entries(controller: Path, slices: list) -> list:
     """コントローラーの public なアクションのうち、どのスライスの入口にも入っていないもの（Booking::index の形）。
     legacy の地図が作れなければ空（登録しない）。"""
     import scan_legacy
-    from ea import load_json, SLICES_DIR
     data = scan_legacy.load_map()
     if not data:
         return []
@@ -861,11 +845,11 @@ def cmd_drive(args):
              "slices": slices, "provider": provider, "item": None}
     if extra_prompt:
         state["extra_prompt"] = extra_prompt
-    write_json(state_f, state)
+    write_state(state_f, state)
 
     def on_start(key, logf, _base, eta_ts=None):
         state.update(item=key, log=str(logf.relative_to(ROOT)), item_since=time.time(), eta=eta_ts)
-        write_json(state_f, state)
+        write_state(state_f, state)
 
     for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         signal.signal(sig, lambda *_: w.stop())
@@ -912,7 +896,7 @@ def cmd_drive(args):
                 return None
             res, key = w.run_one(SHARED, on_start)
             state.update(item=None, eta=None)
-            write_json(state_f, state)
+            write_state(state_f, state)
             if res == "none":
                 return None
             shared["sessions"] += 1
@@ -938,7 +922,7 @@ def cmd_drive(args):
             if end_reason:
                 break
             state.update(pending_slices=slices[qi + 1:])
-            write_json(state_f, state)
+            write_state(state_f, state)
             taken = {}
             sessions = 0
             while True:
@@ -950,7 +934,7 @@ def cmd_drive(args):
                     break
                 res, key = w.run_one(s, on_start)
                 state.update(item=None, eta=None)
-                write_json(state_f, state)
+                write_state(state_f, state)
                 if res == "none":
                     break
                 sessions += 1

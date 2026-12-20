@@ -16,24 +16,19 @@
 set -euo pipefail
 usage() { sed -n '2,/^set -euo pipefail/p' "${BASH_SOURCE[0]}" | sed '$d' | sed -E 's/^# ?//'; }
 if [ $# -eq 0 ] || [ "$1" = "-h" ] || [ "$1" = "--help" ]; then usage; exit 0; fi
-# 打ち間違い（--recreat など）で黙って既定のまま流さないように、知らない引数は断る
-expect=""
-for a in "$@"; do
-  if [ -n "$expect" ]; then expect=""; continue; fi
-  case "$a" in
-    --run|--recreate|--background|--slices=*|--until=*) ;;
-    --slices|--until) expect=1 ;;
-    *) echo "z-golden-mutate: 知らない引数: $a" >&2; usage >&2; exit 2 ;;
-  esac
-done
 S="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/scripts"
+# 打ち間違い（--recreat など）で黙って既定のまま流さないように、知らない引数は断る
 args=()
 bg=0
+expect=""
 for a in "$@"; do
+  if [ -n "$expect" ]; then args+=("$a"); expect=""; continue; fi
   case "$a" in
     --background) bg=1 ;;
     --run) ;;
-    *) args+=("$a") ;;
+    --recreate|--slices=*|--until=*) args+=("$a") ;;
+    --slices|--until) args+=("$a"); expect=1 ;;
+    *) echo "z-golden-mutate: 知らない引数: $a" >&2; usage >&2; exit 2 ;;
   esac
 done
 if [ "$bg" = 1 ]; then

@@ -12,13 +12,13 @@ description: 移行の AI の仕事を1件だけ進める（シナリオ、網�
 
 1. `AGENTS.md` を読む（docs/GUIDELINES.md が最優先）。
 2. `scripts/migrate.sh next` を流す。`NEXT: なし` なら1行で伝えて終わる。z-drive から起こされたときは ITEM と指示がプロンプトにあるので next は流さない。「前回の続き」とあれば前のセッションの変更が未コミットで残っている（`git status`、`git diff`）。
-3. ITEM の「やること」に従う。読むのは「ファイル」に出たものから。大きなログは丸ごと読まない。
+3. ITEM の「やること」に従う。読むのは「ファイル」に出たものから。大きなログは丸ごと読まない。`scripts/` は、使い方なら `scripts/migrate.sh help --all`、finish が止まった理由ならその出力で足りる。中を読むのはスクリプトを直す仕事か、出力で原因が分からないときだけで、`grep -n 'def <名前>'` で場所を出して範囲だけ読む。
    legacy は「現行」の行の範囲だけを Read の offset と limit で読む。範囲の外は `scripts/migrate.sh where <名前>` で場所を出してから読む。「共通」の分は target の共通コード（`data/contracts/slices/_shared/slice.json` の mutate）にあればそれを使う。「たどれなかった呼び出し」はその行だけ見て要るか確かめる。
 4. 作業中は `scripts/migrate.sh check <slice>` を回す。
 5. 現行のバグに気づいたら GUIDELINES の「既存バグの扱い」に従う。
    - GUIDELINES で AI に任されている違い（500 を 4xx で弾く、エラー本文を Laravel の既定や POL-002 の形にする、CSRF の 419、セキュリティの規則に反する挙動など）: 直して divergences.json に `approved` で記録し、`rule` に根拠の文を書き、シナリオを diverged にする。
    - それ以外: divergences.json に `proposed` で記録し、`- 種類: バグ` の問いを書く（`- 影響範囲:` にスライス。答えまでそのスライスの仕事は出ない）。いまの仕事は現行と同じ出力のまま finish まで終え、次の工程には進まない。
-6. `scripts/migrate.sh finish <ITEM>` を流す。通ればコミットされる。3回通らなければ `git checkout -- <触ったファイル>` で戻し、何が通らないかを `docs/handoff/` に書いて終わる。
+6. `scripts/migrate.sh finish <ITEM>` を流す。通ればコミットされる（本文に残すことは `--note "<本文>"`）。3回通らなければ `git checkout -- <触ったファイル>` で戻し、何が通らないかを `docs/handoff/` に書いて終わる。
 7. やったことを3行以内で伝える。
 
 ## 仕事の種類

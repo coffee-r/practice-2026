@@ -35,7 +35,7 @@ SCENARIO, CAPTURE, MUTATE, COVER, IMPL, REVIEW, OPTIMIZE = range(7)
 DONE, REDO, SKIP, TODO, NA = "✓", "再", "スキップ", "", "-"
 
 
-# 前工程（2 採取、3 変異、4 網羅）が終わるまで出さない仕事の種類（migrate.py の work_items）。
+# 前工程（2 採取、3 変異、4 網羅）が終わるまで出さない仕事の種類（items.py の work_items）。
 # 1 シナリオ（scenario）、4 網羅（cover）、規則、問いの答え、付け直し、_shared の仕事は止めない。
 IMPL_KINDS = {"fail", "decide-approved", "decide-rejected", "review", "review-fix", "meta", "optimize"}
 
@@ -126,7 +126,7 @@ def fast_failed(summ) -> bool:
 
 
 def slice_state(slice_id: str, redo_impl_reasons=()) -> dict:
-    """1スライスの工程の状態。redo_impl_reasons は呼び手（migrate.py）が知っている「5 実装」を再にする理由
+    """1スライスの工程の状態。redo_impl_reasons は呼び手（items.py の collect）が知っている「5 実装」を再にする理由
     （反映していない判断、答えの出た問い）。戻り値:
       stages: 7つの状態、why: 工程ごとの理由（next と board が使う）、
       sh: いま流せる sh の工程（"golden"、"recheck"、"verify"、"lint"、"mutate"）、ほか結果の要約"""

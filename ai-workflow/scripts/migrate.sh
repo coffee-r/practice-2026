@@ -31,8 +31,9 @@ AI が使う:
                             一覧を表示するだけ（流し直さない）。--recheck は採取して生き残りだけを流し直す（ふだんは
                             z-golden-mutate）。--full は legacy の変異の全体（長い。ふだんは z-golden-mutate）
   lint <slice>|_shared|--all  機械のレビュー（PHPStan + Larastan、grep）。6 レビューの前段。数秒
-  finish <item> [--peek]    検証して通ればコミットし、印を外す（照合と PHPUnit: 自分のスライス、共通のコードを変えたら
-                            _shared、全スライスのゴールデン照合。変異は流さない）。--peek は検証だけ
+  finish <item> [--peek] [--note <本文>]
+                            検証して通ればコミットし、印を外す（照合と PHPUnit: 自分のスライス、共通のコードを変えたら
+                            _shared、全スライスのゴールデン照合。変異は流さない）。--peek は検証だけ。--note はコミットの本文
   where <slice>|<名前>      現行（legacy）の関数の場所（ファイル:開始行-終了行）、呼ぶもの、呼ばれるもの。
                             スライスなら移植に要る範囲（入口のアクションからたどれる関数）
   allow <slice> <key>|<file>::<method> <equivalent|unobservable|time> --tried=<試したこと> <理由>

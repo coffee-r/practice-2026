@@ -11,7 +11,7 @@
 （z-drive と /migrate-item のセッション）。通ったかどうかは、セッションのあいだに `Item: <仕事>` のコミットが
 主ツリーのブランチにできたかで見る。
 出すもの: 仕事の種類 × モデルごとの件数、通過率、トークン（入力、キャッシュの読み、キャッシュの書き、出力）、
-Read の回数と、よく読まれたファイル。LADDER と START_RUNG（scripts/migrate.py）を見直す材料にする。
+Read の回数と、よく読まれたファイル。LADDER と START_RUNG（scripts/items.py）を見直す材料にする。
 """
 
 import json
@@ -75,7 +75,8 @@ def read_session(path: Path):
             if e.get("type") == "user" and s["item"] is None:
                 text = content if isinstance(content, str) else " ".join(
                     c.get("text", "") for c in content or [] if isinstance(c, dict))
-                m = re.search(r"ITEM: (\S+?)(?:（|\s|$)", text)
+                # 仕事のキーは <スライス>/<種類> の形だけ数える（スクリプトを直す対話のセッションに出る ITEM: の文字列を拾わない）
+                m = re.search(r"ITEM: ((?:S\d+[\w-]*|_shared)/[^\s（]+)", text)
                 if m:
                     s["item"] = m.group(1)
             if e.get("type") == "assistant":
@@ -131,9 +132,10 @@ def main():
         print(f"USAGE: 直近{days}日に仕事のセッションはない{scope}（{base} の {prefix}* を見た）")
         return
 
-    # 通過: セッションのあいだに「Item: <仕事>」のコミットができたか（取り込みの遅れを見て5分の余裕）
+    # 通過: セッションのあいだに「Item: <仕事>」のコミットができたか（取り込みの遅れを見て5分の余裕）。
+    # 取り込み（cherry-pick や rebase）でコミットの日時は付け直されるので、作者の日時（%at）で見る
     commits = defaultdict(list)
-    log = git("log", f"--since={days + 1} days ago", "--format=%ct%x09%B%x1e")
+    log = git("log", f"--since={days + 1} days ago", "--format=%at%x09%B%x1e")
     for rec in log.split("\x1e"):
         if "\t" not in rec:
             continue
@@ -156,7 +158,7 @@ def main():
         reads = sum(sum(x["reads"].values()) for x in ss) / n
         cost = [x["cost"] for x in ss if x["cost"] is not None]
         print(f"  {kind:<8} {model:<7} {n:>3}件 通過 {sum(x['passed'] for x in ss)}/{n}  "
-              f"{k(avg('in'))} / {k(avg('cache_read'))} / {k(avg('cache_write'))} / {k(avg('out'))}  Read {reads:.1f}"
+              f"{k(round(avg('in')))} / {k(avg('cache_read'))} / {k(avg('cache_write'))} / {k(avg('out'))}  Read {reads:.1f}"
               + (f"  ${sum(cost) / len(cost):.2f}" if cost else ""))
     top = Counter()
     for s in sessions:

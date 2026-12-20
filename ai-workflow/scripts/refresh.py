@@ -99,7 +99,7 @@ def quick(args):
     if captured:
         r = run([str(ROOT / "scripts" / "capture-golden.sh"), *captured], env, LOG_DIR / "capture.log")
         if r.returncode != 0:
-            failed.append(f"採取（var/reports/refresh/capture.log）")
+            failed.append("採取（var/reports/refresh/capture.log）")
         else:
             files = [f"data/contracts/slices/{s}/golden.json" for s in captured]
             run([sys.executable, str(ROOT / "scripts" / "loop.py"), "commit", f"ai-workflow: ゴールデンの採取（{', '.join(captured)}）", *files], env)

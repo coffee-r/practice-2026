@@ -18,7 +18,7 @@
   slice.json の rules_version と rules_impact は変異のキャッシュの鍵（ea.input_hash）に入れない。
   差分の起点は、スライスを最後に確かめた版（checked_version）。影響ありで直す前のスライスは rules_impact の版まで
   確かめ済みなので、次に規則が変わったときはそこからの差分だけを読む（前の変更を読み直さない）。
-  答え（answer の仕事）がまだ残っているあいだは洗い出しを待つ（migrate.py の rules_deferred）。答えでガイドラインが
+  答え（answer の仕事）がまだ残っているあいだは洗い出しを待つ（items.py の rules_deferred）。答えでガイドラインが
   続けて変わるとき、変わるたびに全スライスを洗い出さず、最後に1回にまとめるため。
 """
 

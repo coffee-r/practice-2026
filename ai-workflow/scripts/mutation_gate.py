@@ -1,4 +1,4 @@
-"""変異の合格の決め方: 殺すか、理由を書く（legacy_mutate.py、stages.py、migrate.py が使う）。
+"""変異の合格の決め方: 殺すか、理由を書く（legacy_mutate.py、stages.py、items.py、finish.py が使う）。
 
 3 変異（legacy の変異）の生き残りを1件ずつ見る。どの生き残りも、シナリオを足して殺すか、
 data/contracts/slices/<slice>/allowed-mutants.json に理由付きで載っていれば合格。割合は表示だけにする。

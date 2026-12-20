@@ -20,22 +20,9 @@ import shutil
 import subprocess
 import sys
 
-ROOT = Path(__file__).resolve().parent.parent
+from ea import ROOT, main_dir  # noqa: E402  主ツリーの var/ に地図を1つだけ置き、worker と共有する
 APP = ROOT / "legacy" / "application"
 VERSION = 2
-
-
-def main_dir() -> Path:
-    """主ツリーのプロジェクトのディレクトリ。地図は主ツリーの var/ に1つだけ置き、worker の作業ツリーと共有する
-    （worker の legacy/ は主ツリーへのリンクなので、中身は同じ）。"""
-    try:
-        common = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=ROOT, capture_output=True, text=True,
-                                check=True).stdout.strip()
-        prefix = subprocess.run(["git", "rev-parse", "--show-prefix"], cwd=ROOT, capture_output=True, text=True,
-                                check=True).stdout.strip()
-        return ((ROOT / common).resolve().parent / prefix).resolve()
-    except (OSError, subprocess.CalledProcessError):
-        return ROOT
 
 
 OUT = main_dir() / "var" / "inventory" / "legacy-map.json"

@@ -7,7 +7,7 @@
 - 推奨: A。理由を 1 行で書く
 - 決められなかった理由: 規則がない / 規則があいまい / 規則が矛盾 / 権限の外 / 確かめられない のどれかで始める。確認したルール（ファイル名と項目）を 1 行で書く（種類が「提案」のときは不要）
 - ガイドラインに足す案: 次回から AI が自分で判断できるルール案 1 文と追記先（`docs/GUIDELINES.md` の節。狭い判断なら「個別の方針」）。権限の外・確かめられないときは「なし」（種類が「提案」のときは不要）
-- 変更先: 種類が「提案」のときだけ書く（例: `scripts/migrate.py`、`.claude/skills/migrate-item/tasks/cover.md`、`docs/GUIDELINES.md`）
+- 変更先: 種類が「提案」のときだけ書く（例: `scripts/items.py`、`.claude/skills/migrate-item/tasks/cover.md`、`docs/GUIDELINES.md`）
 - 期待効果: 種類が「提案」のときだけ書く（減らせるトークン量、往復回数、試行回数などの見込み）
 
 ## 選択肢

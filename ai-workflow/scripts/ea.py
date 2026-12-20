@@ -1,4 +1,6 @@
-"""capture_golden.py / verify_slice.py / verify_all.py の共通部品。"""
+"""scripts/*.py の共通部品（パス、git、状態の置き場、ロック、JSON、legacy と target への HTTP 呼び出し）。
+
+ほかのモジュールに同じ働きの関数を作らず、ここに置く。"""
 
 import base64
 from contextlib import contextmanager
@@ -67,12 +69,55 @@ def all_slices():
     return sorted(p.name for p in SLICES_DIR.iterdir() if (p / "slice.json").exists() and not p.name.startswith("_"))
 
 
+def git(*args, cwd=ROOT, check=False):
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=check)
+
+
 def shared_state_dir() -> Path:
     """作業ツリーをまたいで共有する状態（$GIT_COMMON_DIR/ai-workflow）。印、ロック、変異のキャッシュ。"""
-    common = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+    common = git("rev-parse", "--git-common-dir", check=True).stdout.strip()
     d = (ROOT / common).resolve() / "ai-workflow"
     d.mkdir(parents=True, exist_ok=True)
     return d
+
+
+def main_dir() -> Path:
+    """主ツリーのプロジェクトのディレクトリ（worker の作業ツリーから見ても同じ）。git が使えなければ ROOT。"""
+    try:
+        common = git("rev-parse", "--git-common-dir", check=True).stdout.strip()
+        prefix = git("rev-parse", "--show-prefix", check=True).stdout.strip()
+        return ((ROOT / common).resolve().parent / prefix).resolve()
+    except (OSError, subprocess.CalledProcessError):
+        return ROOT
+
+
+def pid_alive(pid) -> bool:
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+KEEP_IN_CACHE = {"index.html", ".htaccess"}
+
+
+def clear_legacy_cache(cache_dir: Path) -> bool:
+    """legacy の回数制限の記録を消す（GUIDELINES: シナリオごとに消す。制限そのものは切らない）。rate_limit_* だけでなく
+    login_attempts_* などコントローラーが独自に数える記録も消すため、index.html と .htaccess を除くキャッシュを全部消す。
+    ホスト側から直接消せたら True。消せなければ False（呼び手がコンテナの中で消す）。"""
+    if not cache_dir.is_dir():
+        return False
+    try:
+        for f in cache_dir.iterdir():
+            if f.is_file() and f.name not in KEEP_IN_CACHE:
+                f.unlink(missing_ok=True)
+        return True
+    except OSError:
+        return False
+
+
+CLEAR_CACHE_SH = "find storage/cache -type f ! -name index.html ! -name .htaccess -delete"
 
 
 @contextmanager

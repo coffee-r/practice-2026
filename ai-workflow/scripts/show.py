@@ -13,7 +13,6 @@ import shutil
 import subprocess
 import sys
 from datetime import datetime
-from pathlib import Path
 
 from ea import ROOT, all_slices, load_slice
 from verify_slice import run_phpunit

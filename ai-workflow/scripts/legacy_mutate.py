@@ -53,9 +53,10 @@ import boundary_probe
 import mutation_gate
 import scan_legacy
 import seeds
-from ea import ROOT, load_slice, http_call, normalize_volatile, scenarios_hash, shared_state_dir, write_json, load_json
+from ea import (CLEAR_CACHE_SH, ROOT, clear_legacy_cache, http_call, load_json, load_slice, main_dir, normalize_volatile,
+                scenarios_hash, shared_state_dir, write_json)
 
-MAIN = scan_legacy.main_dir()
+MAIN = main_dir()
 LEGACY = MAIN / "legacy"
 # ポートは採取用の legacy（18080）とも target のスロット（18081+10N）とも重ならないもの（末尾 5 と 6）
 CAPTURE_PORT = "18080"  # 採取用の legacy のポート（docker-compose.yml の LEGACY_PORT の既定、legacy/config.php の BASE_URL）
@@ -198,7 +199,12 @@ def sync():
     if not shutil.which("rsync"):
         sys.exit("rsync がない。ホストに入れてから流し直す（docs/SCRIPTS.md の「初回の準備」）")
     MUT_DIR.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["rsync", "-a", "--delete", "--exclude", ".ea-coverage", f"{LEGACY}/", f"{MUT_DIR}/"], check=True)
+    # legacy のセッションのファイル（storage/sessions/ea_session*）は写さず、写し先にたまったものも消す（数千件になる）。
+    # macOS の openrsync は --delete-excluded と保護の規則の扱いが違うので、写し先の分はここで消す
+    for f in (MUT_DIR / "storage" / "sessions").glob("ea_session*"):
+        f.unlink(missing_ok=True)
+    subprocess.run(["rsync", "-a", "--delete", "--exclude", ".ea-coverage", "--exclude", "/storage/sessions/ea_session*",
+                    f"{LEGACY}/", f"{MUT_DIR}/"], check=True)
     (COV_DIR / "out").mkdir(parents=True, exist_ok=True)
     (COV_DIR / "prepend.php").write_text(PREPEND)
     (COV_DIR / "coverage.ini").write_text(INI)
@@ -274,22 +280,10 @@ def install(meta=None):
             raise RuntimeError(f"仮想データを入れられなかった: {(r.stdout + r.stderr)[-300:]}")
 
 
-KEEP_IN_CACHE = {"index.html", ".htaccess"}
-
-
 def clear_rate_limit():
-    """回数制限の記録を消す（GUIDELINES。制限そのものは切らない）。rate_limit_* だけでなく login_attempts_* など
-    コントローラーが独自に数える記録も消すため、index.html と .htaccess を除くキャッシュを全部消す。ホスト側から直接消して高速化する。"""
-    cache_dir = MUT_DIR / "storage" / "cache"
-    if cache_dir.is_dir():
-        try:
-            for f in cache_dir.iterdir():
-                if f.is_file() and f.name not in KEEP_IN_CACHE:
-                    f.unlink(missing_ok=True)
-            return
-        except OSError:
-            pass
-    dc("exec", "-T", "legacy-app", "sh", "-c", "find storage/cache -type f ! -name index.html ! -name .htaccess -delete", check=False)
+    """回数制限の記録を消す（ea.clear_legacy_cache）。ホストから消せなければコンテナの中で消す。"""
+    if not clear_legacy_cache(MUT_DIR / "storage" / "cache"):
+        dc("exec", "-T", "legacy-app", "sh", "-c", CLEAR_CACHE_SH, check=False)
 
 
 def play(meta, golden, skip, cover=False, stop_on_diff=True):
