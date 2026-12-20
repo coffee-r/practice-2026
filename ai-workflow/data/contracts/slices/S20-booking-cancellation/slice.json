@@ -1,10 +1,60 @@
 {
   "slice": "S20-booking-cancellation",
-  "endpoints": [],
+  "order": "予約の取り消し（POST /booking_cancellation/of/{hash}、Booking_cancellation::of）だけのスライス。公開（ログイン不要、CSRF の対象外 booking_cancellation/.*）。判定の順: disable_booking なら 403（本文なしの CI3 のエラーページ）→ ハッシュが英数字以外を含むなら 400 'Invalid appointment hash format.'（メソッドより先なので GET でも 400）→ POST 以外は 403 'Forbidden'（ログインや Basic 認証があっても同じ）→ check('cancellation_reason','string') に落ちる（なし、空文字、文字列以外）と例外になり 200 の unexpected_issues の画面 → 理由が \"0\" なら empty() で 403 'Forbidden' → 回数制限（同じ IP で 600 秒に 5 回まで、6 回目から例外で unexpected_issues の画面）→ 理由を trim、1000 文字で切り、strip_tags（メールにだけ使う）→ ハッシュの予約がなければ 200 の appointment_not_found の画面 → あれば削除し、同期（Google、CalDAV）、通知メール（提供者、顧客、管理者、担当の秘書）、webhook（appointment_delete）のあと 200 の appointment_cancelled の画面。途中の例外はすべて 200 の unexpected_issues の画面で、削除しない。200 の応答はどれもビューの HTML で、本文に毎回変わる csrf_token と legacy の base_url が入るので照合できない（GUIDELINES: フロントエンド・ビューはゴールデン不要）。そのシナリオは DIV-S20-01 でステータスだけを見て、削除の結果は /api/v1/appointments の一覧（check_ のシナリオ）で見る。どの画面を出すか（not_found、cancelled、unexpected_issues）とメール・同期・webhook の呼び出しは target の PHPUnit で確かめる。コメントには「編集できる期間が過ぎたら取り消せない」とあるが、コードに時刻の判定はなく、過去の予約も取り消せる（of_post_cancel_c_past）。ハッシュの照合は MariaDB の照合順序に従い、大文字小文字を区別しない（of_post_cancel_d_lowercase_hash: 小文字にしたハッシュで S20hashD0004 が消える。PostgreSQL の = では消えないので、target は区別しない比べ方が要る）。並べ替えと絞り込みはこの入口にない。回数制限の記録（storage/cache/cancellation_attempts_*）は採取の消す対象（rate_limit_*）に入っていないので、採取を繰り返すと 6 回目から制限に当たる（docs/handoff/2026-12-20-S20の取り消しの回数制限の記録が採取で消えない.md）。",
+  "endpoints": [
+    "/booking_cancellation/of"
+  ],
   "legacy_files": [
     "Booking_cancellation.php"
   ],
   "tests": [],
   "mutate": [],
-  "scenarios": []
+  "volatile_fields": [
+    "hash",
+    "book"
+  ],
+  "time_logic": [
+    {"where": "Booking_cancellation.php:175-200", "rule": "取り消しの回数制限: 同じ IP の取り消し（POST、ハッシュの形と理由の検査を通ったもの）を file キャッシュ cancellation_attempts_<IP> に数え、記録は保存から 600 秒で消える。保存済みの回数が 5 以上のとき（6 回目から）は例外で unexpected_issues の画面になり削除しない。記録がない最初の回は 1 を保存する。数えるのは予約が見つからない回も含む"}
+  ],
+  "scenarios": [
+    {"name": "of_missing_hash_get", "method": "GET", "path": "/booking_cancellation/of", "auth": false, "body": null, "mode": "strict"},
+    {"name": "of_missing_hash_post", "method": "POST", "path": "/booking_cancellation/of", "auth": false, "body": {"cancellation_reason": "sick"}, "mode": "strict"},
+    {"name": "of_invalid_hash_format_get", "method": "GET", "path": "/booking_cancellation/of/bad-hash", "auth": false, "body": null, "mode": "strict"},
+    {"name": "of_invalid_hash_format_post", "method": "POST", "path": "/booking_cancellation/of/bad_hash", "auth": false, "body": {"cancellation_reason": "sick"}, "mode": "strict"},
+
+    {"name": "setup_appointment_a", "method": "POST", "path": "/api/v1/appointments", "auth": true, "body": {"start": "2027-02-15 10:00:00", "end": "2027-02-15 10:30:00", "customerId": 3, "providerId": 2, "serviceId": 1}, "mode": "strict"},
+    {"name": "setup_appointment_a_hash", "method": "PUT", "path": "/api/v1/appointments/1", "auth": true, "body": {"hash": "S20hashA0001"}, "mode": "strict"},
+    {"name": "setup_appointment_b", "method": "POST", "path": "/api/v1/appointments", "auth": true, "body": {"start": "2027-02-15 11:00:00", "end": "2027-02-15 11:30:00", "customerId": 3, "providerId": 2, "serviceId": 1}, "mode": "strict"},
+    {"name": "setup_appointment_b_hash", "method": "PUT", "path": "/api/v1/appointments/2", "auth": true, "body": {"hash": "S20hashB0002"}, "mode": "strict"},
+    {"name": "setup_appointment_c_past", "method": "POST", "path": "/api/v1/appointments", "auth": true, "body": {"start": "2026-12-01 10:00:00", "end": "2026-12-01 10:30:00", "customerId": 3, "providerId": 2, "serviceId": 1}, "mode": "strict"},
+    {"name": "setup_appointment_c_hash", "method": "PUT", "path": "/api/v1/appointments/3", "auth": true, "body": {"hash": "S20hashC0003"}, "mode": "strict"},
+    {"name": "setup_appointment_d", "method": "POST", "path": "/api/v1/appointments", "auth": true, "body": {"start": "2027-02-16 10:00:00", "end": "2027-02-16 10:30:00", "customerId": 3, "providerId": 2, "serviceId": 1}, "mode": "strict"},
+    {"name": "setup_appointment_d_hash", "method": "PUT", "path": "/api/v1/appointments/4", "auth": true, "body": {"hash": "S20hashD0004"}, "mode": "strict"},
+
+    {"name": "of_get_valid_hash", "method": "GET", "path": "/booking_cancellation/of/S20hashA0001", "auth": false, "body": null, "mode": "strict"},
+    {"name": "of_get_with_reason_query", "method": "GET", "path": "/booking_cancellation/of/S20hashA0001?cancellation_reason=sick", "auth": false, "body": null, "mode": "strict"},
+    {"name": "of_put_valid_hash", "method": "PUT", "path": "/booking_cancellation/of/S20hashA0001", "auth": false, "body": {"cancellation_reason": "sick"}, "mode": "strict"},
+    {"name": "of_get_with_basic_auth", "method": "GET", "path": "/booking_cancellation/of/S20hashA0001", "auth": true, "body": null, "mode": "strict"},
+    {"name": "of_get_with_admin_session", "method": "GET", "path": "/booking_cancellation/of/S20hashA0001", "auth": "session", "body": null, "mode": "strict"},
+
+    {"name": "of_post_missing_reason", "method": "POST", "path": "/booking_cancellation/of/S20hashA0001", "auth": false, "body": {}, "mode": "diverged", "divergence_id": "DIV-S20-01"},
+    {"name": "of_post_empty_reason", "method": "POST", "path": "/booking_cancellation/of/S20hashA0001", "auth": false, "body": {"cancellation_reason": ""}, "mode": "diverged", "divergence_id": "DIV-S20-01"},
+    {"name": "of_post_reason_not_string", "method": "POST", "path": "/booking_cancellation/of/S20hashA0001", "auth": false, "body": {"cancellation_reason": 123}, "mode": "diverged", "divergence_id": "DIV-S20-01"},
+    {"name": "of_post_reason_array", "method": "POST", "path": "/booking_cancellation/of/S20hashA0001", "auth": false, "body": {"cancellation_reason": ["sick"]}, "mode": "diverged", "divergence_id": "DIV-S20-01"},
+    {"name": "of_post_reason_zero", "method": "POST", "path": "/booking_cancellation/of/S20hashA0001", "auth": false, "body": {"cancellation_reason": "0"}, "mode": "strict"},
+    {"name": "check_appointments_after_rejected", "method": "GET", "path": "/api/v1/appointments", "auth": true, "body": null, "mode": "strict"},
+
+    {"name": "of_post_whitespace_reason_unknown_hash", "method": "POST", "path": "/booking_cancellation/of/S20unknown0000", "auth": false, "body": {"cancellation_reason": "   "}, "mode": "diverged", "divergence_id": "DIV-S20-02"},
+    {"name": "of_post_unknown_hash", "method": "POST", "path": "/booking_cancellation/of/S20unknown0000", "auth": false, "body": {"cancellation_reason": "sick"}, "mode": "diverged", "divergence_id": "DIV-S20-01"},
+    {"name": "of_post_cancel_a", "method": "POST", "path": "/booking_cancellation/of/S20hashA0001", "auth": false, "body": {"cancellation_reason": "  <b>Sick</b> day  "}, "mode": "diverged", "divergence_id": "DIV-S20-01"},
+    {"name": "of_post_cancel_c_past", "method": "POST", "path": "/booking_cancellation/of/S20hashC0003", "auth": false, "body": {"cancellation_reason": "too late"}, "mode": "diverged", "divergence_id": "DIV-S20-01"},
+    {"name": "of_post_cancel_d_lowercase_hash", "method": "POST", "path": "/booking_cancellation/of/s20hashd0004", "auth": false, "body": {"cancellation_reason": "sick"}, "mode": "diverged", "divergence_id": "DIV-S20-01"},
+    {"name": "check_appointments_after_cancel", "method": "GET", "path": "/api/v1/appointments", "auth": true, "body": null, "mode": "strict"},
+
+    {"name": "setup_disable_booking", "method": "PUT", "path": "/api/v1/settings/disable_booking", "auth": true, "body": {"value": "1"}, "mode": "strict"},
+    {"name": "of_post_booking_disabled", "method": "POST", "path": "/booking_cancellation/of/S20hashB0002", "auth": false, "body": {"cancellation_reason": "sick"}, "mode": "strict"},
+    {"name": "of_get_invalid_hash_booking_disabled", "method": "GET", "path": "/booking_cancellation/of/bad-hash", "auth": false, "body": null, "mode": "strict"},
+    {"name": "check_appointments_after_disabled", "method": "GET", "path": "/api/v1/appointments", "auth": true, "body": null, "mode": "strict"}
+  ],
+  "rules_version": "8598df50a1bc"
 }

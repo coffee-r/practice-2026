@@ -1,0 +1,36 @@
+{
+  "DIV-S20-01": {
+    "scenario": "of_post_cancel_a",
+    "scenarios_affected": [
+      "of_post_missing_reason",
+      "of_post_empty_reason",
+      "of_post_reason_not_string",
+      "of_post_reason_array",
+      "of_post_unknown_hash",
+      "of_post_cancel_a",
+      "of_post_cancel_c_past",
+      "of_post_cancel_d_lowercase_hash"
+    ],
+    "legacy_behavior": "POST /booking_cancellation/of/{hash} がビューに届くと、200 で HTML の画面を返す（appointment_cancelled、appointment_not_found、unexpected_issues のどれか）。本文には毎回変わる csrf_token（js_vars_script）と legacy の base_url の付いた asset のアドレスが入り、同じ現行でも採取のたびに変わる。",
+    "target_behavior": "Blade の画面で同じ 200 を返す。画面の文言の違い（どの画面か）は target の PHPUnit で確かめ、ゴールデンではステータスだけを見る。削除の結果は続く check_ のシナリオ（/api/v1/appointments、strict）で照合する。",
+    "decision": "approved",
+    "rule": "docs/GUIDELINES.md レガシー移行の注意点「フロントエンド・ビュー: ゴールデンマスターテストは不要」「見た目は変えてよい」",
+    "reason": "取り消しは DB の更新（削除）を伴うので、ビューに届くシナリオを外すと削除の照合ができない。S17、S23 はビューの応答をシナリオから外したが、どちらも副作用がない GET だった。ステータスだけを見て、副作用は API の一覧で見る。",
+    "target_expected": {
+      "status": 200
+    },
+    "decided_at": "2026-12-20"
+  },
+  "DIV-S20-02": {
+    "scenario": "of_post_whitespace_reason_unknown_hash",
+    "legacy_behavior": "取り消しの理由が空白だけ（\"   \"）だと empty() を通り抜け、回数制限を数えたあと trim で空になった理由のまま処理を続ける（予約があれば理由なしで削除し、なければ 200 の appointment_not_found の画面）。空の理由は 403 'Forbidden' で弾くつもりの検査の書き間違い。",
+    "target_behavior": "空白だけの理由は空の理由と同じく 403 で弾く（回数制限は数えない、削除しない）。",
+    "decision": "approved",
+    "rule": "docs/GUIDELINES.md 既存バグの扱い「現行の入力チェックの書き間違い（empty() で 0 や空白だけの文字列が通ってしまうなど）で通っている不正入力は、4xx で弾く形なら AI の判断で修正してよい」",
+    "reason": "理由は必須（empty なら 403）なので、空白だけの理由も同じ 403 にそろえる。DB の結果が分かれないよう、シナリオは存在しないハッシュで送る。",
+    "target_expected": {
+      "status": 403
+    },
+    "decided_at": "2026-12-20"
+  }
+}
