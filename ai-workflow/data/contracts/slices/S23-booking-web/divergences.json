@@ -29,10 +29,12 @@
     ],
     "legacy_behavior": "register は customer.email で既存の顧客を探し（Customers_model::exists / find_record_id）、見つかればその顧客のレコードを送られた氏名、電話、住所、市区、郵便番号、時間帯で上書きする（送られなかった address、city、zip_code、phone_number は空文字で上書き）。ログインも確認もないので、他人のメールアドレスを知っていれば誰でもその顧客の登録内容を書き換えられる（check_customer_after_overwrite: James Doe が Jim Changed、電話 +15559999 になる）。",
     "target_behavior": "回答待ち（docs/handoff/2026-12-20-S23の予約登録で既存顧客の登録内容を上書きするか.md）。",
-    "decision": "proposed",
+    "decision": "approved",
     "reason": "GUIDELINES の「IDOR に注意する」に近いが、直し方（上書きしない、新しい顧客にする、弾く）で返ってくる客の扱いが変わり、規則からは決められない。回答が出るまでシナリオは strict（現行どおり）。",
     "target_expected": {
       "status": 200
-    }
+    },
+    "decided_at": "2026-12-20",
+    "decision_note": "問いの答え B と同じ（顧客のレコードは変えず予約だけ付ける）"
   }
 }
