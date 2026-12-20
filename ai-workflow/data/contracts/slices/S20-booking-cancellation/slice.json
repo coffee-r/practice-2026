@@ -7,8 +7,8 @@
   "legacy_files": [
     "Booking_cancellation.php"
   ],
-  "tests": [],
-  "mutate": [],
+  "tests": ["tests/Feature/BookingCancellationTest.php"],
+  "mutate": ["app/Http/Controllers/BookingCancellationController.php", "app/UseCases/Booking/BookingCancellation.php", "app/ApiClients/ExternalCalendarClient.php", "app/Mail/AppointmentDeletedMail.php"],
   "volatile_fields": [
     "hash",
     "book"
@@ -17,10 +17,10 @@
     {"where": "Booking_cancellation.php:175-200", "rule": "取り消しの回数制限: 同じ IP の取り消し（POST、ハッシュの形と理由の検査を通ったもの）を file キャッシュ cancellation_attempts_<IP> に数え、記録は保存から 600 秒で消える。保存済みの回数が 5 以上のとき（6 回目から）は例外で unexpected_issues の画面になり削除しない。記録がない最初の回は 1 を保存する。数えるのは予約が見つからない回も含む"}
   ],
   "scenarios": [
-    {"name": "of_missing_hash_get", "method": "GET", "path": "/booking_cancellation/of", "auth": false, "body": null, "mode": "strict"},
-    {"name": "of_missing_hash_post", "method": "POST", "path": "/booking_cancellation/of", "auth": false, "body": {"cancellation_reason": "sick"}, "mode": "strict"},
-    {"name": "of_invalid_hash_format_get", "method": "GET", "path": "/booking_cancellation/of/bad-hash", "auth": false, "body": null, "mode": "strict"},
-    {"name": "of_invalid_hash_format_post", "method": "POST", "path": "/booking_cancellation/of/bad_hash", "auth": false, "body": {"cancellation_reason": "sick"}, "mode": "strict"},
+    {"name": "of_missing_hash_get", "method": "GET", "path": "/booking_cancellation/of", "auth": false, "body": null, "mode": "diverged", "divergence_id": "DIV-S20-03"},
+    {"name": "of_missing_hash_post", "method": "POST", "path": "/booking_cancellation/of", "auth": false, "body": {"cancellation_reason": "sick"}, "mode": "diverged", "divergence_id": "DIV-S20-03"},
+    {"name": "of_invalid_hash_format_get", "method": "GET", "path": "/booking_cancellation/of/bad-hash", "auth": false, "body": null, "mode": "diverged", "divergence_id": "DIV-S20-04"},
+    {"name": "of_invalid_hash_format_post", "method": "POST", "path": "/booking_cancellation/of/bad_hash", "auth": false, "body": {"cancellation_reason": "sick"}, "mode": "diverged", "divergence_id": "DIV-S20-04"},
 
     {"name": "setup_appointment_a", "method": "POST", "path": "/api/v1/appointments", "auth": true, "body": {"start": "2027-02-15 10:00:00", "end": "2027-02-15 10:30:00", "customerId": 3, "providerId": 2, "serviceId": 1}, "mode": "strict"},
     {"name": "setup_appointment_a_hash", "method": "PUT", "path": "/api/v1/appointments/1", "auth": true, "body": {"hash": "S20hashA0001"}, "mode": "strict"},
@@ -31,17 +31,17 @@
     {"name": "setup_appointment_d", "method": "POST", "path": "/api/v1/appointments", "auth": true, "body": {"start": "2027-02-16 10:00:00", "end": "2027-02-16 10:30:00", "customerId": 3, "providerId": 2, "serviceId": 1}, "mode": "strict"},
     {"name": "setup_appointment_d_hash", "method": "PUT", "path": "/api/v1/appointments/4", "auth": true, "body": {"hash": "S20hashD0004"}, "mode": "strict"},
 
-    {"name": "of_get_valid_hash", "method": "GET", "path": "/booking_cancellation/of/S20hashA0001", "auth": false, "body": null, "mode": "strict"},
-    {"name": "of_get_with_reason_query", "method": "GET", "path": "/booking_cancellation/of/S20hashA0001?cancellation_reason=sick", "auth": false, "body": null, "mode": "strict"},
-    {"name": "of_put_valid_hash", "method": "PUT", "path": "/booking_cancellation/of/S20hashA0001", "auth": false, "body": {"cancellation_reason": "sick"}, "mode": "strict"},
-    {"name": "of_get_with_basic_auth", "method": "GET", "path": "/booking_cancellation/of/S20hashA0001", "auth": true, "body": null, "mode": "strict"},
-    {"name": "of_get_with_admin_session", "method": "GET", "path": "/booking_cancellation/of/S20hashA0001", "auth": "session", "body": null, "mode": "strict"},
+    {"name": "of_get_valid_hash", "method": "GET", "path": "/booking_cancellation/of/S20hashA0001", "auth": false, "body": null, "mode": "diverged", "divergence_id": "DIV-S20-05"},
+    {"name": "of_get_with_reason_query", "method": "GET", "path": "/booking_cancellation/of/S20hashA0001?cancellation_reason=sick", "auth": false, "body": null, "mode": "diverged", "divergence_id": "DIV-S20-05"},
+    {"name": "of_put_valid_hash", "method": "PUT", "path": "/booking_cancellation/of/S20hashA0001", "auth": false, "body": {"cancellation_reason": "sick"}, "mode": "diverged", "divergence_id": "DIV-S20-05"},
+    {"name": "of_get_with_basic_auth", "method": "GET", "path": "/booking_cancellation/of/S20hashA0001", "auth": true, "body": null, "mode": "diverged", "divergence_id": "DIV-S20-05"},
+    {"name": "of_get_with_admin_session", "method": "GET", "path": "/booking_cancellation/of/S20hashA0001", "auth": "session", "body": null, "mode": "diverged", "divergence_id": "DIV-S20-05"},
 
     {"name": "of_post_missing_reason", "method": "POST", "path": "/booking_cancellation/of/S20hashA0001", "auth": false, "body": {}, "mode": "diverged", "divergence_id": "DIV-S20-01"},
     {"name": "of_post_empty_reason", "method": "POST", "path": "/booking_cancellation/of/S20hashA0001", "auth": false, "body": {"cancellation_reason": ""}, "mode": "diverged", "divergence_id": "DIV-S20-01"},
     {"name": "of_post_reason_not_string", "method": "POST", "path": "/booking_cancellation/of/S20hashA0001", "auth": false, "body": {"cancellation_reason": 123}, "mode": "diverged", "divergence_id": "DIV-S20-01"},
     {"name": "of_post_reason_array", "method": "POST", "path": "/booking_cancellation/of/S20hashA0001", "auth": false, "body": {"cancellation_reason": ["sick"]}, "mode": "diverged", "divergence_id": "DIV-S20-01"},
-    {"name": "of_post_reason_zero", "method": "POST", "path": "/booking_cancellation/of/S20hashA0001", "auth": false, "body": {"cancellation_reason": "0"}, "mode": "strict"},
+    {"name": "of_post_reason_zero", "method": "POST", "path": "/booking_cancellation/of/S20hashA0001", "auth": false, "body": {"cancellation_reason": "0"}, "mode": "diverged", "divergence_id": "DIV-S20-05"},
     {"name": "check_appointments_after_rejected", "method": "GET", "path": "/api/v1/appointments", "auth": true, "body": null, "mode": "strict"},
 
     {"name": "of_post_whitespace_reason_unknown_hash", "method": "POST", "path": "/booking_cancellation/of/S20unknown0000", "auth": false, "body": {"cancellation_reason": "   "}, "mode": "diverged", "divergence_id": "DIV-S20-02"},
@@ -52,8 +52,8 @@
     {"name": "check_appointments_after_cancel", "method": "GET", "path": "/api/v1/appointments", "auth": true, "body": null, "mode": "strict"},
 
     {"name": "setup_disable_booking", "method": "PUT", "path": "/api/v1/settings/disable_booking", "auth": true, "body": {"value": "1"}, "mode": "strict"},
-    {"name": "of_post_booking_disabled", "method": "POST", "path": "/booking_cancellation/of/S20hashB0002", "auth": false, "body": {"cancellation_reason": "sick"}, "mode": "strict"},
-    {"name": "of_get_invalid_hash_booking_disabled", "method": "GET", "path": "/booking_cancellation/of/bad-hash", "auth": false, "body": null, "mode": "strict"},
+    {"name": "of_post_booking_disabled", "method": "POST", "path": "/booking_cancellation/of/S20hashB0002", "auth": false, "body": {"cancellation_reason": "sick"}, "mode": "diverged", "divergence_id": "DIV-S20-05"},
+    {"name": "of_get_invalid_hash_booking_disabled", "method": "GET", "path": "/booking_cancellation/of/bad-hash", "auth": false, "body": null, "mode": "diverged", "divergence_id": "DIV-S20-05"},
     {"name": "check_appointments_after_disabled", "method": "GET", "path": "/api/v1/appointments", "auth": true, "body": null, "mode": "strict"}
   ],
   "rules_version": "a78d6996f7ae"

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\BookingCancellationController;
 use App\Http\Controllers\BookingController;
 use App\Http\Controllers\LocalizationController;
 use App\Http\Controllers\ServiceCategoryController;
@@ -28,3 +29,7 @@ Route::post('/localization/change_language', [LocalizationController::class, 'ch
 Route::post('/booking/get_available_hours', [BookingController::class, 'getAvailableHours'])
     ->withoutMiddleware(PreventRequestForgery::class);
 Route::get('/booking/get_unavailable_dates', [BookingController::class, 'getUnavailableDates']);
+
+// 予約の取り消し。公開で、legacy と同じく CSRF の対象外。POST 以外も受けて 403 にする（legacy の判定の順を保つ）。
+Route::any('/booking_cancellation/of/{hash}', [BookingCancellationController::class, 'of'])
+    ->withoutMiddleware(PreventRequestForgery::class);

@@ -149,6 +149,8 @@ class AppointmentController extends Controller
             'start_datetime' => array_key_exists('start', $data) ? $data['start'] : $item->start_datetime,
             'end_datetime' => array_key_exists('end', $data) ? $data['end'] : $item->end_datetime,
             'color' => array_key_exists('color', $data) ? $data['color'] : $item->color,
+            // legacy の api_decode は hash も読む（S20、S21 の採取はこれで予約のハッシュを決める）
+            'hash' => array_key_exists('hash', $data) ? $data['hash'] : $item->hash,
             'status' => array_key_exists('status', $data) ? $data['status'] : $item->status,
             'location' => array_key_exists('location', $data) ? $data['location'] : $item->location,
             'notes' => array_key_exists('notes', $data) ? $data['notes'] : $item->notes,

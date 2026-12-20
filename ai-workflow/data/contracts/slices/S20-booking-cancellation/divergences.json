@@ -32,5 +32,65 @@
       "status": 403
     },
     "decided_at": "2026-12-20"
+  },
+  "DIV-S20-03": {
+    "scenario": "of_missing_hash_get",
+    "scenarios_affected": [
+      "of_missing_hash_get",
+      "of_missing_hash_post"
+    ],
+    "legacy_behavior": "ハッシュのない /booking_cancellation/of は CI3 が of() を引数なしで呼び、ArgumentCountError で 500（本文なし）になる。",
+    "target_behavior": "ハッシュのない URL にはルートがなく、Laravel 標準の 404。",
+    "decision": "approved",
+    "rule": "docs/GUIDELINES.md 既存バグの扱い「現行が 500 を返す挙動は、4xx で弾くか内部情報の漏えいを防ぐ形なら AI の判断で修正してよい」",
+    "reason": "クライアントの誤り（ハッシュなし）を 500 で返している。照合の対象外のルール（data/contracts/golden-exemptions.json）がまだないので、差分として記録する。",
+    "target_expected": {
+      "status": 404
+    },
+    "decided_at": "2026-12-20"
+  },
+  "DIV-S20-04": {
+    "scenario": "of_invalid_hash_format_get",
+    "scenarios_affected": [
+      "of_invalid_hash_format_get",
+      "of_invalid_hash_format_post"
+    ],
+    "legacy_behavior": "ハッシュが英数字以外を含むと abort(400, 'Invalid appointment hash format.') が CI3 の HTML のエラーページを返す。本文に legacy の URL（localhost:18080 の favicon とキャッシュ用の値）が入る。",
+    "target_behavior": "同じ 400 で、本文は Laravel の既定のエラー（JSON を求められれば {message: 'Invalid appointment hash format.'}）。",
+    "decision": "approved",
+    "rule": "docs/GUIDELINES.md コーディング「Laravel の標準的な例外処理に従う」、レガシー移行の注意点「フロントエンド・ビュー: ゴールデンマスターテストは不要」「見た目は変えてよい」",
+    "reason": "ステータスと文言は変えず、エラーページの形だけが変わる。HTML には環境ごとの URL が入るので、strict のままでは target が golden と一致できない。照合の対象外のルール（エラー本文の形）がまだないので、差分として記録する。",
+    "target_expected": {
+      "status": 400,
+      "body_contains": {
+        "message": "Invalid appointment hash format."
+      }
+    },
+    "decided_at": "2026-12-20"
+  },
+  "DIV-S20-05": {
+    "scenario": "of_get_valid_hash",
+    "scenarios_affected": [
+      "of_get_valid_hash",
+      "of_get_with_reason_query",
+      "of_put_valid_hash",
+      "of_get_with_basic_auth",
+      "of_get_with_admin_session",
+      "of_post_reason_zero",
+      "of_post_booking_disabled",
+      "of_get_invalid_hash_booking_disabled"
+    ],
+    "legacy_behavior": "POST 以外、理由が \"0\"、予約の受け付けを止めているときは abort(403) が CI3 の HTML のエラーページを返す（受け付けを止めているときは文言なし、それ以外は 'Forbidden'）。本文に legacy の URL が入る。",
+    "target_behavior": "同じ 403 で、本文は Laravel の既定のエラー（JSON を求められれば {message: 'Forbidden'}。受け付けを止めているときも 'Forbidden'）。",
+    "decision": "approved",
+    "rule": "docs/GUIDELINES.md コーディング「Laravel の標準的な例外処理に従う」、レガシー移行の注意点「フロントエンド・ビュー: ゴールデンマスターテストは不要」「見た目は変えてよい」",
+    "reason": "DIV-S20-04 と同じ。ステータスは変えない。",
+    "target_expected": {
+      "status": 403,
+      "body_contains": {
+        "message": "Forbidden"
+      }
+    },
+    "decided_at": "2026-12-20"
   }
 }
