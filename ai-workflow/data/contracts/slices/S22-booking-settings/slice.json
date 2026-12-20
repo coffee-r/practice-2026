@@ -1,6 +1,6 @@
 {
   "slice": "S22-booking-settings",
-  "order": "管理画面の予約設定（Booking_settings.php）。画面（GET /booking_settings、index）の応答はビューの HTML で、本文に毎回変わる csrf_token と legacy の base_url が入るので照合できない（GUIDELINES: フロントエンド・ビューはゴールデン不要。S17、S18、S23 と同じ扱い）。index のシナリオはビューに届く前に終わるもの（メソッド違い）だけ。GET の振る舞いは target の PHPUnit で確かめる: 未ログインなら login へリダイレクト、ログイン済みで view 権限がなければ 403、それ以外は画面（booking_settings は api_token、google_client_secret、ldap_password を除いた全設定）。save（POST /booking_settings/save）は CSRF の除外（booking/.* などに booking_settings は当たらない）に入らないので、未ログインの POST は 403 の CSRF のページになる。管理者以外のセッション（edit 権限がない役割）は auth で作れないので、cannot('edit', ...) の分岐は target の PHPUnit で確かめる。JSON の入力は文字列が xss_clean を通ってから保存される。save は名前で既存の設定を探して id を差し替え、なければ新しい設定として登録する（予約の設定でない名前も登録できる）。label_custom_field_ で始まる名前は strip_tags、disable_booking_message は pure_html。途中の要素で例外になると、それより前の要素は保存されたまま（トランザクションなし）。DB の更新は /api/v1/settings の取得（check_ のシナリオ）で見る。require_captcha を 1 にすると /login/validate が CAPTCHA を求めてセッションのログインが落ちるので、シナリオでは変えない。並べ替えと絞り込みはこの2つの入口にない。時刻で分かれる処理はない（date() は作成日時と更新日時だけ）。",
+  "order": "管理画面の予約設定（Booking_settings.php）。画面（GET /booking_settings、index）の応答はビューの HTML で、本文に毎回変わる csrf_token と legacy の base_url が入るので照合できない（GUIDELINES: フロントエンド・ビューはゴールデン不要。S17、S18、S23 と同じ扱い）。index のシナリオはビューに届く前に終わるもの（メソッド違いと未ログインの GET）だけ。未ログインの GET は redirect('login') で、HTTP/1.1 の GET なので 307、Location /login（リダイレクトはたどらずステータスと Location を照合する）。target は Laravel の既定の 302（redirect()->route など）でなく 307 で返す（redirect('/login', 307)）。それ以外の GET の振る舞いは target の PHPUnit で確かめる: ログイン済みで view 権限がなければ 403、それ以外は画面（booking_settings は api_token、google_client_secret、ldap_password を除いた全設定）。save（POST /booking_settings/save）は CSRF の除外（booking/.* などに booking_settings は当たらない）に入らないので、未ログインの POST は 403 の CSRF のページになる。管理者以外のセッション（edit 権限がない役割）は auth で作れないので、cannot('edit', ...) の分岐は target の PHPUnit で確かめる。JSON の入力は文字列が xss_clean を通ってから保存される。save は名前で既存の設定を探して id を差し替え、なければ新しい設定として登録する（予約の設定でない名前も登録できる）。label_custom_field_ で始まる名前は strip_tags、disable_booking_message は pure_html。途中の要素で例外になると、それより前の要素は保存されたまま（トランザクションなし）。DB の更新は /api/v1/settings の取得（check_ のシナリオ）で見る。require_captcha を 1 にすると /login/validate が CAPTCHA を求めてセッションのログインが落ちるので、シナリオでは変えない。並べ替えと絞り込みはこの2つの入口にない。時刻で分かれる処理はない（date() は作成日時と更新日時だけ）。",
   "endpoints": [
     "/booking_settings",
     "/booking_settings/save"
@@ -16,6 +16,7 @@
   "mutate": [],
   "scenarios": [
     {"name": "index_wrong_method_post", "method": "POST", "path": "/booking_settings", "auth": "session", "body": {}, "mode": "strict"},
+    {"name": "index_without_session_redirect_login", "method": "GET", "path": "/booking_settings", "auth": false, "body": null, "mode": "strict"},
 
     {"name": "save_without_session_csrf_403", "method": "POST", "path": "/booking_settings/save", "auth": false, "body": {"booking_settings": [{"name": "disable_booking", "value": "1"}]}, "mode": "strict"},
     {"name": "save_with_api_basic_auth_csrf_403", "method": "POST", "path": "/booking_settings/save", "auth": true, "body": {"booking_settings": [{"name": "disable_booking", "value": "1"}]}, "mode": "strict"},
@@ -81,11 +82,5 @@
     {"name": "save_rich_text_name_case_differs", "method": "POST", "path": "/booking_settings/save", "auth": "session", "body": {"booking_settings": [{"name": "Disable_booking_message", "value": "<p>Upper</p><img src=\"https://example.org/a.png\" alt=\"a\"><div style=\"position:fixed\">box</div>"}]}, "mode": "strict"},
     {"name": "check_rich_text_name_case_differs", "method": "GET", "path": "/api/v1/settings?q=disable_booking", "auth": true, "body": null, "mode": "strict"}
   ],
-  "rules_version": "8598df50a1bc",
-  "rules_impact": {
-    "version": "d5eeb0bc3018",
-    "rule": "レガシー移行の注意点 > ゴールデンマスターテスト: リダイレクト（3xx）はたどらず、ステータスと Location（legacy の base_url を除いたパス）を照合する",
-    "todo": "未ログインの GET /booking_settings（現行は redirect('login')、HTTP/1.1 の GET なので 307、Location /login）は照合できるようになったので、strict のシナリオ（auth false）を足して採り直す。order の「GET の振る舞いは PHPUnit で」の未ログインの分を直す。実装は Laravel の既定の 302 でなく 307 にする。",
-    "where": "legacy/application/controllers/Booking_settings.php:61-69; data/contracts/slices/S22-booking-settings/slice.json:3,18"
-  }
+  "rules_version": "d5eeb0bc3018"
 }

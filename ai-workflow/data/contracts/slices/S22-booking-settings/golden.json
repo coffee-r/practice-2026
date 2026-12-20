@@ -1,8 +1,13 @@
 {
-  "scenarios_hash": "51ceaa89970469f6",
+  "scenarios_hash": "7bf61bb53bef1b05",
   "snapshots": {
     "index_wrong_method_post": {
       "status": 500,
+      "body": null
+    },
+    "index_without_session_redirect_login": {
+      "status": 307,
+      "location": "/login",
       "body": null
     },
     "save_without_session_csrf_403": {
