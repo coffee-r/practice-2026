@@ -17,6 +17,14 @@ def stale(slice_id: str) -> bool:
     return golden.get("scenarios_hash") != scenarios_hash(meta["scenarios"])
 
 
+def clear_rate_limit():
+    """legacy の回数制限の記録を消す（GUIDELINES: シナリオごとに消す。制限そのものは切らない）。"""
+    r = sh("bash", "-c", "source scripts/lib.sh && dc_legacy exec -T legacy-app sh -c 'rm -f storage/cache/rate_limit_*'",
+           capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit(f"CAPTURE_FAIL: 回数制限の記録を消せなかった: {(r.stdout + r.stderr)[-300:]}")
+
+
 def capture(slice_id: str):
     meta, _, _ = load_slice(slice_id)
     # stderr は出す（legacy の時刻が固定されていないときの案内を見せる）
@@ -24,6 +32,7 @@ def capture(slice_id: str):
         sys.exit(f"CAPTURE_FAIL: {slice_id}: legacy の初期化に失敗した（上の出力）")
     snapshots = {}
     for sc in meta["scenarios"]:
+        clear_rate_limit()
         snapshots[sc["name"]] = http_call(LEGACY_BASE, sc["method"], sc["path"], sc["auth"], sc.get("body"))
     write_json(SLICES_DIR / slice_id / "golden.json", {"scenarios_hash": scenarios_hash(meta["scenarios"]), "snapshots": snapshots})
     print(f"CAPTURE_OK: {slice_id} scenarios={len(snapshots)}")

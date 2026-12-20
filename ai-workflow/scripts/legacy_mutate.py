@@ -202,6 +202,8 @@ def play(meta, golden, skip, cover=False, stop_on_diff=True):
     diffs = []
     try:
         for sc in meta["scenarios"]:
+            # 回数制限の記録はシナリオごとに消す（GUIDELINES。制限そのものは切らない）
+            dc("exec", "-T", "legacy-app", "sh", "-c", "rm -f storage/cache/rate_limit_*", check=False)
             try:
                 got = http_call(BASE, sc["method"], sc["path"], sc["auth"], sc.get("body"), timeout=TIMEOUT)
             except Exception as e:  # 時間切れ、接続の失敗（変異体が壊した）
