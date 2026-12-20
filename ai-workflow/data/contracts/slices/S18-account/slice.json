@@ -280,7 +280,7 @@
   ],
   "rules_version": "8526a58c1d5a",
   "rules_impact": {
-    "version": "8598df50a1bc",
+    "version": "44e1e36bf27b",
     "rule": "セキュリティ: ログインしていない人が、ユーザー名やメールアドレスの登録の有無を確かめられる応答は、セキュリティ違反として扱う",
     "todo": "契約に、ログインせず CSRF だけ付けた POST /account/validate_username を 403 で拒否するシナリオと差分（DIV-S18-06、approved）がない（現行は 200 {is_valid} で登録の有無がわかる）。問い「2026-12-20-S18のユーザー名の確認をログインなしで許すか」の答え A の反映（auth \"guest\" とシナリオ validate_username_guest_with_csrf_403）で足す。実装ではルートをログインの認証の下に置く。",
     "where": "data/contracts/slices/S18-account/slice.json:166; data/contracts/slices/S18-account/divergences.json"
