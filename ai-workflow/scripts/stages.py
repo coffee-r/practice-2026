@@ -1,11 +1,12 @@
 """スライスの7工程の状態（board、status、next、refresh が読む）。推論は使わない。保存せず毎回導く。
 
-  1 シナリオ    AI   slice.json の scenarios。規則の変更で影響あり（rules_impact）なら再
+  1 シナリオ    AI   slice.json の scenarios。規則の変更で影響あり（rules_impact）、問いの答えで 1 シナリオへ
+                     差し戻した（answer_impact の from が scenario）なら再
   2 採取        sh   golden.json。シナリオが変わった（scenarios_hash がずれた）なら再
   3 変異        sh   legacy の変異（scripts/legacy_mutate.py + boundary_probe.py）。golden のシナリオが現行を網羅しているか。
                      結果がない、legacy の範囲が変わった（full）、シナリオが変わった（recheck）なら再
   4 網羅        AI   3 変異で説明のない生き残りがあれば再（<slice>/cover でシナリオ追加か allow 登録）。0 件なら ✓
-  5 実装        AI   照合と PHPUnit（var/reports/<slice>/summary.json）。落ちた、判断や答えが出た、
+  5 実装        AI   照合と PHPUnit（var/reports/<slice>/summary.json）。落ちた、判断や答え（answer_impact）が出た、
                      レビューに直す指摘が残っているなら再。2 採取・3 変異・4 網羅が ✓ になるまで
                      実装の仕事は出さない（upstream_ready）
   6 レビュー    AI   data/contracts/slices/<slice>/review.json。実装が変わったなら再
@@ -158,8 +159,11 @@ def slice_state(slice_id: str, redo_impl_reasons=()) -> dict:
             sh.append("mutate")
         # 1 シナリオ
         if meta["scenarios"]:
+            back = [x["handoff"] for x in meta.get("answer_impact") or [] if x.get("from") == "scenario"]
             if meta.get("rules_impact"):
                 st[SCENARIO], why[SCENARIO] = REDO, "規則の変更で影響あり（rules_impact）"
+            elif back:
+                st[SCENARIO], why[SCENARIO] = REDO, f"問いの答えで差し戻し（{back[0]}）"
             else:
                 st[SCENARIO] = DONE
         # 4 網羅（3 変異の説明のない生き残りを、シナリオ追加か allow で 0 件にする）

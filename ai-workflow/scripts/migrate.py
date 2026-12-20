@@ -75,7 +75,8 @@ def collect():
     answered = {}
     for q in questions_all:
         if q["answer"]:
-            answered.setdefault(q["slice"], []).append(q["name"])
+            for s in answer_slices(q):
+                answered.setdefault(s, []).append(q["name"])
     for s in all_slices() + [SHARED]:
         meta, golden, divs = load_slice(s)
         used = {sc.get("divergence_id") for sc in meta["scenarios"] if sc["mode"] == "diverged"}
@@ -112,6 +113,8 @@ def inbox_questions():
         text = p.read_text(encoding="utf-8")
         m = re.search(r"^## 判断（人間）[^\n]*\n(.*?)(?=^## |^---$|\Z)", text, re.M | re.S)
         answer = re.sub(r"<!--.*?-->", "", m.group(1), flags=re.S).strip() if m else ""
+        answer = re.sub(handoff.TARGETS_RE + r"\n?", "", answer, flags=re.M).strip()
+        targets, start = handoff.targets_of(text)
         km = re.search(r"^- 仕事:\s*(\S+)", text, re.M)
         scope = re.search(r"^- 影響範囲:\s*(.*)$", text, re.M)
         sid = re.findall(r"S\d\d", scope.group(1)) if scope else []
@@ -121,8 +124,24 @@ def inbox_questions():
                     "kind": handoff.field(text, "種類"),
                     "title": title.group(1).strip() if title else p.stem,
                     "reason": handoff.reason_of(text), "plan": handoff.field(text, "ガイドラインに足す案"),
-                    "target": handoff.field(text, "変更先"), "effect": handoff.field(text, "期待効果")})
+                    "target": handoff.field(text, "変更先"), "effect": handoff.field(text, "期待効果"),
+                    "targets": targets, "start": start})
     return out
+
+
+def answer_slices(q) -> list:
+    """答えのついた問いを反映するスライス（まだ印が残っているもの）。反映先が「なし」なら [_shared]。
+    反映先の記録がない（この仕組みより前の）答えは、影響範囲の最初のスライスで1回。全部済めば []（finish が問いを消す）。"""
+    if q["targets"] is None:
+        return [q["slice"]]
+    if not q["targets"]:
+        return [SHARED]
+    return [s for s in q["targets"] if handoff.impact_of(s, q["name"])]
+
+
+def closable_questions() -> list:
+    """反映先のスライスが全部済んだ（印が残っていない）答えの問い。finish が消す。"""
+    return [q for q in inbox_questions() if q["answer"] and q["targets"] and not answer_slices(q)]
 
 
 def active_drives(state=None) -> list:
@@ -339,12 +358,20 @@ def work_items():
                           "title": f"{r['slice']} の検証の失敗を直す", "why": why,
                           "todo": render_task_prompt(kind, slice=r["slice"])})
     for q in inbox_questions():
-        if q["answer"]:
-            handoff_path = f"{HANDOFF_REL}/{q['name']}"
-            items.append({"key": f"{q['slice']}/answer-{Path(q['name']).stem}", "slice": q["slice"], "kind": "answer",
-                          "title": f"問いの答えを反映する: {q['title']}",
+        if not q["answer"]:
+            continue
+        handoff_path = f"{HANDOFF_REL}/{q['name']}"
+        for s in answer_slices(q):
+            per_slice = s != SHARED and bool(q["targets"])
+            start = (handoff.impact_of(s, q["name"]) or {}).get("from", "impl") if per_slice else ""
+            scope = (render_task_prompt(f"answer-{start}", slice=s, others=", ".join(x for x in q["targets"] if x != s) or "なし")
+                     if per_slice else render_task_prompt("answer-once", where=(
+                         "反映先は _shared で1回だけ（スライスの工程は差し戻さない）。" if q["targets"] is not None else
+                         "反映先の記録がない（差し戻しの仕組みより前の）答え。影響範囲のスライスの分も含めて、この仕事で1回で反映する。")))
+            items.append({"key": f"{s}/answer-{Path(q['name']).stem}", "slice": s, "kind": "answer",
+                          "title": f"問いの答えを反映する: {q['title']}" + (f"（{s}）" if per_slice else ""),
                           "why": f"人間が {handoff_path} に答えた: {q['answer'][:80]}",
-                          "todo": render_task_prompt("answer", handoff_path=handoff_path)})
+                          "todo": render_task_prompt("answer", handoff_path=handoff_path, scope=scope)})
     # 実装は通ったのに slice.json の mutate が空（変異とレビューの対象がない）
     for r in rows:
         if r["slice"] != SHARED and not r["failed"] and r["state"]["stages"][stages.IMPL] == stages.DONE \
@@ -470,7 +497,7 @@ def rules_deferred() -> bool:
     答えでガイドラインが続けて変わると、変わるたびに全スライスの洗い出しが走るため（2026-12-20 の評価では7回）。
     ただし規則が変わってから EA_RULES_MAX_DEFER_MIN 分（デフォルト 120）を過ぎたら待たない（答えの仕事が通らずに
     残り続けても、洗い出しが止まったままにならないように）。0 で待たない。"""
-    if RULES_MAX_DEFER_MIN <= 0 or not any(q["answer"] for q in inbox_questions()):
+    if RULES_MAX_DEFER_MIN <= 0 or not any(q["answer"] and answer_slices(q) for q in inbox_questions()):
         return False
     t = git("log", "-1", "--format=%ct", "--", *rules.RULE_FILES).stdout.strip()
     return bool(t) and time.time() - int(t) < RULES_MAX_DEFER_MIN * 60
@@ -487,7 +514,9 @@ def halted_slices() -> dict:
     out = {}
     for q in sorted(inbox_questions(), key=lambda q: bool(q["answer"])):
         if halts(q):
-            out.setdefault(q["slice"], {"name": q["name"], "answered": bool(q["answer"])})
+            # 答えが出たら、反映先のスライスを反映が済むまで止める（答えのないうちは問いを出したスライスだけ）
+            for s in (answer_slices(q) if q["answer"] else [q["slice"]]):
+                out.setdefault(s, {"name": q["name"], "answered": bool(q["answer"])})
     return out
 
 
@@ -790,6 +819,15 @@ def finish(args):
     review_item = key == f"{slc}/review"
     optimize_item = key == f"{slc}/optimize"
     cover_item = key == f"{slc}/cover"
+    # 答えをスライスごとに反映する仕事（反映先の印 answer_impact）。1 シナリオへの差し戻しはシナリオの仕事と同じに扱う
+    m_ans = re.match(rf"{re.escape(slc)}/answer-(.+)$", key)
+    ans_name = f"{m_ans.group(1)}.md" if m_ans else None
+    ans_impact = handoff.impact_of(slc, ans_name) if ans_name and slc != SHARED else None
+    if ans_impact and not (ROOT / HANDOFF_REL / ans_name).exists():
+        sys.exit(f"FINISH: 問いはほかのスライスの反映にも使うので消さない（最後のスライスの finish が消す）。"
+                 f"git checkout -- {HANDOFF_REL}/{ans_name} で戻す。印は残す")
+    if ans_impact and ans_impact.get("from") == "scenario":
+        scenario_item = True
     # 未実装のスライスは照合が通りようがないので、自分のスライスの照合の失敗は数えない（POL-003）
     unimplemented = slc != SHARED and not load_slice(slc)[0].get("mutate")
     skip_own = scenario_item or cover_item or unimplemented
@@ -848,7 +886,7 @@ def finish(args):
             summ = load_json(REPORTS_DIR / slc / "summary.json", {}) or {}
             if not (skip_own and (summ.get("phpunit") or {}).get("ok")):
                 sys.exit(f"FINISH: 検証が通らないのでコミットしない（{status}）。印は残す")
-            why = "シナリオの仕事" if (scenario_item or cover_item) else "未実装のスライス（POL-003）"
+            why = ("1 シナリオへの差し戻し" if ans_impact else "シナリオの仕事") if (scenario_item or cover_item) else "未実装のスライス（POL-003）"
             print(f"FINISH: {why}なので、自分のスライスの照合の失敗は数えない（PHPUnit は通った）")
         if cover_item:
             meta_c, golden_c, _ = load_slice(slc)
@@ -899,6 +937,11 @@ def finish(args):
     if peek:
         print("FINISH(--peek): 検証は通った。コミットも印の解除もしていない")
         return
+    if ans_impact:
+        handoff.set_impact(slc, ans_name)  # このスライスの分は済んだ
+    for q in closable_questions():  # 反映先が全部済んだ問いを消す（並列の取り込みで残ったものもここで拾う）
+        (ROOT / HANDOFF_REL / q["name"]).unlink(missing_ok=True)
+        print(f"FINISH: 反映先のスライスが全部済んだので問いを消す: {HANDOFF_REL}/{q['name']}")
     paths = [f"data/contracts/slices/{slc}", "target", HANDOFF_REL]
     if slc == SHARED:
         paths = ["data/contracts/slices", "target", HANDOFF_REL]
@@ -985,6 +1028,10 @@ def pending(args):
             print(f"  AI が決められなかった理由: {info[q]['reason']}")
         if info[q]["plan"] and not info[q]["plan"].startswith("なし"):
             print(f"  ガイドラインに足す案: {info[q]['plan']}")
+        if tag == "問い":
+            names, amb = handoff.scope_slices((ROOT / HANDOFF_REL / q).read_text(encoding="utf-8"))
+            cand = ", ".join(names + amb) or "なし（全体。_shared で1回）"
+            print(f"  反映先の候補（影響範囲から）: {cand}" + ("。複数に当たる番号は --slices で選ぶ" if amb else ""))
 
 
 def replay(args):

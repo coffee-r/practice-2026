@@ -29,7 +29,7 @@ description: 移行の AI の仕事を1件だけ進める（シナリオ、網�
 - `scenario.md`: シナリオの作成とゴールデン採取
 - `cover.md`: 未検出ミュータントをカバーするシナリオの追加
 - `fail.md`: 照合・PHPUnit の失敗修正（`_shared` の `global` も同じファイルを使う）
-- `answer.md`: 確認事項（handoff）への回答の反映
+- `answer.md`: 確認事項（handoff）への回答の反映。反映先で中身が変わる（`answer-impl.md` / `answer-scenario.md`: スライスごとの差し戻し、`answer-once.md`: `_shared` で1回）
 - `meta.md`: `slice.json` の `mutate` と `tests` の記入
 - `review.md` / `review-fix.md`: コードレビューと指摘の修正
 - `optimize.md`: セッション群のトークン効率の振り返りと改善提案の申し送り作成

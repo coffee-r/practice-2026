@@ -71,7 +71,7 @@ clone した直後に一度だけ行う。以降は `z-` のコマンドが必�
 
 | やりたいこと | コマンド | 補足 |
 |---|---|---|
-| 確認事項に回答を書く | `scripts/decide.sh docs/handoff/<ファイル> A` | 「ガイドラインに足す」を添えるとルール変更の提案になる |
+| 確認事項に回答を書く | `scripts/decide.sh docs/handoff/<ファイル> A [--slices <s,...>\|none] [--from scenario\|impl]` | 反映先のスライス（省くと影響範囲から）の工程を差し戻し、z-drive がスライスごとに直す。最後のスライスの `finish` が問いを消す。`none` は `_shared` で1回（ガイドラインやスクリプトが変わる答え。「ガイドラインに足す」を添える） |
 | 判断待ちの詳細を見る | `scripts/migrate.sh pending` | `/z-decide` が内部で読む |
 | レスポンスを見比べる | `scripts/migrate.sh show [<slice>...] [--diff]` | `var/show/index.html` を生成 |
 | シナリオを新旧両方で再現 | `EA_SLOT=9 scripts/migrate.sh replay <slice> <scenario>` | DB を初期化する |
