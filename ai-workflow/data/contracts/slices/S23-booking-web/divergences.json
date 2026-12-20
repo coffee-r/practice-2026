@@ -1,0 +1,38 @@
+{
+  "DIV-S23-01": {
+    "scenario": "register_missing_last_name_existing_email",
+    "scenarios_affected": [
+      "register_missing_last_name",
+      "register_missing_last_name_existing_email",
+      "register_missing_email_and_phone"
+    ],
+    "legacy_behavior": "必須の項目が足りないと Customers_model::validate が 400 {success: false, message: 'Not all required fields are provided: ' . print_r($customer)} を返す。save は検証の前にメールアドレスで既存の顧客を探して id を入れるので、登録済みのメールアドレスなら本文に [id] => 3 のように顧客の ID が出る（ログインなしで登録の有無と ID が分かる）。",
+    "target_behavior": "400 {success: false, message: 'Not all required fields are provided.'}。送られたデータと顧客の ID を本文に入れない。",
+    "decision": "approved",
+    "rule": "docs/GUIDELINES.md セキュリティ: ログインしていない人が、ユーザー名やメールアドレスの登録の有無を確かめられる応答は、セキュリティ違反として扱う。既存バグの扱い: このガイドラインのセキュリティ方針に反する挙動は、AI の判断で修正して移行してよい",
+    "reason": "公開の予約登録で、本文に顧客の ID が出るかどうかでメールアドレスの登録の有無が分かる。新規のメールアドレスでも本文は送ったデータの写しなので、3件とも同じ文言にそろえる。",
+    "target_expected": {
+      "status": 400,
+      "body_contains": {
+        "success": false,
+        "message": "Not all required fields are provided."
+      }
+    },
+    "decided_at": "2026-12-20"
+  },
+  "DIV-S23-02": {
+    "scenario": "register_existing_customer_email",
+    "scenarios_affected": [
+      "register_existing_customer_email",
+      "check_customer_after_overwrite",
+      "register_manage_mode_flag_without_id"
+    ],
+    "legacy_behavior": "register は customer.email で既存の顧客を探し（Customers_model::exists / find_record_id）、見つかればその顧客のレコードを送られた氏名、電話、住所、市区、郵便番号、時間帯で上書きする（送られなかった address、city、zip_code、phone_number は空文字で上書き）。ログインも確認もないので、他人のメールアドレスを知っていれば誰でもその顧客の登録内容を書き換えられる（check_customer_after_overwrite: James Doe が Jim Changed、電話 +15559999 になる）。",
+    "target_behavior": "回答待ち（docs/handoff/2026-12-20-S23の予約登録で既存顧客の登録内容を上書きするか.md）。",
+    "decision": "proposed",
+    "reason": "GUIDELINES の「IDOR に注意する」に近いが、直し方（上書きしない、新しい顧客にする、弾く）で返ってくる客の扱いが変わり、規則からは決められない。回答が出るまでシナリオは strict（現行どおり）。",
+    "target_expected": {
+      "status": 200
+    }
+  }
+}
