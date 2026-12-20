@@ -101,7 +101,9 @@ def input_hash(slice_id: str, meta) -> str:
     for d in dirs:
         files += [d / n for n in ("slice.json", "golden.json", "divergences.json")]
     files += [target / "tests/Golden/GoldenScenarioTest.php", target / "infection.json5", target / "phpunit.xml"]
-    files += [EXEMPTIONS_FILE]
+    # 以前は存在しない data/contracts/golden-exemptions.json も鍵に入れていた。保存済みの工程の結果を
+    # 無効にしないよう、同じ「ない」ファイルとして鍵に入れ続ける（読む仕組みはもうない）
+    files += [CONTRACTS_DIR / "golden-exemptions.json"]
     h = hashlib.sha256()
     for f in files:
         h.update(str(f.relative_to(ROOT)).encode() + b"\0")
