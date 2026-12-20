@@ -1,0 +1,16 @@
+{
+  "slice": "S23-booking-web",
+  "order": "Booking.php のうち S15（get_available_hours、get_unavailable_dates）に入っていない部分: 予約画面（index）、予約の変更画面（reschedule）、予約の登録（register）。",
+  "endpoints": [],
+  "legacy_files": [
+    "Booking.php"
+  ],
+  "legacy_entries": [
+    "Booking::index",
+    "Booking::reschedule",
+    "Booking::register"
+  ],
+  "tests": [],
+  "mutate": [],
+  "scenarios": []
+}
