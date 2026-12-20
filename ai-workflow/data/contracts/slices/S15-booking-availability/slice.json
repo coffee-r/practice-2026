@@ -430,5 +430,5 @@
       "rule": "選んだ日の 0:00 が 今（提供者の時刻帯）+ future_booking_limit 日 と同じかそれより後なら空き時間なし（649 で同じときも空き時間なし）（target: AvailabilityService.php:347）"
     }
   ],
-  "rules_version": "a78d6996f7ae"
+  "rules_version": "d5eeb0bc3018"
 }

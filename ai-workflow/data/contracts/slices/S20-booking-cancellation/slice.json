@@ -56,5 +56,5 @@
     {"name": "of_get_invalid_hash_booking_disabled", "method": "GET", "path": "/booking_cancellation/of/bad-hash", "auth": false, "body": null, "mode": "diverged", "divergence_id": "DIV-S20-05"},
     {"name": "check_appointments_after_disabled", "method": "GET", "path": "/api/v1/appointments", "auth": true, "body": null, "mode": "strict"}
   ],
-  "rules_version": "a78d6996f7ae"
+  "rules_version": "d5eeb0bc3018"
 }
