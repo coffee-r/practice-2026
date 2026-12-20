@@ -1,0 +1,10 @@
+{
+  "slice": "S21-booking-confirmation",
+  "endpoints": [],
+  "legacy_files": [
+    "Booking_confirmation.php"
+  ],
+  "tests": [],
+  "mutate": [],
+  "scenarios": []
+}
