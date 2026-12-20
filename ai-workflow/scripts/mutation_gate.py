@@ -24,7 +24,7 @@ WORKFLOW = ROOT / "data" / "contracts" / "workflow.json"
 ALLOW_FILE = "allowed-mutants.json"
 REASONS = {
     "equivalent": "等価: どの入力でも応答と DB が変わらない（死んだコードを含む）",
-    "unobservable": "外から見えない: 振る舞いは変わるが、HTTP の応答と DB に出ない（ログ、外部 API、メール、画面だけの処理）",
+    "unobservable": "外から見えない: 振る舞いは変わるが、HTTP の応答と DB に出ない（ログ、外部 API、メール、画面だけの処理）。DB にだけ出て契約のどの入口からも読めない変更も含み、そのときは理由を「DB にだけ出る: <表と列>」で始め、target の PHPUnit で DB の値を確かめる。一覧の limit のデフォルトの件数（POL-005）も含み、そのときは理由を「件数の既定:」で始め、target の PHPUnit で件数を確かめる",
     "time": "時刻でしか分けられない: 採取の時刻は1点なのでシナリオでは殺せない。slice.json の time_logic に書き、target の PHPUnit で境界を確かめる",
 }
 DEFAULT_MAX_ALLOWED_RATIO = 0.15

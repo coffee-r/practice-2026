@@ -3,7 +3,7 @@
 
   rules.py version            いまの規則の版（docs/GUIDELINES.md のハッシュ 12桁。「個別の方針」の POL-* は ID と文で数える）
   rules.py base <版>          その版だったころのコミット（git の履歴から探す）。見つからなければ何も出さない
-  rules.py diff [<版>]        その版からいままでの規則の差分。省くと、スライスの中で最も古い版から
+  rules.py diff [<版>]        その版からいままでの規則の差分。省くと、スライスの中で最も古い「確かめた版」から
   rules.py stale              規則が変わったあと、まだ確かめていないスライスと、影響の洗い出しの結果
   rules.py stamp [<slice>...] slice.json の rules_version をいまの版にする（導入時の初期化と、新しいスライスの finish）
   rules.py ledger [--topics] [--json]
@@ -16,6 +16,10 @@
      AI は差分を読み、スライスごとに「影響なし」なら rules_version を新しい版に、「影響あり」なら rules_impact を書く。
   2. rules_impact のあるスライスは `<slice>/rules-<版>` として導かれ、worker が直して rules_version を上げる。
   slice.json の rules_version と rules_impact は変異のキャッシュの鍵（ea.input_hash）に入れない。
+  差分の起点は、スライスを最後に確かめた版（checked_version）。影響ありで直す前のスライスは rules_impact の版まで
+  確かめ済みなので、次に規則が変わったときはそこからの差分だけを読む（前の変更を読み直さない）。
+  答え（answer の仕事）がまだ残っているあいだは洗い出しを待つ（migrate.py の rules_deferred）。答えでガイドラインが
+  続けて変わるとき、変わるたびに全スライスを洗い出さず、最後に1回にまとめるため。
 """
 
 from datetime import datetime
@@ -124,6 +128,12 @@ def slice_meta(s: str) -> dict:
     return load_json(SLICES_DIR / s / "slice.json", {}) or {}
 
 
+def checked_version(m: dict):
+    """スライスを最後に確かめた版。影響ありで直す前なら rules_impact の版（その版までの変更は洗い出し済み）、
+    そうでなければ rules_version。次の洗い出しはこの版からの差分だけを読む。"""
+    return (m.get("rules_impact") or {}).get("version") or m.get("rules_version")
+
+
 def stale(cur: str = None):
     """戻り値: (いまの版, 洗い出しがまだのスライス, 影響ありで直していないスライス)。
     rules_version のないスライス（まだ一度も finish していない新しいスライス）は数えない。"""
@@ -142,7 +152,7 @@ def stale(cur: str = None):
 
 
 def oldest_base(slices) -> str:
-    vers = {slice_meta(s).get("rules_version") for s in slices}
+    vers = {checked_version(slice_meta(s)) for s in slices}
     shas = [b for b in (base(v) for v in vers) if b]
     if not shas:
         return None

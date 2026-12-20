@@ -74,7 +74,7 @@ def main():
                 continue
             a = sc.get("auth")
             auth = f" {a.split(':', 1)[1]} でログイン" if isinstance(a, str) and a.startswith("session:") else \
-                {True: " 認証あり", "session": " ログインあり"}.get(a, "")
+                {True: " 認証あり", "session": " ログインあり", "csrf": " ログインなし（CSRF のトークンだけ）"}.get(a, "")
             req = f"{sc['method']} {sc['path']}{auth}"
             body = f"<pre class=req>{html.escape(pretty(sc.get('body')))}</pre>" if sc.get("body") is not None else ""
             note = ""

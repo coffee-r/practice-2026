@@ -193,6 +193,8 @@ def status(args):
     n = len(pending) + len(questions)
     if n:
         print(f"判断待ち: {n}件 → /z-decide")
+    if rules.stale()[1] and rules_deferred():
+        print(f"規則の洗い出し: 答えの反映が終わるまで待っている（変わってから最大 {RULES_MAX_DEFER_MIN} 分。EA_RULES_MAX_DEFER_MIN）")
 
 
 def commit(path, message, enabled):
@@ -413,17 +415,18 @@ def work_items():
     # 規則（GUIDELINES とその個別の方針）が変わったら、既存のスライスに当てる（scripts/rules.py）。
     # まず1セッションで全スライスの影響を洗い出し、影響のあるスライスだけを直す。全部を作り直さない。
     cur, unchecked, impacted = rules.stale()
-    if unchecked:
+    if unchecked and not rules_deferred():
         groups = {}
-        for s in unchecked:  # 確かめた版ごとに、読む差分の起点が違う
-            groups.setdefault(rules.slice_meta(s).get("rules_version"), []).append(s)
+        for s in unchecked:  # 最後に確かめた版ごとに、読む差分の起点が違う（前回の洗い出しより前の変更は読み直さない）
+            groups.setdefault(rules.checked_version(rules.slice_meta(s)), []).append(s)
         parts = []
         for v, ss in groups.items():
             b = rules.base(v)
             left = [s for s in ss if rules.slice_meta(s).get("rules_impact")]
             parts.append(f"{', '.join(x.split('-')[0] for x in ss)} は " +
                          (f"`scripts/migrate.sh rules diff {v}`（{b[:7]} から）" if b else "全文（変わる前が見つからない）") +
-                         (f"。{', '.join(x.split('-')[0] for x in left)} には前の版の rules_impact が残っているので合わせて書き直す" if left else ""))
+                         (f"。{', '.join(x.split('-')[0] for x in left)} には前の版の rules_impact が残っている（前の差分は洗い出し済み。"
+                          "todo は消さずに、この差分の影響だけを足す）" if left else ""))
         diff = "（" + "／".join(parts) + "）"
         items.insert(0, {"key": f"{SHARED}/rules-{cur[:8]}", "slice": SHARED, "kind": "rules",
                          "title": f"規則の変更の影響を洗い出す（版 {cur[:8]}）",
@@ -457,6 +460,20 @@ def work_items():
     blocked = {r["slice"] for r in rows if not stages.upstream_ready(r["state"])}
     return [i for i in items if i["key"] not in asked and (i["slice"] not in halted or i["kind"] == "answer")
             and not (i["kind"] in stages.IMPL_KINDS and i["slice"] in blocked)]
+
+
+RULES_MAX_DEFER_MIN = int(os.environ.get("EA_RULES_MAX_DEFER_MIN", "120"))
+
+
+def rules_deferred() -> bool:
+    """規則の洗い出し（_shared/rules-*）を待つか。答えのついた問いの反映（answer の仕事）が残っているあいだは待つ。
+    答えでガイドラインが続けて変わると、変わるたびに全スライスの洗い出しが走るため（2026-12-20 の評価では7回）。
+    ただし規則が変わってから EA_RULES_MAX_DEFER_MIN 分（デフォルト 120）を過ぎたら待たない（答えの仕事が通らずに
+    残り続けても、洗い出しが止まったままにならないように）。0 で待たない。"""
+    if RULES_MAX_DEFER_MIN <= 0 or not any(q["answer"] for q in inbox_questions()):
+        return False
+    t = git("log", "-1", "--format=%ct", "--", *rules.RULE_FILES).stdout.strip()
+    return bool(t) and time.time() - int(t) < RULES_MAX_DEFER_MIN * 60
 
 
 def halts(q) -> bool:

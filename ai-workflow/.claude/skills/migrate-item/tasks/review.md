@@ -1,6 +1,6 @@
 読むだけで target のコードは変えない（変えると finish が止まる）。
 scripts/migrate.sh lint {{slice}} を流して機械の指摘を見たうえで、{{since}}slice.json の mutate のファイルを docs/GUIDELINES.md と一般的なプラクティス（IDOR、N+1、一括代入、生 SQL、hidden、置き場所、型注釈、例外の扱い、Laravel の標準の書き方）に照らして読む。
-現行に時刻や期間で分かれる処理があるのに、その境界を確かめる手書きのテストがなければ（slice.json の time_logic）、action: fix で指摘する。
+現行に時刻や期間で分かれる処理があるのに、その境界を確かめる手書きのテストがなければ（slice.json の time_logic）、action: fix で指摘する。allowed-mutants.json の理由が「DB にだけ出る:」で始まる許可に、その DB の値を確かめるテストがないときも同じ。「件数の既定:」で始まる許可に、limit なしの件数を確かめるテストがないときも同じ。
 結果を {{review_path}} に書く（commit と reviewed_at は finish が書く）:
 ```json
 {"impl_hash": "{{impl_hash}}",

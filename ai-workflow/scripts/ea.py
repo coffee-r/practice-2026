@@ -271,16 +271,32 @@ def session_opener(base: str, timeout=30, login=None):
     return opener, jar
 
 
+def csrf_opener(base: str, timeout=30):
+    """ログインせず CSRF の cookie だけ持つ opener と cookie の入れ物を返す。GET /login で cookie を受けるだけで、
+    POST /login/validate は送らない（require_captcha が 1 だとログイン自体が CAPTCHA で落ちるため。
+    問い 2026-12-20-S23のCAPTCHAとALTCHAの分岐をシナリオで確かめるか の答え A）。"""
+    jar = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+    first = _send(opener, base + "/login", "GET", {}, None, timeout)
+    if not _csrf_headers(jar):
+        raise RuntimeError(f"CSRF の cookie を受けられなかった at {base}: GET /login -> {first['status']}")
+    return opener, jar
+
+
 def http_call(base: str, method: str, path: str, auth, body, timeout=30):
     """シナリオを1件送る。auth: false（なし）、true（API の Basic 認証）、"session"（管理画面にログインしたセッション。
     CSRF のトークンも付ける）、"session:<ログイン名>"（仮想データの利用者でログインしたセッション。パスワードは
-    仮想データの logins）。セッションはシナリオごとにログインし直し、前のシナリオの状態を持ち越さない。"""
+    仮想データの logins）、"csrf"（ログインせず、GET /login で受けた CSRF のトークンだけ付ける。パスワード再設定など
+    ログイン前の画面の POST 用）。セッションと CSRF の cookie はシナリオごとに取り直し、前のシナリオの状態を持ち越さない。"""
     if auth == "session" or (isinstance(auth, str) and auth.startswith("session:")):
         login = seed_login(auth.split(":", 1)[1]) if auth != "session" else None
         opener, jar = session_opener(base, timeout, login)
         return _send(opener, base + path, method, _csrf_headers(jar), body, timeout)
+    if auth == "csrf":
+        opener, jar = csrf_opener(base, timeout)
+        return _send(opener, base + path, method, _csrf_headers(jar), body, timeout)
     if auth not in (True, False):
-        raise ValueError(f"unknown auth {auth!r} (false, true, \"session\", \"session:<ログイン名>\")")
+        raise ValueError(f"unknown auth {auth!r} (false, true, \"session\", \"session:<ログイン名>\", \"csrf\")")
     headers = {"Authorization": AUTH_HDR} if auth else {}
     return _send(urllib.request.build_opener(), base + path, method, headers, body, timeout)
 

@@ -22,7 +22,14 @@ golden のシナリオが現行の機能を網羅しているかを、実装の�
 - 1件ごとに: 元のソースで DB を初期化（console install）→ 1ファイルだけ変異体に差し替え → シナリオを先頭から再生 →
   golden と違う応答が1つでも出たら殺した（そこで打ち切る）。全部同じなら生き残り。最後に元に戻す。
 - 先に元のソースのまま1回再生し、pcov で通った行を集める。どのシナリオも通らない行の変異体は流さず「通らない」生き残り
-  にする（シナリオを足すか、契約の外なら理由を書く）。元のソースでも golden と違うシナリオ（不安定）は比べない。
+  にする（シナリオを足すか、契約の外なら理由を書く）。複数行の文（return [...] や複数行の呼び出し）は pcov が開始行でなく
+  続きの行に印を付けるので、置き換える区間のどれかの行を通っていれば通ったと扱う（is_covered）。元のソースでも golden と違うシナリオ（不安定）は比べない。
+- 応答の本文に出る変異用の legacy の URL（http://localhost:<変異用のポート>。abort のエラーページの favicon など）は、
+  比べる前に採取用のポート（18080）にそろえる（same_origin）。そろえないと、そのシナリオが元のソースでも不安定になる。
+- libfaketime の時計は時刻を読むたびに進み、長く動く変異用の legacy では進みがたまって clock.env から秒単位でずれる
+  （シナリオで書き込んだ作成・更新日時が golden と違い、元のソースでも不安定になる）。再生の前に Apache の Date ヘッダーを
+  clock.env と比べ、ずれていたら legacy-app を再起動して数え直させる（keep_clock）。再生のあいだにずれて golden と
+  違った回は、再起動して1回だけやり直す。
 - 結果は $GIT_COMMON_DIR/ai-workflow/stages/<slice>/legacy-mutation.json（scripts/stages.py が読む）。
   鍵は legacy のファイルと変異の作り方のハッシュ（legacy_hash）。シナリオが変わったら recheck で生き残りを流し直す。
 """
@@ -35,8 +42,11 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 import boundary_probe
@@ -48,6 +58,7 @@ from ea import ROOT, load_slice, http_call, normalize_volatile, scenarios_hash, 
 MAIN = scan_legacy.main_dir()
 LEGACY = MAIN / "legacy"
 # ポートは採取用の legacy（18080）とも target のスロット（18081+10N）とも重ならないもの（末尾 5 と 6）
+CAPTURE_PORT = "18080"  # 採取用の legacy のポート（docker-compose.yml の LEGACY_PORT の既定、legacy/config.php の BASE_URL）
 LANES = {"full": ("legacy-mutant", 18085, "ai-workflow-lm"), "recheck": ("legacy-recheck", 18086, "ai-workflow-lr")}
 MAX_SLOTS = 8
 MUT_DIR = COV_DIR = BASE = PORT = PROJECT = LANE = None
@@ -62,6 +73,17 @@ def use_lane(lane, n=1):
     PORT, PROJECT = str(port + 10 * (n - 1)), proj + sfx
     COV_DIR = MUT_DIR / ".ea-coverage"
     BASE = f"http://localhost:{PORT}/index.php"
+
+
+def same_origin(body):
+    """本文の中の変異用の legacy の URL（localhost:<PORT>）を採取用のポートにそろえる（golden と比べる前に通す）。"""
+    if isinstance(body, str):
+        return body.replace(f"localhost:{PORT}", f"localhost:{CAPTURE_PORT}").replace(f"localhost%3A{PORT}", f"localhost%3A{CAPTURE_PORT}")
+    if isinstance(body, list):
+        return [same_origin(x) for x in body]
+    if isinstance(body, dict):
+        return {k: same_origin(v) for k, v in body.items()}
+    return body
 
 
 TIMEOUT = float(os.environ.get("EA_LEGACY_MUTANT_TIMEOUT", "10"))  # 1リクエストの上限。超えたら殺したと数える（無限ループなど）
@@ -159,10 +181,15 @@ def mutants(tg):
 
 # ---- 変異用の legacy ------------------------------------------------------------------------------
 
+def want_clock():
+    """data/contracts/clock.env の「今」（UTC、'YYYY-MM-DD HH:MM:SS'）。"""
+    return (ROOT / "data" / "contracts" / "clock.env").read_text().split("FAKETIME=", 1)[1].splitlines()[0]
+
+
 def dc(*args, check=True, input=None):
     env = dict(os.environ, COMPOSE_PROJECT_NAME=PROJECT, LEGACY_PORT=PORT, EA_LEGACY_DIR=str(MUT_DIR),
                EA_LEGACY_INI_SCAN="/usr/local/etc/php/conf.d:/var/www/html/.ea-coverage",
-               EA_FAKETIME=(ROOT / "data" / "contracts" / "clock.env").read_text().split("FAKETIME=", 1)[1].splitlines()[0])
+               EA_FAKETIME=want_clock())
     return subprocess.run(["docker", "compose", *args], cwd=MAIN, env=env, capture_output=True, text=True, check=check, input=input)
 
 
@@ -180,16 +207,58 @@ def sync():
 
 def up():
     dc("up", "-d", "legacy-app")
-    want = (ROOT / "data" / "contracts" / "clock.env").read_text().split("FAKETIME=", 1)[1].splitlines()[0]
+    want = want_clock()
     for _ in range(60):
         r = dc("exec", "-T", "legacy-app", "date", "-u", "+%Y-%m-%d %H:%M:%S", check=False)
         if r.returncode == 0:
             if r.stdout.strip() != want:
                 sys.exit(f"LEGACY_MUTATE: 変異用の legacy の時刻が clock.env と違う（{r.stdout.strip()}）。"
                          f"scripts/legacy_mutate.py down のあとでもう一度流す")
+            keep_clock()  # 前から動いていた legacy-app なら、Apache の時計が進んでいることがある
             return
         time.sleep(1)
     sys.exit("LEGACY_MUTATE: 変異用の legacy が起きない")
+
+
+def legacy_clock():
+    """変異用の legacy の Apache が返す Date ヘッダーの日時（UTC、clock.env と同じ形）。応答がなければ None。
+    コンテナで date を流すと新しいプロセスの時計（clock.env のまま）を読むので、Apache の時計は HTTP で見る。"""
+    req = urllib.request.Request(f"http://localhost:{PORT}/assets/index.html", method="HEAD")
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+            date = resp.headers.get("Date")
+    except urllib.error.HTTPError as exc:
+        date = exc.headers.get("Date")
+    except Exception:
+        return None
+    try:
+        return parsedate_to_datetime(date).astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    except (TypeError, ValueError):
+        return None
+
+
+def keep_clock():
+    """Apache の時計が clock.env からずれていたら legacy-app を再起動して、libfaketime に数え直させる。
+    FAKETIME の i0.0000001 は時刻を読むたびに進むので、何時間も動くと秒の単位でずれる（docker-compose.yml）。
+    戻り値は再起動したか。"""
+    want = want_clock()
+    got = None
+    for _ in range(10):  # 起きた直後で Apache がまだ応答しないことがある
+        got = legacy_clock()
+        if got is not None:
+            break
+        time.sleep(1)
+    if got == want:
+        return False
+    note(f"  変異用の legacy の時刻が {got}（clock.env は {want}）。legacy-app を再起動して合わせる")
+    dc("restart", "legacy-app")
+    for _ in range(60):
+        got = legacy_clock()
+        if got == want:
+            return True
+        time.sleep(1)
+    sys.exit(f"LEGACY_MUTATE: legacy-app を再起動しても時刻が clock.env に戻らない（{got}）。"
+             f"scripts/legacy_mutate.py down のあとでもう一度流す")
 
 
 def install(meta=None):
@@ -224,7 +293,16 @@ def clear_rate_limit():
 
 
 def play(meta, golden, skip, cover=False, stop_on_diff=True):
-    """DB を初期化してシナリオを先頭から再生する。戻り値 (golden と違ったシナリオの一覧, 通った行 {file: set})。"""
+    """DB を初期化してシナリオを先頭から再生する。戻り値 (golden と違ったシナリオの一覧, 通った行 {file: set})。
+    前に Apache の時計を clock.env に合わせ、再生のあいだにずれて golden と違ったら、合わせ直して1回だけやり直す。"""
+    keep_clock()
+    diffs, lines = _play(meta, golden, skip, cover, stop_on_diff)
+    if diffs and keep_clock():
+        diffs, lines = _play(meta, golden, skip, cover, stop_on_diff)
+    return diffs, lines
+
+
+def _play(meta, golden, skip, cover, stop_on_diff):
     install(meta)
     on = COV_DIR / "ON"
     if cover:
@@ -247,7 +325,7 @@ def play(meta, golden, skip, cover=False, stop_on_diff=True):
             exp = snaps.get(sc["name"])
             if exp is None or sc["name"] in skip:
                 continue
-            if got["status"] != exp["status"] or normalize_volatile(got["body"], fields) != normalize_volatile(exp["body"], fields):
+            if got["status"] != exp["status"] or normalize_volatile(same_origin(got["body"]), fields) != normalize_volatile(exp["body"], fields):
                 diffs.append(sc["name"])
                 if stop_on_diff:
                     break
@@ -266,6 +344,7 @@ def play_extra(meta, extras):
     """DB を初期化してシナリオを先頭から再生し、extras（method、path、auth、body、from）をそれぞれ from の
     シナリオの直後に流す（元のシナリオと同じ DB の状態で試す。from がなければ最後に流す）。
     戻り値は extras の応答（volatile を伏せた (status, body) の JSON 文字列。落ちたら "ERR:<種類>"）。"""
+    keep_clock()
     install(meta)
     fields = set(meta.get("volatile_fields", []))
     after = {}
@@ -281,7 +360,7 @@ def play_extra(meta, extras):
         for i in after.get(name, []):
             try:
                 got = call(extras[i])
-                out[i] = json.dumps([got["status"], normalize_volatile(got["body"], fields)], sort_keys=True, ensure_ascii=False)
+                out[i] = json.dumps([got["status"], normalize_volatile(same_origin(got["body"]), fields)], sort_keys=True, ensure_ascii=False)
             except Exception as e:
                 out[i] = f"ERR:{type(e).__name__}"
 
@@ -342,8 +421,22 @@ def baseline(slice_id, meta, golden):
     return unstable, lines
 
 
+def span_lines(m):
+    """変異体が書き換える区間の行（文の開始行から、置き換える区間の最後の行まで）。"""
+    src = (LEGACY / m["file"]).read_bytes()
+    last = src[:m["end"] + 1].count(b"\n") + 1
+    return range(m["line"], max(m["line"], last) + 1)
+
+
+def is_covered(m, covered):
+    """変異の行か、同じ文の続きの行（置き換える区間の中）のどれかを通っていれば通ったと扱う。
+    pcov は複数行の return や呼び出しで開始行ではなく続きの行（配列の要素や引数）に印を付けるため。"""
+    hit = covered.get(m["file"], set())
+    return any(n in hit for n in span_lines(m))
+
+
 def run_one(m, meta, golden, unstable, covered):
-    if m["line"] not in covered.get(m["file"], set()):
+    if not is_covered(m, covered):
         return "uncovered"
     with applied(m):
         try:
