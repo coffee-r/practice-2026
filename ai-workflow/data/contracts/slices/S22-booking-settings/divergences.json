@@ -9,10 +9,12 @@
     ],
     "legacy_behavior": "save は名前で既存の設定を探す（settings.name の照合順序は大文字小文字を区別しない）ので、'Label_custom_field_5' は既存の label_custom_field_5 に当たり、その行の name を 'Label_custom_field_5' に書き換える。一方 strip_tags の判定（str_starts_with(name, 'label_custom_field_')）は大文字小文字を区別するので、値の HTML が残ったまま保存される（check_label_custom_fields: Label_custom_field_5 = '<u>Upper</u>'）。",
     "target_behavior": "回答待ち（docs/handoff/2026-12-20-S22の予約設定で名前の大文字小文字が違うと既存の設定を書き換えるか.md）。",
-    "decision": "proposed",
+    "decision": "approved",
     "reason": "画面の JS は小文字の名前しか送らないが、細工したリクエストで項目名の HTML の除去を通り抜け、設定の名前も変わる。GUIDELINES のセキュリティ（XSS は Laravel の標準機能で対策）は出力側の話で、入力の除去を外す挙動をどう直すかは決められない。回答が出るまでシナリオは strict（現行どおり）。",
     "target_expected": {
       "status": 200
-    }
+    },
+    "decided_at": "2026-12-20",
+    "decision_note": "問いの答え B と同じ（名前は既存のまま、strip_tags も大文字小文字を区別せず当てる）"
   }
 }
