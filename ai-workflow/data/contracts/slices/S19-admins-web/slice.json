@@ -56,5 +56,5 @@
     {"name": "destroy_admin_last_other", "method": "POST", "path": "/admins/destroy", "auth": "session", "body": {"admin_id": 6}, "mode": "strict"},
     {"name": "destroy_last_admin_guard", "method": "POST", "path": "/admins/destroy", "auth": "session", "body": {"admin_id": 2}, "mode": "strict"}
   ],
-  "rules_version": "87471169317a"
+  "rules_version": "592e3df83a14"
 }

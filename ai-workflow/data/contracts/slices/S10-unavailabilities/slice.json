@@ -133,7 +133,7 @@
   ],
   "rules_version": "7b526c7ea11f",
   "rules_impact": {
-    "version": "87471169317a",
+    "version": "592e3df83a14",
     "rule": "レガシー移行の注意点 > 既存バグの扱い: 気づいたバグは人間への確認事項に記載する（AI が直してよいのはセキュリティ違反、500 の 4xx 化や漏えい防止、入力チェックの書き間違いの 4xx 化だけ） / ゴールデンマスターテスト: 現在時刻はコンテナのシステム時刻を 1 つの日時に固定して記録する（data/contracts/clock.env）",
     "todo": "DIV-S10-01（SELECT * の列の衝突を直す 200→200、rule も人間の承認の記録もない）を proposed に戻して確認事項を出す。あわせて store() の book_datetime の date() を Carbon::now() に変える。",
     "where": "target/app/Http/Controllers/Api/V1/UnavailabilityController.php:58; data/contracts/slices/S10-unavailabilities/divergences.json:2"
