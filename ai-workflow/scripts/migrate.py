@@ -791,6 +791,9 @@ def finish(args):
     paths = [f"data/contracts/slices/{slc}", "target", HANDOFF_REL]
     if slc == SHARED:
         paths = ["data/contracts/slices", "target", HANDOFF_REL]
+    if "/answer-" in key:
+        # 答えはガイドラインへの追記や、採取・変異のスクリプトの直しを伴うことがある。答えの仕事の変更は一緒にコミットする
+        paths += ["docs/GUIDELINES.md", "scripts"]
     if review_item:
         rv = stages.review(slc)
         rv["commit"] = git("rev-parse", "HEAD").stdout.strip()  # 読んだ版。次のレビューが差分を読む起点
