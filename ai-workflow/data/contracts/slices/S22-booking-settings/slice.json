@@ -1,0 +1,10 @@
+{
+  "slice": "S22-booking-settings",
+  "endpoints": [],
+  "legacy_files": [
+    "Booking_settings.php"
+  ],
+  "tests": [],
+  "mutate": [],
+  "scenarios": []
+}
