@@ -25,6 +25,7 @@ help_all() {
 AI が使う:
   board [--tsv]             進捗の表だけ（z-status の上半分）
   show [<slice>...] [--diff]  legacy と target の応答を並べたページを開く（--diff は違うものだけ）
+  scenarios <slice> [<名前>...]  slice.json を短く出す（シナリオ1件1行）。名前（前方一致）を付けるとその全体と golden の要約
   next [--peek] [--slice <s>]  次の1件を取って印を付け、指示を出す（--peek は見るだけ。--slice はそのスライスだけ）
   check <slice>|_shared [--survivors|--recheck|--full|--http]
                             既定は照合と PHPUnit（数秒）。--survivors は保存済みの legacy の変異から説明のない生き残り
@@ -41,7 +42,7 @@ AI が使う:
                             --tried は必須（殺すために足したシナリオの名前と入力か、試せなかったわけ）
 
 内部（z-drive やスキルが呼ぶ。調べるときだけ手で使う）:
-  golden <slice>...|--changed|--all|--check   ゴールデンを採取する
+  golden <slice>...|--changed|--all|--check|--summary <slice>   ゴールデンを採取する（--summary は1シナリオ1行で見るだけ）
   pending                   判断待ちの詳細（/z-decide が読む）
   replay <slice> <scenario> legacy と target でシナリオを再生して並べる（DB を初期化する）
   refresh [--list]          sh の工程（採取、変異の生き残りの流し直し、照合、lint）を、結果が古いスライスだけ流す（z-drive が毎回流す）
@@ -68,6 +69,7 @@ case "$cmd" in
   status) exec python3 "$S/migrate.py" status "$@" ;;
   board)  exec python3 "$S/migrate.py" board "$@" ;;
   show)   exec python3 "$S/show.py" "$@" ;;
+  scenarios) exec python3 "$S/scenarios.py" "$@" ;;
 
   # AI
   next)    exec python3 "$S/migrate.py" next "$@" ;;

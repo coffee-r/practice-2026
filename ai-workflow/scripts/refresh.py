@@ -38,7 +38,8 @@ def note(msg):
     print(f"{datetime.now():%H:%M:%S} {msg}", flush=True)
 
 
-def run(cmd, env=None, log=None, stream=False):
+def run(cmd, env=None, log=None, stream=False, echo=True):
+    """stream=True はログに1行ずつ書く（端末でなくても tail -f で途中経過が見える）。echo=False なら画面には出さない。"""
     if not stream:
         r = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True)
         if log:
@@ -56,8 +57,9 @@ def run(cmd, env=None, log=None, stream=False):
             out.append(line)
             fh.write(line)
             fh.flush()
-            sys.stdout.write(line)
-            sys.stdout.flush()
+            if echo:
+                sys.stdout.write(line)
+                sys.stdout.flush()
         rc = p.wait()
     return subprocess.CompletedProcess(cmd, rc, "".join(out), "")
 
@@ -159,6 +161,18 @@ def _estimate_mutate_sec(mode: str, rec, avg_sec: float) -> float:
     return sec
 
 
+def _size_label(slice_id):
+    """初回の変異で目安の代わりに出す数。変異体の数 × シナリオの数がおおよその手間。"""
+    try:
+        import legacy_mutate
+        from ea import load_slice
+        n_mut = len(legacy_mutate.mutants(legacy_mutate.targets(slice_id)))
+        n_sc = len(load_slice(slice_id)[0]["scenarios"])
+        return f"変異体 {n_mut} 件 × シナリオ {n_sc} 件"
+    except Exception as e:  # 数えられなくても変異は流す
+        return f"件数を数えられない（{type(e).__name__}）"
+
+
 def mutate(args):
     until, force, only = None, "--recreate" in args, []
     for n, a in enumerate(args):
@@ -215,19 +229,23 @@ def mutate(args):
         est_s = est or avg_sec
         eta_ts = time.time() + est_s
         mode_label = "recheck" if mode == "recheck" else "full"
-        prev_label = f"目安 約{max(1, int(round(est_s / 60)))} 分" if est else f"初回・目安 約{max(1, int(round(avg_sec / 60)))} 分"
-        say(f"MUTATE: [{n + 1}/{len(jobs)}] {s} [{mode_label}]（{prev_label}・終了予測 {datetime.fromtimestamp(eta_ts):%H:%M}）")
+        if est:
+            prev_label = f"目安 約{max(1, int(round(est_s / 60)))} 分・終了予測 {datetime.fromtimestamp(eta_ts):%H:%M}"
+        else:  # 初回は前回の時間がない。ほかのスライスの平均は当てにならない（変異の数で数十倍違う）ので、数だけ出す
+            prev_label = f"初回のため目安なし・{_size_label(s)}"
+        say(f"MUTATE: [{n + 1}/{len(jobs)}] {s} [{mode_label}]（{prev_label}）途中経過: tail -f {log_dir / (s + '.log')}")
         write_json(state_f, {"slice": s, "mode": mode_label, "since": time.time(), "pid": os.getpid(), "eta": eta_ts, "worker": wk,
                              "pending_slices": [j[1]["slice"] for j in jobs[n + 1:]]})
         r = run([sys.executable, str(ROOT / "scripts" / "legacy_mutate.py"), mode, s],
-                dict(os.environ, EA_MUTANT_LANE=str(wk)), log_dir / f"{s}.log", stream=sys.stdout.isatty())
+                dict(os.environ, EA_MUTANT_LANE=str(wk)), log_dir / f"{s}.log", stream=True, echo=sys.stdout.isatty())
         sl.close()
         line = next((l for l in r.stdout.splitlines() if l.startswith("LEGACY_MUTATION:")), None)
         done.append(f"{s} {'✓' if line else '失敗'}")
-        if not sys.stdout.isatty():
-            say(f"  {line}" if line else f"  結果なし（{log_dir / (s + '.log')}）")
+        if line and not sys.stdout.isatty():
+            say(f"  {line}")
         elif not line:
-            say(f"  結果なし（{log_dir / (s + '.log')}）")
+            last = next((l.strip() for l in reversed(r.stdout.splitlines()) if l.strip()), "出力なし")
+            say(f"  結果なし: {last[:200]}（{log_dir / (s + '.log')}）")
     state_f.unlink(missing_ok=True)
     summary = f"変異 {today}: {len(done)} スライス（{', '.join(done) or 'なし'}）" + (f"、次の回へ: {', '.join(left)}" if left else "")
     say(summary)

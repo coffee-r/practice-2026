@@ -53,7 +53,7 @@ import boundary_probe
 import mutation_gate
 import scan_legacy
 import seeds
-from ea import (CLEAR_CACHE_SH, ROOT, clear_legacy_cache, http_call, load_json, load_slice, main_dir, normalize_volatile,
+from ea import (ROOT, http_call, load_json, load_slice, main_dir, normalize_volatile, reset_legacy_cache,
                 scenarios_hash, shared_state_dir, write_json)
 
 MAIN = main_dir()
@@ -280,10 +280,13 @@ def install(meta=None):
             raise RuntimeError(f"仮想データを入れられなかった: {(r.stdout + r.stderr)[-300:]}")
 
 
-def clear_rate_limit():
-    """回数制限の記録を消す（ea.clear_legacy_cache）。ホストから消せなければコンテナの中で消す。"""
-    if not clear_legacy_cache(MUT_DIR / "storage" / "cache"):
-        dc("exec", "-T", "legacy-app", "sh", "-c", CLEAR_CACHE_SH, check=False)
+def reset_cache(sc):
+    """キャッシュ（回数制限の記録など）を消し、シナリオの cache を入れる（ea.reset_legacy_cache）。ホストからできなければ
+    コンテナの中で行う。cache を入れられなければ RuntimeError（消すだけの失敗は以前と同じく続ける）。"""
+    err = reset_legacy_cache(MUT_DIR / "storage" / "cache", sc,
+                             lambda cmd: dc("exec", "-T", "legacy-app", "sh", "-c", cmd, check=False).returncode)
+    if err:
+        raise RuntimeError(err)
 
 
 def play(meta, golden, skip, cover=False, stop_on_diff=True):
@@ -308,7 +311,7 @@ def _play(meta, golden, skip, cover, stop_on_diff):
     diffs = []
     try:
         for sc in meta["scenarios"]:
-            clear_rate_limit()
+            reset_cache(sc)
             try:
                 got = http_call(BASE, sc["method"], sc["path"], sc["auth"], sc.get("body"), timeout=TIMEOUT)
             except Exception as e:  # 時間切れ、接続の失敗（変異体が壊した）
@@ -347,7 +350,7 @@ def play_extra(meta, extras):
     out = [None] * len(extras)
 
     def call(x):
-        clear_rate_limit()
+        reset_cache(x)
         return http_call(BASE, x["method"], x["path"], x["auth"], x.get("body"), timeout=TIMEOUT)
 
     def extra_at(name):

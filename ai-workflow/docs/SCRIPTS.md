@@ -65,6 +65,7 @@ clone した直後に一度だけ行う。以降は `z-` のコマンドが必�
 - 工程 5 の照合は、strict のシナリオを「一致 / 不一致」に分ける。現行と変える違い（500 を 4xx で弾く、エラー本文の形、CSRF の 419 なども）は divergences.json に書き、シナリオを diverged にする。
 - 工程 3 では変異のあとに、スクリプト（`scripts/boundary_probe.py`）が生き残りの行の定数（`LessThan` の `15` など）のまわりで既存シナリオの数値と日付をずらし、元のソースと変異体で応答が変わる入力を探す。見つけた入力は legacy で golden を取って `probe_` で始まるシナリオとして足し、生き残りだけを流し直す。残ったものだけが工程 4（網羅、`<slice>/cover`）の仕事になり、それでも殺せないものだけを `allow` で許可する（`--tried` で何を試したかが必須。finish は tried のない新しい許可を通さない）。`probe_` のシナリオが target で落ちたら移植の取りこぼし。環境変数: `EA_PROBE=0`（止める）、`EA_PROBE_SECONDS`（変異体を試す上限秒数、デフォルト 600。まだ試していない生き残りから順に試す）、`EA_PROBE_MAX_VARIANTS`（試す入力の数、デフォルト 120）、`EA_PROBE_MAX_ADD`（1 回に足すシナリオの数、デフォルト 20）。
 - 初期データだけでは試せない状態（管理者以外の利用者、件数の多い一覧など）は、人間が `data/contracts/seeds/` に仮想データを置き、工程 1・4 の AI が `slice.json` の `seeds` で選ぶ。選んだスライスは工程 2・3・5 の初期化で legacy と target の両方に同じデータが入る。仮想データの利用者でログインするシナリオは `auth` を `"session:<ログイン名>"` にする。ログインせず CSRF のトークンだけ持つシナリオ（パスワード再設定など）は `auth` を `"csrf"` にする（GET /login で cookie だけ受ける）。仮想データを変えると、選んでいるスライスのゴールデンは取り直しになる。
+- キャッシュの値でしか届かない経路（別の画面がキャッシュに入れた顧客 id を読む処理など）は、シナリオに `"cache": {"<キー>": <値>}` を書く。工程 2・3 はシナリオごとに legacy のキャッシュを消した直後に `storage/cache/<キー>`（CI3 のファイルキャッシュの形、期限なし）へ入れ、工程 5 の照合（`tests/Golden`）は target の既定のキャッシュに同じキーで入れる（`scripts/ea.py` の `reset_legacy_cache`）。キーは英数字と `_ . -` だけ。`cache` を変えるとそのスライスのゴールデンは取り直しになる。`migrate.sh replay` と `verify-slice.sh --http` は `cache` を入れない（照合は既定の PHPUnit の中で行う）。
 - 工程 3（ミューテーション）と `lint` の結果は `$(git rev-parse --git-common-dir)/ai-workflow/stages/<slice>/` に保存される（worktree 間で共有し、git には含めない）。
 
 ## AI や運用で使うコマンド
@@ -74,6 +75,7 @@ clone した直後に一度だけ行う。以降は `z-` のコマンドが必�
 | 確認事項に回答を書く | `scripts/decide.sh docs/handoff/<ファイル> A [--slices <s,...>\|none] [--from scenario\|impl]` | 反映先のスライス（省くと影響範囲から）の工程を差し戻し、z-drive がスライスごとに直す。最後のスライスの `finish` が問いを消す。`none` は `_shared` で1回（ガイドラインやスクリプトが変わる答え。「ガイドラインに足す」を添える） |
 | 判断待ちの詳細を見る | `scripts/migrate.sh pending` | `/z-decide` が内部で読む |
 | レスポンスを見比べる | `scripts/migrate.sh show [<slice>...] [--diff]` | `var/show/index.html` を生成 |
+| slice.json と golden を短く見る | `scripts/migrate.sh scenarios <slice> [<名前>...]`、`scripts/migrate.sh golden --summary <slice>` | シナリオ1件1行。名前を付けるとその全体と golden の要約。AI が丸ごと読まないため |
 | シナリオを新旧両方で再現 | `EA_SLOT=9 scripts/migrate.sh replay <slice> <scenario>` | DB を初期化する |
 | 1 スライスを検証 | `scripts/migrate.sh check <slice> [--survivors\|--recheck\|--full]` | デフォルトはゴールデンテストと PHPUnit（数秒）。`--survivors` は保存済みの未検出ミュータント一覧を表示（再実行しない）。`--recheck` と `--full` は普段 `z-golden-mutate` に任せる |
 | 静的チェック | `scripts/migrate.sh lint <slice>\|--all` | PHPStan + Larastan（level 6）と grep チェック |

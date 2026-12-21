@@ -8,6 +8,7 @@ use Illuminate\Contracts\Encryption\Encrypter;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -21,10 +22,11 @@ use Tests\TestCase;
  * シナリオの auth: false（なし）、true（API の Basic 認証）、"session"（管理画面にログインした管理者。scripts/ea.py の http_call と同じ）、
  * "session:<ログイン名>"（仮想データ data/contracts/seeds/ の利用者でログインした状態。slice.json の seeds で入れた利用者）。
  * session はシナリオごとにセッションを空にしてログインし直す（legacy の採取もシナリオごとにログインする）。
+ * キャッシュはシナリオごとに空にし（legacy の採取と同じ）、シナリオの cache（{"<キー>": <値>}）は、送る前に target のキャッシュ（既定のストア）に同じキーで入れる（putCache）。
  * strict のシナリオは一致か不一致だけ。現行と変えてよい違いは divergences.json に書く（diverged のシナリオ）。
  * 「今」は data/contracts/clock.env の日時に固定する（Carbon::setTestNow。legacy の採取は同じ日時を libfaketime で固定する）。
  * CSRF: 単体テストの実行中は Laravel が CSRF の検査を飛ばすが、ここでは HTTP と同じく検査する（DIV-S16-03 の 419 を見るため）。
- * session のシナリオは scripts/ea.py の http_call と同じくトークンを付ける。それ以外は付けない（legacy の採取と同じ）。
+ * session と "csrf"（ログインせずトークンだけ持つ）のシナリオは scripts/ea.py の http_call と同じくトークンを付ける。それ以外は付けない（legacy の採取と同じ）。
  */
 class GoldenScenarioTest extends TestCase
 {
@@ -91,11 +93,12 @@ class GoldenScenarioTest extends TestCase
                 continue;
             }
             $server = ['HTTP_ACCEPT' => 'application/json'];
+            $this->putCache($sc['cache'] ?? []);
             $this->authenticate($sc['auth'], $loggedIn);
             if ($sc['auth'] === true) {
                 $server['HTTP_AUTHORIZATION'] = 'Basic '.base64_encode('administrator:administrator');
             }
-            if (is_string($sc['auth']) && str_starts_with($sc['auth'], 'session')) {
+            if (is_string($sc['auth']) && (str_starts_with($sc['auth'], 'session') || $sc['auth'] === 'csrf')) {
                 $server['HTTP_X_CSRF_TOKEN'] = self::CSRF_TOKEN;
             }
             $content = null;
@@ -146,8 +149,8 @@ class GoldenScenarioTest extends TestCase
     private function authenticate(mixed $auth, bool &$loggedIn): void
     {
         $user = $auth === 'session' ? 'administrator' : (is_string($auth) && str_starts_with($auth, 'session:') ? substr($auth, 8) : null);
-        if ($auth !== true && $auth !== false && $user === null) {
-            throw new \InvalidArgumentException('unknown auth '.json_encode($auth).' (false, true, "session", "session:<ログイン名>")');
+        if ($auth !== true && $auth !== false && $auth !== 'csrf' && $user === null) {
+            throw new \InvalidArgumentException('unknown auth '.json_encode($auth).' (false, true, "session", "session:<ログイン名>", "csrf")');
         }
         if ($loggedIn) {
             $this->app['auth']->forgetGuards();
@@ -159,6 +162,21 @@ class GoldenScenarioTest extends TestCase
             $this->actingAs(User::query()->where('username', $user)->firstOrFail());
             $this->withSession(['_token' => self::CSRF_TOKEN]);
             $loggedIn = true;
+        } elseif ($auth === 'csrf') {
+            // ログインせず CSRF のトークンだけ持つ（legacy では GET /login で cookie を受けただけの状態）
+            $this->flushSession();
+            $this->withSession(['_token' => self::CSRF_TOKEN]);
+        }
+    }
+
+    // シナリオの cache（キャッシュの値でしか届かない経路。legacy の採取は同じ値をファイルキャッシュに入れてから送る）。
+    // legacy の採取と変異の再生はシナリオごとにキャッシュを全部消すので、target もシナリオの前にキャッシュを空にする
+    // （前のシナリオが入れたキーや、回数制限の記録をシナリオをまたいで残さない。S24 の個人情報の削除の回数制限など）。
+    private function putCache(array $cache): void
+    {
+        Cache::flush();
+        foreach ($cache as $key => $value) {
+            Cache::forever($key, $value);
         }
     }
 

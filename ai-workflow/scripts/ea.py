@@ -119,6 +119,81 @@ def clear_legacy_cache(cache_dir: Path) -> bool:
 
 CLEAR_CACHE_SH = "find storage/cache -type f ! -name index.html ! -name .htaccess -delete"
 
+# シナリオの "cache": {"<キー>": <値>}（キャッシュの値でしか届かない経路。GUIDELINES「ゴールデンマスターテスト」）。
+# 採取・変異の再生ではシナリオごとにキャッシュを消した直後に legacy のファイルキャッシュ（CI3 の Cache_file。
+# storage/cache/<キー> に serialize した {time, ttl, data}）へ入れ、照合（tests/Golden）では target のキャッシュに入れる。
+# キーはファイル名になるので英数字と _ . - だけ
+CACHE_KEY = re.compile(r"[A-Za-z0-9_.-]+")
+
+
+def scenario_cache(sc) -> dict:
+    """シナリオの cache（なければ {}）。キーの形が合わなければ ValueError。"""
+    cache = sc.get("cache") or {}
+    if not isinstance(cache, dict):
+        raise ValueError(f"シナリオ {sc.get('name')} の cache はオブジェクト（{{\"<キー>\": <値>}}）で書く")
+    for k in cache:
+        if not CACHE_KEY.fullmatch(k) or k in KEEP_IN_CACHE:
+            raise ValueError(f"シナリオ {sc.get('name')} の cache のキー {k!r} は英数字と _ . - だけで書く")
+    return cache
+
+
+def php_serialize(v) -> str:
+    """PHP の serialize() と同じ形（CI3 のファイルキャッシュが unserialize で読む）。"""
+    if v is None:
+        return "N;"
+    if isinstance(v, bool):
+        return f"b:{int(v)};"
+    if isinstance(v, int):
+        return f"i:{v};"
+    if isinstance(v, float):
+        return f"d:{v!r};"
+    if isinstance(v, str):
+        return f's:{len(v.encode("utf-8"))}:"{v}";'
+    if isinstance(v, (list, dict)):
+        items = v.items() if isinstance(v, dict) else enumerate(v)
+        return f"a:{len(v)}:{{" + "".join(php_serialize(k) + php_serialize(x) for k, x in items) + "}"
+    raise ValueError(f"cache の値に使えない型: {type(v).__name__}")
+
+
+def legacy_cache_files(cache: dict) -> dict:
+    """{ファイル名: 中身}。ttl 0 は期限なし（legacy の時計を固定していても切れない）。"""
+    return {k: php_serialize({"time": 0, "ttl": 0, "data": v}) for k, v in cache.items()}
+
+
+def write_legacy_cache(cache_dir: Path, cache: dict) -> bool:
+    """ホスト側から legacy のファイルキャッシュに書く。書けたら True（書けなければ呼び手がコンテナの中で書く）。"""
+    try:
+        for name, body in legacy_cache_files(cache).items():
+            f = cache_dir / name
+            f.write_text(body, encoding="utf-8")
+            os.chmod(f, 0o644)  # コンテナの Apache（www-data）が読める
+        return True
+    except OSError:
+        return False
+
+
+def legacy_cache_sh(cache: dict) -> str:
+    """コンテナの中（作業ディレクトリは legacy のルート）でファイルキャッシュに書くシェルの文。"""
+    return " && ".join(
+        f"printf %s {base64.b64encode(body.encode('utf-8')).decode()} | base64 -d > storage/cache/{name}"
+        f" && chmod 644 storage/cache/{name}" for name, body in legacy_cache_files(cache).items())
+
+
+def reset_legacy_cache(cache_dir: Path, sc, run_sh):
+    """シナリオの前に legacy のキャッシュを消し（clear_legacy_cache）、シナリオの cache を入れる。ホストからできない分は
+    run_sh(シェルの文) → 戻り値の終了コード でコンテナの中で行う。戻り値はエラーの文（なければ None）。
+    消すのに失敗しても cache がなければ None（以前と同じく続ける）。"""
+    cache = scenario_cache(sc)
+    cmds = [] if clear_legacy_cache(cache_dir) else [CLEAR_CACHE_SH]
+    if cache and (cmds or not write_legacy_cache(cache_dir, cache)):
+        cmds.append(legacy_cache_sh(cache))
+    if not cmds:
+        return None
+    rc = run_sh(" && ".join(cmds))
+    if rc != 0 and cache:
+        return f"シナリオ {sc.get('name')} の cache を legacy に入れられなかった（終了コード {rc}）"
+    return None
+
 
 @contextmanager
 def integrate_lock():
@@ -230,9 +305,10 @@ def load_slice(slice_id: str):
 def scenarios_hash(scenarios, seeds=None) -> str:
     """採取に効く項目だけのハッシュ。mode や divergence_id を変えても取り直しは要らない。
     seeds（slice.json の seeds）があれば、その仮想データの中身も含める（データを変えたら取り直しになる）。
-    seeds がなければ以前と同じ値（仮想データを使わないスライスは取り直さない）。"""
+    seeds がなければ以前と同じ値（仮想データを使わないスライスは取り直さない）。
+    シナリオの cache（キャッシュに入れる値）も、書いたシナリオだけ含める（書いていないシナリオのハッシュは変わらない）。"""
     keys = ("name", "method", "path", "auth", "body")
-    canon = [{k: s.get(k) for k in keys} for s in scenarios]
+    canon = [{k: s.get(k) for k in keys} | ({"cache": s["cache"]} if s.get("cache") else {}) for s in scenarios]
     if seeds:
         canon = {"scenarios": canon, "seeds": [[n, (SEEDS_DIR / f"{n}.json").read_text(encoding="utf-8")
                                                  if (SEEDS_DIR / f"{n}.json").is_file() else None] for n in seeds]}

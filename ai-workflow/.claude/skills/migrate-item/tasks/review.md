@@ -7,4 +7,6 @@ scripts/migrate.sh lint {{slice}} を流して機械の指摘を見たうえで�
  "findings": [{"id": "R1", "rule": "GUIDELINES セキュリティ: IDOR", "where": "app/...:12",
                "what": "何が起きるか1文", "action": "fix", "status": "open", "note": ""}]}
 ```
+前のレビューからの差分を見る2回目以降は、差分の外で新しく見つけたものを fix にするのは、情報の漏れ、権限、500 だけにする（それ以外は action: none で note に残す。直しとレビューの往復が終わらないため）。
+fix にする前に、現行の挙動を golden（`scripts/migrate.sh scenarios {{slice}} <名前>`）で確かめる。推測した現行の挙動で指摘しない。
 action: 直せるものは fix（次の仕事になる）、人間の判断が要るものは ask（docs/handoff/ に問いを書き note にファイル名）、lint の指摘で直さなくてよいものは none（note に理由）。指摘がなければ findings は空。

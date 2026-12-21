@@ -4,4 +4,5 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 if [ "${1:-}" = "--check" ]; then exec python3 "$ROOT_DIR/scripts/capture_golden.py" --check; fi
+if [ "${1:-}" = "--summary" ]; then exec python3 "$ROOT_DIR/scripts/capture_golden.py" "$@"; fi
 with_lock legacy python3 "$ROOT_DIR/scripts/capture_golden.py" "$@"

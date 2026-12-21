@@ -125,6 +125,8 @@ def variants(meta, golden, consts, skip=()) -> list:
                 or sc["name"] in skip):
             continue
         base = {k: sc.get(k) for k in ("method", "path", "auth", "body")}
+        if sc.get("cache"):  # キャッシュの値で届く経路は、候補にも同じ値を入れる
+            base["cache"] = sc["cache"]
         url = urllib.parse.urlsplit(sc["path"])
         # body の値
         if isinstance(sc.get("body"), (dict, list)):
@@ -237,7 +239,7 @@ def run(slice_id, rec, lm) -> int:
         lm.note(f"PROBE: {slice_id} 数や日時の項目を持つシナリオがないので、候補を作れなかった（{len(surv)} 件は AI へ）")
         return 0
     t0 = time.time()
-    extra = [{k: c[k] for k in ("method", "path", "auth", "body", "from")} for c in cands]
+    extra = [{k: c[k] for k in ("method", "path", "auth", "body", "from", "cache") if k in c} for c in cands]
     base1 = lm.play_extra(meta, extra)
     base2 = lm.play_extra(meta, extra)
     stable = [i for i in range(len(cands)) if base1[i] == base2[i] and not str(base1[i]).startswith("ERR:")]
@@ -281,7 +283,7 @@ def run(slice_id, rec, lm) -> int:
             name, k = f"{name}_{k}", k + 1
         names.add(name)
         added.append({"_after": c["from"], "name": name, "method": c["method"], "path": c["path"], "auth": c["auth"], "body": c["body"],
-                      "mode": "strict",
+                      **({"cache": c["cache"]} if c.get("cache") else {}), "mode": "strict",
                       "note": f"変異の生き残りを殺す境界の入力（scripts/boundary_probe.py が {c['from']} の {c['field']} を置き換えた）"})
     path = SLICES_DIR / slice_id / "slice.json"
     path.write_text(insert_scenarios(path.read_text(encoding="utf-8"), added), encoding="utf-8")

@@ -46,6 +46,20 @@ def check_diverged(actual, expected):
     return True, "ok"
 
 
+def compact_failure(f, body_max=2000):
+    """summary.json に書く失敗を短くする。Laravel の例外の trace（1件で数十フレーム）は読む人の役に立たず、
+    ルートがないだけで数百 KB になるので落とす。長い本文（HTML）は先頭だけ残す。"""
+    act = f.get("actual")
+    if not isinstance(act, dict):
+        return f
+    body = act.get("body")
+    if isinstance(body, dict) and isinstance(body.get("trace"), list):
+        body = {k: v for k, v in body.items() if k != "trace"} | {"trace": f"（{len(body['trace'])} フレーム略）"}
+    if isinstance(body, str) and len(body) > body_max:
+        body = body[:body_max] + f"…（{len(body)} 文字のうち先頭 {body_max}）"
+    return f | {"actual": act | {"body": body}}
+
+
 def parity_http(slice_id, meta, golden, divergences):
     """HTTP で target のサーバーに対して照合する（--http）。スロットの DB を初期化する（slice.json の seeds も入れる）。"""
     sh(str(ROOT / "scripts" / "bootstrap.sh"), "target", check=True, stdout=subprocess.DEVNULL,
@@ -176,6 +190,7 @@ def main():
         p = gold.get(a.slice) or {"strict": [0, 0], "diverged": [0, 0], "pending": 0, "proposed": 0,
                                   "failures": [{"scenario": "(GoldenScenarioTest)", "mode": "error", "reason": "照合のテストが結果を出さなかった（var/reports/<slice>/phpunit.log）"}]}
     parity_ok = not p["failures"]
+    p["failures"] = [compact_failure(f) for f in p["failures"]]
     ok = parity_ok and pu["ok"]
     status = "FAIL" if not ok else ("PENDING_CAPTURE" if p["pending"] or stale else "PASS")
     write_json(report_dir / "summary.json", {"slice": a.slice, "status": status, "golden_stale": stale, "parity": p, "phpunit": pu,

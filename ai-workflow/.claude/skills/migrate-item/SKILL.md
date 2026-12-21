@@ -12,7 +12,7 @@ description: 移行の AI の仕事を1件だけ進める（シナリオ、網�
 
 1. `AGENTS.md` を読む（docs/GUIDELINES.md が最優先）。
 2. `scripts/migrate.sh next` を流す。`NEXT: なし` なら1行で伝えて終わる。z-drive から起こされたときは ITEM と指示がプロンプトにあるので next は流さない。「前回の続き」とあれば前のセッションの変更が未コミットで残っている（`git status`、`git diff`）。
-3. ITEM の「やること」に従う。読むのは「ファイル」に出たものから。大きなログは丸ごと読まない。`scripts/` は、使い方なら `scripts/migrate.sh help --all`、finish が止まった理由ならその出力で足りる。中を読むのはスクリプトを直す仕事か、出力で原因が分からないときだけで、`grep -n 'def <名前>'` で場所を出して範囲だけ読む。
+3. ITEM の「やること」に従う。読むのは「ファイル」に出たものから。大きなログは丸ごと読まない。slice.json と golden.json も丸ごと読まず、`scripts/migrate.sh scenarios <slice>`（1件1行）と `scenarios <slice> <名前>`（そのシナリオと golden の要約）で見る。`scripts/` は、使い方なら `scripts/migrate.sh help --all`、finish が止まった理由ならその出力で足りる。中を読むのはスクリプトを直す仕事か、出力で原因が分からないときだけで、`grep -n 'def <名前>'` で場所を出して範囲だけ読む。
    legacy は「現行」の行の範囲だけを Read の offset と limit で読む。範囲の外は `scripts/migrate.sh where <名前>` で場所を出してから読む。「共通」の分は target の共通コード（`data/contracts/slices/_shared/slice.json` の mutate）にあればそれを使う。「たどれなかった呼び出し」はその行だけ見て要るか確かめる。
 4. 作業中は `scripts/migrate.sh check <slice>` を回す。
 5. 現行のバグに気づいたら GUIDELINES の「既存バグの扱い」に従う。
