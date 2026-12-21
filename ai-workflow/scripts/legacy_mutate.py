@@ -7,7 +7,8 @@ golden のシナリオが現行の機能を網羅しているかを、実装の�
                                       golden が古ければ先に採取する
   legacy_mutate.py probe <slice>      説明のない生き残りを殺す境界の入力を探してシナリオに足し、足したら生き残りを流し直す
                                       （full と recheck のあとにも自動で流れる。scripts/boundary_probe.py）
-  legacy_mutate.py report <slice>     保存済みの変異の結果から、説明のない生き残り一覧だけを表示する（流し直さない）
+  legacy_mutate.py report <slice>     保存済みの変異の結果から、殺した割合と説明のない生き残り一覧を表示する（流し直さない）
+  legacy_mutate.py history [<slice>...]  full と recheck のたびの殺した割合の推移を表示する（./z-status --history が呼ぶ）
   legacy_mutate.py down               変異用の legacy（全部のスロット）を止める
 
 仕組み:
@@ -32,6 +33,8 @@ golden のシナリオが現行の機能を網羅しているかを、実装の�
   違った回は、再起動して1回だけやり直す。
 - 結果は $GIT_COMMON_DIR/ai-workflow/stages/<slice>/legacy-mutation.json（scripts/stages.py が読む）。
   鍵は legacy のファイルと変異の作り方のハッシュ（legacy_hash）。シナリオが変わったら recheck で生き残りを流し直す。
+- 結果を保存するたびに（full、recheck、probe のあとの recheck）、同じ置き場の mutation-history.jsonl に日時・種類・数・
+  殺した割合を1行足す（mutation_gate.append_history）。probe だけで何も足さなかったときは数が変わらないので書かない。
 """
 
 import fcntl
@@ -475,15 +478,18 @@ def full(slice_id, quiet=False):
                "unstable": sorted(unstable), "survivors": surv}
         added = boundary_probe.run(slice_id, rec, sys.modules[__name__])
     write_json(record_path(slice_id), rec)
+    mutation_gate.append_history(slice_id, rec, "full", seconds=rec["seconds"])
     if added:
         rec = recheck(slice_id, probe=False)
     return rec
 
 
 def recheck(slice_id, probe=True):
+    """probe=False は boundary_probe がシナリオを足したあとの流し直し（履歴の種類を分ける）。"""
     rec = record(slice_id)
     if not rec:
         sys.exit(f"LEGACY_MUTATE: {slice_id} の変異の結果がない（./z-golden-mutate --slices={slice_id}）")
+    mutation_gate.seed_history(slice_id, rec)  # 履歴を始める前の記録を、推移の起点として1行目に入れる
     meta, golden, _ = load_slice(slice_id)
     if golden.get("scenarios_hash") != scenarios_hash(meta["scenarios"], meta.get("seeds")):
         r = subprocess.run([str(ROOT / "scripts" / "capture-golden.sh"), slice_id], cwd=ROOT, capture_output=True, text=True)
@@ -524,33 +530,43 @@ def recheck(slice_id, probe=True):
                 "killed": rec["killed"] + newly, "rechecked_at": time.time()})
     skip_msg = f"（許可済み {len(kept_allowed)} 件はスキップ）" if kept_allowed else ""
     note(f"RECHECK: 生き残り {len(to_check)} 件を流し直して {newly} 件を殺した{skip_msg}（{int(time.time() - t0)}秒）")
-    return probe_and_recheck(slice_id, rec) if probe else _save(slice_id, rec)
+    hist = {"kind": "recheck" if probe else "recheck-probe", "newly": newly, "rechecked": len(to_check),
+            "seconds": round(time.time() - t0)}
+    return probe_and_recheck(slice_id, rec, hist) if probe else _save(slice_id, rec, hist)
 
 
-def _save(slice_id, rec):
+def _save(slice_id, rec, hist=None):
+    """記録を保存する。hist（種類と、履歴に足す項目）があれば履歴に1行足す。"""
     write_json(record_path(slice_id), rec)
+    if hist:
+        hist = dict(hist)
+        mutation_gate.append_history(slice_id, rec, hist.pop("kind"), **hist)
     return rec
 
 
-def probe_and_recheck(slice_id, rec):
-    """境界の入力を探し（boundary_probe）、シナリオを足したら生き残りだけを流し直す（1回だけ）。"""
+def probe_and_recheck(slice_id, rec, hist=None):
+    """境界の入力を探し（boundary_probe）、シナリオを足したら生き残りだけを流し直す（1回だけ）。
+    hist は直前の recheck の履歴の項目（probe コマンドから呼んだときは None で、履歴に書かない）。"""
     if not mutation_gate.judge(slice_id, rec)["unexplained"] or not boundary_probe.enabled():
-        return _save(slice_id, rec)
+        return _save(slice_id, rec, hist)
     meta, _, _ = load_slice(slice_id)
     with lane("recheck"):
         sync()
         up()
         added = boundary_probe.run(slice_id, rec, sys.modules[__name__])
-    _save(slice_id, rec)
+    _save(slice_id, rec, hist)
     return recheck(slice_id, probe=False) if added else rec
 
 
 def report(slice_id, rec):
     """結果の要約と、説明のない生き残りを1件1行で出す。戻り値は合格か。"""
     g = mutation_gate.judge(slice_id, rec)
-    unc = sum(1 for s in rec["survivors"] if s["kind"] == "uncovered")
+    r = mutation_gate.rates(slice_id, rec, g)
+    unc = r["uncovered"]
     note(f"LEGACY_MUTATION: {slice_id} 変異体 {rec['total']}、殺した {rec['killed']}、生き残り {len(rec['survivors'])}"
          f"（通らない {unc}）、許可 {g['allowed']}、説明なし {g['unexplained']}（{rec.get('seconds', '?')}秒）")
+    note(f"  殺した割合 {mutation_gate.pct(r['killed_ratio'])}（殺した ÷ 変異体）、説明済み {mutation_gate.pct(r['explained_ratio'])}"
+         f"（殺した＋許可）。推移は ./z-status --history {slice_id}")
     if rec.get("unstable"):
         note(f"  不安定で比べていないシナリオ（元のソースでも golden と違う）: {', '.join(rec['unstable'][:5])}")
     if g["allowed_too_many"]:
@@ -573,8 +589,50 @@ def report(slice_id, rec):
     return g["ok"]
 
 
+def history(slice_ids):
+    """スライスごとの殺した割合の推移（古い順）。スライスを省くと、記録か履歴のあるスライスを全部。"""
+    import unicodedata
+    from ea import all_slices
+
+    def width(t):
+        return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in t)
+
+    ids = slice_ids or [s for s in all_slices() if record_path(s).exists() or mutation_gate.history_path(s).exists()]
+    if not ids:
+        note("HISTORY: 変異の記録がまだない（./z-golden-mutate）")
+        return
+    for n, s in enumerate(ids):
+        rows = mutation_gate.load_history(s, record(s))
+        if n:
+            note("")
+        note(f"{s}（{len(rows)} 回）")
+        if not rows:
+            note("  記録なし")
+            continue
+        table = [["日時", "種類", "変異体", "殺した", "許可", "説明なし", "殺した割合", "増減", "説明済み", "流し直し"]]
+        prev = None
+        for x in rows:
+            kr = x.get("killed_ratio", 0)
+            d = round((kr - prev) * 100, 1) if prev is not None else 0
+            prev = kr
+            table.append([str(x.get("at", "?"))[:16].replace("T", " "), mutation_gate.KINDS.get(x.get("kind"), str(x.get("kind"))),
+                          str(x.get("total", 0)), str(x.get("killed", 0)), str(x.get("allowed", 0)), str(x.get("unexplained", 0)),
+                          mutation_gate.pct(kr), f"{d:+.1f}" if d else "", mutation_gate.pct(x.get("explained_ratio", 0)),
+                          f"{x['newly']}/{x['rechecked']} 件を殺した" if x.get("rechecked") is not None else ""])
+        ws = [max(width(r[i]) for r in table) for i in range(len(table[0]))]
+        right = {2, 3, 4, 5, 6, 7, 8}
+        for r in table:
+            note("  " + "  ".join((" " * (ws[i] - width(c)) + c) if i in right else (c + " " * (ws[i] - width(c)))
+                                  for i, c in enumerate(r)).rstrip())
+        if rows[0].get("kind") == "record":
+            note("  既存の記録: 履歴を始める前の記録。許可の数はいまの許可リストで数えている")
+
+
 def main():
     args = sys.argv[1:]
+    if args[:1] == ["history"]:
+        history(args[1:])
+        return
     if args[:1] == ["down"]:
         for kind in LANES:
             for n in range(1, MAX_SLOTS + 1):

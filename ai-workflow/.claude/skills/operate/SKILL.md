@@ -13,7 +13,7 @@ description: 人間が移行を動かす、止める、様子を見る、AI に�
 
 ## 手順
 
-- 様子を見る: z-status の要約。全体のログは var/drive/drive.log。失敗しているスライスがあれば `scripts/migrate.sh show <slice> --diff` を開くか聞く。
+- 様子を見る: z-status の要約。変異の割合は z-status の「殺した」「説明済み」の列、推移は `./z-status --history [<slice>]`。全体のログは var/drive/drive.log。失敗しているスライスがあれば `scripts/migrate.sh show <slice> --diff` を開くか聞く。
 - 流す: `./z-drive --slices=<コントローラー,...> --timeout=<時間> --background`（「次」が z-drive のものから人間と決める。新しいコントローラーはその場で登録される。順は `--slices` の順）。3 変異（`./z-golden-mutate --until HH:MM --background`）は z-drive と同時に流してよい。z-drive と同じく複数本を起動すると並列で流れる（スロット w1..w8。本数だけ CPU とメモリを使う）。実装は 3 変異が終わるまで始まらないので、「次」が z-golden-mutate のスライスは先に流す。
 - 止める: `./z-drive --stop`（作業は WIP に残り、次の z-drive が続きから始める）。z-golden-mutate は z-status に出る pid を止める（終わったスライスの結果は残る）。
 - 判断に答える: `/z-decide` に任せる。

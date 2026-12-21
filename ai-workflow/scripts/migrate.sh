@@ -28,8 +28,8 @@ AI が使う:
   scenarios <slice> [<名前>...]  slice.json を短く出す（シナリオ1件1行）。名前（前方一致）を付けるとその全体と golden の要約
   next [--peek] [--slice <s>]  次の1件を取って印を付け、指示を出す（--peek は見るだけ。--slice はそのスライスだけ）
   check <slice>|_shared [--survivors|--recheck|--full|--http]
-                            既定は照合と PHPUnit（数秒）。--survivors は保存済みの legacy の変異から説明のない生き残り
-                            一覧を表示するだけ（流し直さない）。--recheck は採取して生き残りだけを流し直す（ふだんは
+                            既定は照合と PHPUnit（数秒）。--survivors は保存済みの legacy の変異から殺した割合と説明の
+                            ない生き残り一覧を表示するだけ（流し直さない）。--recheck は採取して生き残りだけを流し直す（ふだんは
                             z-golden-mutate）。--full は legacy の変異の全体（長い。ふだんは z-golden-mutate）
   lint <slice>|_shared|--all  機械のレビュー（PHPStan + Larastan、grep）。6 レビューの前段。数秒
   finish <item> [--peek] [--note <本文>]

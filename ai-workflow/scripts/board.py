@@ -4,6 +4,7 @@ from datetime import datetime
 import json
 import time
 
+import mutation_gate
 import rules
 import stages
 from ea import SHARED, all_slices, load_slice, pid_alive, shared_state_dir
@@ -157,11 +158,14 @@ def board(args, rows=None):
     for q in inbox_questions():
         if halts(q):
             halted_stage[q["slice"]] = item_stage_index(q["item"]) if q.get("item") else stages.IMPL
-    head = ["スライス"] + stages.STAGES + ["次"]
+    head = ["スライス"] + stages.STAGES + ["殺した", "説明済み", "次"]
     table = [head]
+    stale, any_rate = False, False
     for r in rows:
         slc = r["slice"]
         cells = list(r["state"]["stages"])
+        kill, expl = mutation_cells(slc, r["state"])
+        stale, any_rate = stale or kill.endswith("*"), any_rate or bool(kill)
         next_col = nxt[slc]
         if slc in halted_stage:
             cells[halted_stage[slc]] = "中断"
@@ -183,7 +187,7 @@ def board(args, rows=None):
                 q_flags.append("mutate")
             if q_flags:
                 next_col = f"実行予定({', '.join(q_flags)})"
-        table.append([slc] + cells + [next_col])
+        table.append([slc] + cells + [kill, expl, next_col])
     if "--tsv" in args:
         for row in table:
             print("\t".join(row))
@@ -191,4 +195,18 @@ def board(args, rows=None):
     widths = [max(display_width(row[i]) for row in table) for i in range(len(head))]
     for row in table:
         print("  ".join(c + " " * (widths[i] - display_width(c)) for i, c in enumerate(row)).rstrip())
+    if any_rate:
+        print("殺した = 3 変異で殺した ÷ 変異体、説明済み = （殺した＋許可）÷ 変異体。推移は ./z-status --history [<slice>]")
+    if stale:
+        print("* シナリオが変わったあとの値（recheck の前。流し直すと上がることがある）")
+
+
+def mutation_cells(slice_id: str, st: dict):
+    """z-status の「殺した」「説明済み」の列。記録がなければ空。シナリオが変わって recheck 前なら * を付ける。"""
+    rec = st.get("mutation")
+    if not rec or not rec.get("total"):
+        return "", ""
+    r = mutation_gate.rates(slice_id, rec, st.get("gate"))
+    mark = "*" if st["stages"][stages.MUTATE] == stages.REDO else ""
+    return mutation_gate.pct(r["killed_ratio"]) + mark, mutation_gate.pct(r["explained_ratio"]) + mark
 

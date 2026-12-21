@@ -17,7 +17,8 @@ clone した直後に一度だけ行う。以降は `z-` のコマンドが必�
 
 | やりたいこと | コマンド | 補足 |
 |---|---|---|
-| 進捗を確認する | `./z-status`（Excel に貼るなら `--tsv \| pbcopy`） | 7 工程の状況（`✓` 完了、`再` やり直し、空欄 未着手）と「次」の列、実行中タスク・判断待ち件数を表示 |
+| 進捗を確認する | `./z-status`（Excel に貼るなら `--tsv \| pbcopy`） | 7 工程の状況（`✓` 完了、`再` やり直し、空欄 未着手）、ミューテーションの割合（「殺した」「説明済み」）と「次」の列、実行中タスク・判断待ち件数を表示 |
+| ミューテーションの割合の推移を見る | `./z-status --history [<slice>...]` | 全体実行と再実行（recheck、probe 後の recheck）のたびの日時・変異体数・殺した数・許可・説明なし・割合。スライスを省くと記録のある全スライス |
 | AI に作業を進める | `./z-drive --slices=<a,b,...> --timeout=<3h> [--provider=claude\|gemini] [--prompt=<文>] [--prompt-file=<ファイル>] [--background]`（停止は `--stop`） | 引数なしで使い方を表示。`--provider` のデフォルトは `claude`（`gemini` は Antigravity の `agy` CLI）。`--prompt` / `--prompt-file` で各セッション末尾に追加指示を渡せる |
 | ミューテーションテストを実行する | `./z-golden-mutate --run \| [--recreate] [--slices=...] [--until HH:MM] [--background]` | 引数なしで使い方を表示 |
 | 判断待ちに回答する | Claude Code で `/z-decide` | 確認事項（handoff）と仕様差分の提案を 1 件ずつ確認・回答 |
@@ -67,6 +68,8 @@ clone した直後に一度だけ行う。以降は `z-` のコマンドが必�
 - 初期データだけでは試せない状態（管理者以外の利用者、件数の多い一覧など）は、人間が `data/contracts/seeds/` に仮想データを置き、工程 1・4 の AI が `slice.json` の `seeds` で選ぶ。選んだスライスは工程 2・3・5 の初期化で legacy と target の両方に同じデータが入る。仮想データの利用者でログインするシナリオは `auth` を `"session:<ログイン名>"` にする。ログインせず CSRF のトークンだけ持つシナリオ（パスワード再設定など）は `auth` を `"csrf"` にする（GET /login で cookie だけ受ける）。仮想データを変えると、選んでいるスライスのゴールデンは取り直しになる。
 - キャッシュの値でしか届かない経路（別の画面がキャッシュに入れた顧客 id を読む処理など）は、シナリオに `"cache": {"<キー>": <値>}` を書く。工程 2・3 はシナリオごとに legacy のキャッシュを消した直後に `storage/cache/<キー>`（CI3 のファイルキャッシュの形、期限なし）へ入れ、工程 5 の照合（`tests/Golden`）は target の既定のキャッシュに同じキーで入れる（`scripts/ea.py` の `reset_legacy_cache`）。キーは英数字と `_ . -` だけ。`cache` を変えるとそのスライスのゴールデンは取り直しになる。`migrate.sh replay` と `verify-slice.sh --http` は `cache` を入れない（照合は既定の PHPUnit の中で行う）。
 - 工程 3（ミューテーション）と `lint` の結果は `$(git rev-parse --git-common-dir)/ai-workflow/stages/<slice>/` に保存される（worktree 間で共有し、git には含めない）。
+- 工程 3 の割合は 2 つ出す。`殺した` は殺した ÷ 変異体（主に見る値）、`説明済み` は（殺した＋許可）÷ 変異体。再実行（recheck）は許可済みの生き残りを流さないので、新しいシナリオで殺せるようになっていても許可のまま数える。以前殺した変異体は殺したままと見なす（全体をやり直すのは legacy の範囲か変異の作り方が変わったときだけ）。`z-status` で値に `*` が付くのは、シナリオが変わったあとで再実行の前の値。
+- 割合の推移は、全体実行・再実行・probe 後の再実行の結果を保存するたびに、同じ置き場の `mutation-history.jsonl` に 1 行ずつ追記される（日時、種類、変異体、殺した、生き残り、許可、説明なし、通らない、割合、再実行で新しく殺した数）。履歴を始める前の記録しかないスライスは、次の再実行のときに今の記録を「既存の記録」として 1 行目に入れる（許可の数はその時点の許可リストで数える）。probe だけで何も足さなかったときは数が変わらないので書かない。
 
 ## AI や運用で使うコマンド
 
@@ -77,7 +80,7 @@ clone した直後に一度だけ行う。以降は `z-` のコマンドが必�
 | レスポンスを見比べる | `scripts/migrate.sh show [<slice>...] [--diff]` | `var/show/index.html` を生成 |
 | slice.json と golden を短く見る | `scripts/migrate.sh scenarios <slice> [<名前>...]`、`scripts/migrate.sh golden --summary <slice>` | シナリオ1件1行。名前を付けるとその全体と golden の要約。AI が丸ごと読まないため |
 | シナリオを新旧両方で再現 | `EA_SLOT=9 scripts/migrate.sh replay <slice> <scenario>` | DB を初期化する |
-| 1 スライスを検証 | `scripts/migrate.sh check <slice> [--survivors\|--recheck\|--full]` | デフォルトはゴールデンテストと PHPUnit（数秒）。`--survivors` は保存済みの未検出ミュータント一覧を表示（再実行しない）。`--recheck` と `--full` は普段 `z-golden-mutate` に任せる |
+| 1 スライスを検証 | `scripts/migrate.sh check <slice> [--survivors\|--recheck\|--full]` | デフォルトはゴールデンテストと PHPUnit（数秒）。`--survivors` は保存済みの結果から殺した割合と未検出ミュータント一覧を表示（再実行しない）。`--recheck` と `--full` は普段 `z-golden-mutate` に任せる |
 | 静的チェック | `scripts/migrate.sh lint <slice>\|--all` | PHPStan + Larastan（level 6）と grep チェック |
 | ルールのバージョン管理 | `scripts/migrate.sh rules version\|stale\|diff\|ledger` | 答えの反映が残っているあいだは洗い出しを待つ（`EA_RULES_MAX_DEFER_MIN`、デフォルト 120 分） |
 | 方針を 1 文で追加 | `scripts/migrate.sh decide --policy "<文>"` | `docs/GUIDELINES.md` の「個別の方針」に追記 |

@@ -12,13 +12,21 @@ data/contracts/slices/<slice>/allowed-mutants.json に理由付きで載って�
     reason は REASONS のどれか。why と tried（殺すために試したシナリオか、試せなかったわけ）は空にしない。
     probe_tried は boundary_probe.py が境界の入力を試して殺せなかった変異体か。
     tried のない許可は finish が通さない（前からある許可はそのまま）。
+
+割合と履歴（z-status、legacy_mutate.py report と history が出す）:
+    殺した割合 = 殺した ÷ 変異体（主）。説明済み = （殺した＋許可）÷ 変異体。
+    recheck は許可済みの生き残りを流さないので、新しいシナリオで殺せるようになっていても許可のまま数える。
+    前に殺した変異体は殺したままと見なす（全体を流し直すのは legacy の範囲か変異の作り方が変わったときだけ）。
+    legacy_mutate.py が full と recheck（probe のあとの recheck も）の結果を保存するたびに、
+    $GIT_COMMON_DIR/ai-workflow/stages/<slice>/mutation-history.jsonl に1行足す（append_history）。
 """
 
 import hashlib
 import json
 import re
+from datetime import datetime
 
-from ea import ROOT, SLICES_DIR, load_json
+from ea import ROOT, SLICES_DIR, load_json, shared_state_dir
 
 WORKFLOW = ROOT / "data" / "contracts" / "workflow.json"
 ALLOW_FILE = "allowed-mutants.json"
@@ -96,3 +104,61 @@ def missing_tried(slice_id: str, before: dict) -> list:
     data = load_json(SLICES_DIR / slice_id / ALLOW_FILE, {}) or {}
     return sorted(k for k, e in data.items()
                   if k not in before and not (isinstance(e, dict) and str(e.get("tried", "")).strip()))
+
+
+# ---- 割合と履歴 ----------------------------------------------------------------------------------
+
+HISTORY_FILE = "mutation-history.jsonl"
+KINDS = {"full": "全体", "recheck": "recheck", "recheck-probe": "probe後のrecheck", "record": "既存の記録"}
+
+
+def pct(x: float) -> str:
+    """0.823 → "82.3%"（100% と 0% は小数を付けない）。"""
+    v = round(x * 100, 1)
+    return f"{v:.0f}%" if v in (0, 100) else f"{v:.1f}%"
+
+
+def rates(slice_id: str, rec: dict, gate=None) -> dict:
+    """変異の結果 rec の数と割合。killed_ratio（殺した ÷ 変異体）が主、explained_ratio（殺した＋許可）が副。"""
+    g = gate or judge(slice_id, rec)
+    total, killed = rec.get("total") or 0, rec.get("killed") or 0
+    surv = rec.get("survivors") or []
+    return {"total": total, "killed": killed, "survivors": len(surv), "allowed": g["allowed"], "unexplained": g["unexplained"],
+            "uncovered": sum(1 for s in surv if s.get("kind") == "uncovered"),
+            "killed_ratio": round(killed / total, 4) if total else 0.0,
+            "explained_ratio": round((killed + g["allowed"]) / total, 4) if total else 0.0}
+
+
+def history_path(slice_id: str):
+    return shared_state_dir() / "stages" / slice_id / HISTORY_FILE
+
+
+def append_history(slice_id: str, rec: dict, kind: str, ts=None, **extra):
+    """履歴に1行足す（日時、種類、数、割合）。kind は KINDS のどれか。"""
+    r = rates(slice_id, rec)
+    row = {"at": datetime.fromtimestamp(ts or datetime.now().timestamp()).astimezone().isoformat(timespec="seconds"),
+           "kind": kind, **r, "scenarios_hash": rec.get("scenarios_hash"), "legacy_hash": rec.get("legacy_hash"), **extra}
+    path = history_path(slice_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    return row
+
+
+def seed_history(slice_id: str, rec: dict):
+    """履歴がまだなく、前からの記録があるとき、その記録を「既存の記録」として1行目に入れる（recheck の前に呼ぶ）。
+    許可の数はいまの許可リストで数えるので、記録したときと違うことがある。"""
+    if rec and not history_path(slice_id).exists():
+        append_history(slice_id, rec, "record", ts=max(rec.get("at") or 0, rec.get("rechecked_at") or 0) or None)
+
+
+def load_history(slice_id: str, rec=None) -> list:
+    """履歴の行（古い順）。履歴がなく記録だけあれば、記録から作った1行（保存はしない）。"""
+    path = history_path(slice_id)
+    if path.exists():
+        return [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
+    if rec:
+        ts = max(rec.get("at") or 0, rec.get("rechecked_at") or 0) or None
+        at = datetime.fromtimestamp(ts).astimezone().isoformat(timespec="seconds") if ts else "?"
+        return [{"at": at, "kind": "record", **rates(slice_id, rec)}]
+    return []
